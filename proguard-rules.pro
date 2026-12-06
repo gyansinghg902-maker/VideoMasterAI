@@ -1,0 +1,3 @@
+-keep class com.djgyansingh.videomasterai.model.** { *; }
+-keep class androidx.media3.** { *; }
+-dontwarn okhttp3.**

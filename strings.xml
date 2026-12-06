@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Video Master AI</string>
-    <string name="brand_subtitle">by DJ Gyan Singh</string>
-    <string name="tagline">Video Editing Made Easy</string>
+    <string name="app_name">वीडियो मास्टर AI</string>
+    <string name="brand_subtitle">DJ ज्ञान सिंह द्वारा</string>
+    <string name="tagline">वीडियो एडिटिंग हुई आसान</string>
 </resources>
