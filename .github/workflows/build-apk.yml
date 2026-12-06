@@ -1,49 +1,61 @@
+
 name: Build Video Master AI APK
 
 on:
-  workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
+      - '**'
       - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Repository डाउनलोड करें
         uses: actions/checkout@v4
 
-      - name: Setup JDK 17
+      - name: Java 17 सेट करें
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
+      - name: Android SDK सेट करें
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses
+      - name: Android SDK लाइसेंस स्वीकार करें
+        shell: bash
         run: |
-          yes | sdkmanager --licenses || true
+          set +e
+          yes | sdkmanager --licenses
+          RESULT=${PIPESTATUS[1]}
+          if [ "$RESULT" -ne 0 ]; then
+            echo "Android SDK लाइसेंस स्वीकार नहीं हुए।"
+            exit 1
+          fi
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Flutter सेट करें
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
-      - name: Check Android project
-        run: |
-          test -f settings.gradle.kts
-          test -f app/build.gradle.kts
-          test -f gradlew
-          test -f gradle/wrapper/gradle-wrapper.jar
-          chmod +x gradlew
+      - name: Flutter संस्करण जाँचें
+        run: flutter --version
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Dependencies डाउनलोड करें
+        run: flutter pub get
 
-      - name: Upload APK
+      - name: Android APK बनाएँ
+        run: flutter build apk --release
+
+      - name: APK अपलोड करें
         uses: actions/upload-artifact@v4
         with:
-          name: VideoMasterAI-DJGyanSingh-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: Video-Master-AI-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
