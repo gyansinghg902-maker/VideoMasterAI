@@ -142,11 +142,14 @@ fun EditorScreen(
                                 onValueChange = { vm.trimSelectedClip(it.toLong(), selectedClip.trimEndMs) },
                                 valueRange = 0f..(selectedClip.trimEndMs - 400L).coerceAtLeast(100L).toFloat()
                             )
+                            val minEndMs = (selectedClip.trimStartMs + 400L)
+                                .coerceAtMost((selectedClip.sourceDurationMs - 100L).coerceAtLeast(400L))
+                            val maxEndMs = selectedClip.sourceDurationMs.coerceAtLeast(minEndMs + 100L)
                             Text("Trim End: ${selectedClip.trimEndMs / 1000f}s")
                             Slider(
-                                value = selectedClip.trimEndMs.toFloat(),
+                                value = selectedClip.trimEndMs.toFloat().coerceIn(minEndMs.toFloat(), maxEndMs.toFloat()),
                                 onValueChange = { vm.trimSelectedClip(selectedClip.trimStartMs, it.toLong()) },
-                                valueRange = (selectedClip.trimStartMs + 400L).toFloat()..selectedClip.sourceDurationMs.coerceAtLeast(1000L).toFloat()
+                                valueRange = minEndMs.toFloat()..maxEndMs.toFloat()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { vm.splitSelectedAt(0.5f) }, modifier = Modifier.weight(1f)) { Text("Split") }

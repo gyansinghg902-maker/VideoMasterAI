@@ -104,7 +104,8 @@ object Media3ExportEngine {
                 .build()
         }
 
-        val composition = Composition.Builder(listOf(EditedMediaItemSequence(editedItems))).build()
+        val sequence = EditedMediaItemSequence.Builder(editedItems).build()
+        val composition = Composition.Builder(listOf(sequence)).build()
         val encoderFactory = DefaultEncoderFactory.Builder(context)
             .setRequestedVideoEncoderSettings(
                 VideoEncoderSettings.Builder()
