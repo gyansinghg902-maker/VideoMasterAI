@@ -23,31 +23,38 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-
-      - name: Install Android SDK Packages
-        run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          yes | sdkmanager --licenses
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          cache: true
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
 
-      - name: Check Flutter
-        run: flutter doctor -v
+      - name: Extract Android Project ZIP
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -type f -name "VideoMasterAI_DJGyanSingh_AndroidStudio.zip" | head -n 1)
 
-      - name: Get Dependencies
-        run: flutter pub get
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::Android Studio ZIP file not found"
+            exit 1
+          fi
 
-      - name: Build Release APK
-        run: flutter build apk --release
+          unzip -o "$ZIP_FILE" -d . -x ".github/workflows/build-apk.yml"
+
+          if [ ! -f "app/build.gradle.kts" ]; then
+            echo "::error::app/build.gradle.kts not found"
+            exit 1
+          fi
+
+          if [ ! -f "settings.gradle.kts" ]; then
+            echo "::error::settings.gradle.kts not found"
+            exit 1
+          fi
+
+      - name: Build Android APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Video-Master-AI-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: VideoMasterAI-DJGyanSingh-APK
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-
