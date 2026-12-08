@@ -5,9 +5,15 @@ const Razorpay = require("razorpay");
 require("dotenv").config();
 
 const app = express();
-
 app.use(cors());
 app.use(express.json());
+
+const plans = {
+  credits_5: 2000,
+  credits_15: 5000,
+  credits_30: 10000,
+  credits_60: 15000
+};
 
 const razorpay = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID,
@@ -15,19 +21,19 @@ const razorpay = new Razorpay({
 });
 
 app.get("/", (req, res) => {
-  res.send("Video Master AI Payment Backend Running");
+  res.send("Video Master AI Backend Running");
 });
 
 app.post("/create-order", async (req, res) => {
   try {
-    const { amount } = req.body;
+    const amount = plans[req.body.plan];
 
-    if (!Number.isInteger(amount) || amount <= 0) {
-      return res.status(400).json({ error: "Invalid amount" });
+    if (!amount) {
+      return res.status(400).json({ error: "Invalid plan" });
     }
 
     const order = await razorpay.orders.create({
-      amount: amount,
+      amount,
       currency: "INR",
       receipt: "vma_" + Date.now()
     });
@@ -38,7 +44,4 @@ app.post("/create-order", async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+app.listen(process.env.PORT || 3000);
