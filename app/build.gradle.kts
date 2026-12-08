@@ -25,10 +25,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
-
-        vectorDrawables {
-            useSupportLibrary = true
-        }
+        vectorDrawables.useSupportLibrary = true
     }
 
     signingConfigs {
@@ -89,8 +86,8 @@ android {
 }
 
 dependencies {
-    // Compose
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
+
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
@@ -109,16 +106,12 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
 
-    // DataStore
+    // Storage and networking
     implementation("androidx.datastore:datastore-preferences:1.1.2")
-
-    // Networking
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-
-    // Image loading
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Firebase Authentication and Firestore
+    // Firebase
     implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
