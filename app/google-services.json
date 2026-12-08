@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "561646927832",
+    "project_id": "video-master-ai",
+    "storage_bucket": "video-master-ai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:561646927832:android:c94379a91e42eb9a553cad",
+        "android_client_info": {
+          "package_name": "com.djgyansingh.videomasterai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCfxyCvA8oJ9Z2Ydu8b5wcFVj-lIciDaZ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:561646927832:android:63d3b2bf5da21067553cad",
+        "android_client_info": {
+          "package_name": "com.videomaster.ai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCfxyCvA8oJ9Z2Ydu8b5wcFVj-lIciDaZ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
