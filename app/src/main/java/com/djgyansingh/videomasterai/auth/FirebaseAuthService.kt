@@ -31,45 +31,47 @@ object FirebaseAuthService {
         onResult: (Boolean, String) -> Unit
     ) {
         if (name.isBlank() || email.isBlank() || password.length < 6) {
-            onResult(false, "Name, email aur 6 character password zaroori hai")
+            onResult(false, "Name, valid email aur minimum 6-character password zaroori hai.")
             return
         }
 
-        auth.createUserWithEmailAndPassword(
-            email.trim(),
-            password
-        ).addOnSuccessListener { result ->
+        auth.createUserWithEmailAndPassword(email.trim(), password)
+            .addOnSuccessListener { result ->
+                val user = result.user
 
-            val user = result.user ?: run {
-                onResult(false, "User creation failed")
-                return@addOnSuccessListener
+                if (user == null) {
+                    onResult(false, "Account create nahi ho paya.")
+                    return@addOnSuccessListener
+                }
+
+                val profile = hashMapOf<String, Any>(
+                    "uid" to user.uid,
+                    "name" to name.trim(),
+                    "email" to email.trim(),
+                    "credits" to 5,
+                    "activePlan" to "free",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+
+                db.collection("users")
+                    .document(user.uid)
+                    .set(profile)
+                    .addOnSuccessListener {
+                        onResult(true, "Account successfully create ho gaya.")
+                    }
+                    .addOnFailureListener { error ->
+                        onResult(
+                            false,
+                            error.localizedMessage ?: "User profile save nahi hua."
+                        )
+                    }
             }
-
-            val profile = hashMapOf(
-                "uid" to user.uid,
-                "name" to name.trim(),
-                "email" to email.trim(),
-                "credits" to 5,
-                "activePlan" to "free",
-                "createdAt" to FieldValue.serverTimestamp()
-            )
-
-            db.collection("users")
-                .document(user.uid)
-                .set(profile)
-                .addOnSuccessListener {
-                    onResult(true, "Account created! 5 free credits added.")
-                }
-                .addOnFailureListener { error ->
-                    onResult(
-                        false,
-                        "Account created, but profile save failed: ${error.message}"
-                    )
-                }
-
-        }.addOnFailureListener { error ->
-            onResult(false, error.localizedMessage ?: "Signup failed")
-        }
+            .addOnFailureListener { error ->
+                onResult(
+                    false,
+                    error.localizedMessage ?: "Signup failed."
+                )
+            }
     }
 
     fun signIn(
@@ -78,18 +80,20 @@ object FirebaseAuthService {
         onResult: (Boolean, String) -> Unit
     ) {
         if (email.isBlank() || password.isBlank()) {
-            onResult(false, "Email aur password enter karein")
+            onResult(false, "Email aur password enter karein.")
             return
         }
 
-        auth.signInWithEmailAndPassword(
-            email.trim(),
-            password
-        ).addOnSuccessListener {
-            onResult(true, "Login successful")
-        }.addOnFailureListener { error ->
-            onResult(false, error.localizedMessage ?: "Login failed")
-        }
+        auth.signInWithEmailAndPassword(email.trim(), password)
+            .addOnSuccessListener {
+                onResult(true, "Login successful.")
+            }
+            .addOnFailureListener { error ->
+                onResult(
+                    false,
+                    error.localizedMessage ?: "Login failed."
+                )
+            }
     }
 
     fun resetPassword(
@@ -97,16 +101,19 @@ object FirebaseAuthService {
         onResult: (Boolean, String) -> Unit
     ) {
         if (email.isBlank()) {
-            onResult(false, "Email enter karein")
+            onResult(false, "Email enter karein.")
             return
         }
 
         auth.sendPasswordResetEmail(email.trim())
             .addOnSuccessListener {
-                onResult(true, "Password reset email sent")
+                onResult(true, "Password reset email bhej diya gaya hai.")
             }
             .addOnFailureListener { error ->
-                onResult(false, error.localizedMessage ?: "Reset failed")
+                onResult(
+                    false,
+                    error.localizedMessage ?: "Password reset failed."
+                )
             }
     }
 
@@ -120,7 +127,7 @@ object FirebaseAuthService {
         val user = auth.currentUser
 
         if (user == null) {
-            onResult(null, "Please login first")
+            onResult(null, "User login nahi hai.")
             return
         }
 
@@ -128,18 +135,14 @@ object FirebaseAuthService {
             .document(user.uid)
             .get()
             .addOnSuccessListener { document ->
-                if (document.exists()) {
-                    onResult(
-                        document.getLong("credits")?.toInt() ?: 0,
-                        null
-                    )
-                } else {
-                    onResult(null, "User profile not found")
-                }
+                val credits = document.getLong("credits")?.toInt()
+                onResult(credits, null)
             }
             .addOnFailureListener { error ->
-                onResult(null, error.localizedMessage)
+                onResult(
+                    null,
+                    error.localizedMessage ?: "Credits load nahi hue."
+                )
             }
     }
 }
-￼Enter
