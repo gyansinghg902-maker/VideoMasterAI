@@ -2,18 +2,17 @@
 package com.djgyansingh.videomasterai.export
 
 import android.content.Context
-import android.net.Uri
 import android.os.Environment
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
-import androidx.media3.transformer.DefaultEncoderFactory
-import androidx.media3.transformer.EditedMediaItemSequence
 import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.model.TimelineClip
 import java.io.File
@@ -43,8 +42,9 @@ object Media3ExportEngine {
                 "VideoMasterAI"
             )
 
-            if (!outputDir.exists()) {
-                outputDir.mkdirs()
+            if (!outputDir.exists() && !outputDir.mkdirs()) {
+                callback.onError("Output folder nahi ban paya.")
+                return
             }
 
             val outputFile = File(
@@ -53,11 +53,14 @@ object Media3ExportEngine {
             )
 
             val editedItems = clips.map { clip ->
+
                 val mediaItem = MediaItem.Builder()
                     .setUri(clip.uri)
                     .setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
-                            .setStartPositionMs(clip.trimStartMs)
+                            .setStartPositionMs(
+                                clip.trimStartMs.coerceAtLeast(0L)
+                            )
                             .setEndPositionMs(clip.trimEndMs)
                             .build()
                     )
@@ -68,21 +71,24 @@ object Media3ExportEngine {
                     .build()
             }
 
-            val sequence = EditedMediaItemSequence(editedItems)
+            val sequence = EditedMediaItemSequence.Builder(
+                editedItems
+            ).build()
 
-            val height = resolution.shortSide
-            val width = (height * 9f / 16f).toInt()
+            val composition = Composition.Builder(
+                listOf(sequence)
+            ).build()
+
+            val bitrate = when (resolution) {
+                ExportResolution.RES_480P -> 2_000_000
+                ExportResolution.RES_720P -> 5_000_000
+                ExportResolution.RES_1080P -> 10_000_000
+                ExportResolution.RES_2K -> 16_000_000
+                ExportResolution.RES_4K -> 35_000_000
+            }
 
             val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(
-                    when (resolution) {
-                        ExportResolution.RES_480P -> 2_000_000
-                        ExportResolution.RES_720P -> 5_000_000
-                        ExportResolution.RES_1080P -> 10_000_000
-                        ExportResolution.RES_2K -> 16_000_000
-                        ExportResolution.RES_4K -> 35_000_000
-                    }
-                )
+                .setBitrate(bitrate)
                 .build()
 
             val encoderFactory = DefaultEncoderFactory.Builder(context)
@@ -109,6 +115,7 @@ object Media3ExportEngine {
                             exportResult: ExportResult,
                             exportException: ExportException
                         ) {
+                            outputFile.delete()
                             callback.onError(
                                 exportException.message
                                     ?: "Video export failed."
@@ -119,7 +126,7 @@ object Media3ExportEngine {
                 .build()
 
             transformer.start(
-                sequence,
+                composition,
                 outputFile.absolutePath
             )
 
@@ -127,7 +134,7 @@ object Media3ExportEngine {
 
         } catch (e: Exception) {
             callback.onError(
-                e.message ?: "Export start nahi ho paya."
+                e.localizedMessage ?: "Export start nahi ho paya."
             )
         }
     }
