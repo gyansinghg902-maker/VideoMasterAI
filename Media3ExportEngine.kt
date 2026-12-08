@@ -134,6 +134,11 @@ object Media3ExportEngine {
             .build()
 
         outputFile.parentFile?.mkdirs()
-        transformer.start(composition, outputFile.absolutePath)
+        val composition = Composition.Builder(sequence).build()
+
+transformer.start(
+    composition,
+    outputFile.absolutePath
+)
     }
 }
