@@ -16,13 +16,9 @@ object FirebaseAuthService {
         FirebaseFirestore.getInstance()
     }
 
-    fun currentUser(): FirebaseUser? {
-        return auth.currentUser
-    }
+    fun currentUser(): FirebaseUser? = auth.currentUser
 
-    fun isLoggedIn(): Boolean {
-        return auth.currentUser != null
-    }
+    fun isLoggedIn(): Boolean = auth.currentUser != null
 
     fun signUp(
         name: String,
@@ -36,12 +32,20 @@ object FirebaseAuthService {
         }
 
         auth.createUserWithEmailAndPassword(email.trim(), password)
-            .addOnSuccessListener { result ->
-                val user = result.user
+            .addOnCompleteListener { task ->
+                if (!task.isSuccessful) {
+                    onResult(
+                        false,
+                        task.exception?.localizedMessage ?: "Signup failed."
+                    )
+                    return@addOnCompleteListener
+                }
+
+                val user = auth.currentUser
 
                 if (user == null) {
                     onResult(false, "Account create nahi ho paya.")
-                    return@addOnSuccessListener
+                    return@addOnCompleteListener
                 }
 
                 val profile = hashMapOf<String, Any>(
@@ -56,21 +60,17 @@ object FirebaseAuthService {
                 db.collection("users")
                     .document(user.uid)
                     .set(profile)
-                    .addOnSuccessListener {
-                        onResult(true, "Account successfully create ho gaya.")
+                    .addOnCompleteListener { saveTask ->
+                        if (saveTask.isSuccessful) {
+                            onResult(true, "Account successfully create ho gaya.")
+                        } else {
+                            onResult(
+                                false,
+                                saveTask.exception?.localizedMessage
+                                    ?: "User profile save nahi hua."
+                            )
+                        }
                     }
-                    .addOnFailureListener { error ->
-                        onResult(
-                            false,
-                            error.localizedMessage ?: "User profile save nahi hua."
-                        )
-                    }
-            }
-            .addOnFailureListener { error ->
-                onResult(
-                    false,
-                    error.localizedMessage ?: "Signup failed."
-                )
             }
     }
 
@@ -85,14 +85,15 @@ object FirebaseAuthService {
         }
 
         auth.signInWithEmailAndPassword(email.trim(), password)
-            .addOnSuccessListener {
-                onResult(true, "Login successful.")
-            }
-            .addOnFailureListener { error ->
-                onResult(
-                    false,
-                    error.localizedMessage ?: "Login failed."
-                )
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    onResult(true, "Login successful.")
+                } else {
+                    onResult(
+                        false,
+                        task.exception?.localizedMessage ?: "Login failed."
+                    )
+                }
             }
     }
 
@@ -106,14 +107,16 @@ object FirebaseAuthService {
         }
 
         auth.sendPasswordResetEmail(email.trim())
-            .addOnSuccessListener {
-                onResult(true, "Password reset email bhej diya gaya hai.")
-            }
-            .addOnFailureListener { error ->
-                onResult(
-                    false,
-                    error.localizedMessage ?: "Password reset failed."
-                )
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    onResult(true, "Password reset email bhej diya gaya hai.")
+                } else {
+                    onResult(
+                        false,
+                        task.exception?.localizedMessage
+                            ?: "Password reset failed."
+                    )
+                }
             }
     }
 
@@ -134,15 +137,20 @@ object FirebaseAuthService {
         db.collection("users")
             .document(user.uid)
             .get()
-            .addOnSuccessListener { document ->
-                val credits = document.getLong("credits")?.toInt()
-                onResult(credits, null)
-            }
-            .addOnFailureListener { error ->
-                onResult(
-                    null,
-                    error.localizedMessage ?: "Credits load nahi hue."
-                )
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val credits = task.result
+                        ?.getLong("credits")
+                        ?.toInt()
+
+                    onResult(credits, null)
+                } else {
+                    onResult(
+                        null,
+                        task.exception?.localizedMessage
+                            ?: "Credits load nahi hue."
+                    )
+                }
             }
     }
 }
