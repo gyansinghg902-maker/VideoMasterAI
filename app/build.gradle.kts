@@ -78,14 +78,14 @@ android {
     packaging {
         resources {
             excludes += setOf(
-                "/META-INF/AL2.0",
-                "/META-INF/LGPL2.1"
+                "/META-INF/{AL2.0,LGPL2.1}"
             )
         }
     }
 }
 
 dependencies {
+    // Compose
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
 
     implementation("androidx.core:core-ktx:1.15.0")
@@ -106,7 +106,7 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
 
-    // Storage and networking
+    // DataStore and networking
     implementation("androidx.datastore:datastore-preferences:1.1.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
