@@ -7,8 +7,12 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -20,49 +24,48 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
 
-      - name: Extract Android Project ZIP
+      - name: Install Android SDK Packages
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -name "VideoMasterAI_DJGyanSingh_AndroidStudio.zip" | head -n 1)
+          sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
+          sdkmanager "platform-tools"
 
-          if [ -z "$ZIP_FILE" ]; then
-            echo "::error::Android Studio ZIP file not found"
-            exit 1
-          fi
-
-          unzip -o "$ZIP_FILE" -d . -x ".github/workflows/build-apk.yml"
-
-          test -f app/build.gradle.kts || {
-            echo "::error::app/build.gradle.kts not found"
-            exit 1
-          }
-
-          test -f settings.gradle.kts || {
-            echo "::error::settings.gradle.kts not found"
-            exit 1
-          }
-
-      - name: Check Firebase Gradle Configuration
+      - name: Verify Project Files
         run: |
-          echo "========== APP BUILD GRADLE =========="
-          cat app/build.gradle.kts
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/google-services.json
+          test -f gradlew
+          test -f app/src/main/java/com/djgyansingh/videomasterai/auth/FirebaseAuthService.kt
 
-          echo "========== FIREBASE DEPENDENCIES =========="
-          chmod +x gradlew
-          ./gradlew :app:dependencies --configuration debugCompileClasspath --no-daemon | grep -i firebase || true
+      - name: Make Gradle Executable
+        run: chmod +x gradlew
 
-      - name: Build Android APK
+      - name: Check Firebase Dependencies
         run: |
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew :app:dependencies \
+            --configuration debugCompileClasspath \
+            --no-daemon
+
+      - name: Build Debug APK
+        run: |
+          ./gradlew clean assembleDebug --no-daemon
+
+      - name: Verify APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VideoMasterAI-DJGyanSingh-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
