@@ -79,12 +79,18 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val bitrate = when (resolution) {
-                ExportResolution.RES_480P -> 2_000_000
-                ExportResolution.RES_720P -> 5_000_000
-                ExportResolution.RES_1080P -> 10_000_000
-                ExportResolution.RES_2K -> 16_000_000
-                ExportResolution.RES_4K -> 35_000_000
+            val height = when (resolution) {
+                ExportResolution.SD_480 -> 480
+                ExportResolution.HD_720 -> 720
+                ExportResolution.FULL_HD_1080 -> 1080
+                ExportResolution.UHD_4K -> 2160
+            }
+
+            val bitrate = when (height) {
+                480 -> 2_000_000
+                720 -> 5_000_000
+                1080 -> 10_000_000
+                else -> 35_000_000
             }
 
             val encoderSettings = VideoEncoderSettings.Builder()
