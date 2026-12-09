@@ -8,10 +8,10 @@
         android:allowBackup="true"
         android:label="Video Master AI"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:usesCleartextTraffic="false">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.djgyansingh.videomasterai.MainActivity"
             android:exported="true">
 
             <intent-filter>
@@ -22,4 +22,5 @@
         </activity>
 
     </application>
+
 </manifest>
