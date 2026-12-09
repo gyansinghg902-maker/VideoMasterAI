@@ -121,7 +121,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     // Firebase - Authentication and Firestore
-    implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
 }
