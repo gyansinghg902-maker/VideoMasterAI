@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.media
 
 import android.content.Context
@@ -41,7 +40,6 @@ object Media3ExportEngine {
         onCompleted: (File) -> Unit,
         onError: (Throwable) -> Unit
     ) {
-
         if (clips.isEmpty()) {
             onError(
                 IllegalStateException(
@@ -52,11 +50,9 @@ object Media3ExportEngine {
         }
 
         try {
-
             outputFile.parentFile?.mkdirs()
 
             val editedItems = clips.map { clip ->
-
                 val mediaItem = MediaItem.Builder()
                     .setUri(clip.uri)
                     .setClippingConfiguration(
@@ -77,18 +73,12 @@ object Media3ExportEngine {
                     clip.flipH ||
                     clip.flipV
                 ) {
-                    val sx = clip.cropZoom *
-                        (if (clip.flipH) -1f else 1f)
-
-                    val sy = clip.cropZoom *
-                        (if (clip.flipV) -1f else 1f)
+                    val sx = clip.cropZoom * (if (clip.flipH) -1f else 1f)
+                    val sy = clip.cropZoom * (if (clip.flipV) -1f else 1f)
 
                     videoEffects.add(
                         ScaleAndRotateTransformation.Builder()
-                            .setRotationDegrees(
-                                -(clip.rotationDeg +
-                                    clip.fineRotationDeg)
-                            )
+                            .setRotationDegrees(-(clip.rotationDeg + clip.fineRotationDeg))
                             .setScale(sx, sy)
                             .build()
                     )
@@ -97,9 +87,7 @@ object Media3ExportEngine {
                 // Contrast
                 if (clip.contrast != 0f) {
                     videoEffects.add(
-                        Contrast(
-                            clip.contrast.coerceIn(-1f, 1f)
-                        )
+                        Contrast(clip.contrast.coerceIn(-1f, 1f))
                     )
                 }
 
@@ -113,37 +101,22 @@ object Media3ExportEngine {
                     videoEffects.add(
                         HslAdjustment.Builder()
                             .adjustHue(clip.hueShift)
-                            .adjustSaturation(
-                                clip.saturation * 100f
-                            )
-                            .adjustLightness(
-                                (clip.brightness +
-                                    clip.exposure) * 50f
-                            )
+                            .adjustSaturation(clip.saturation * 100f)
+                            .adjustLightness((clip.brightness + clip.exposure) * 50f)
                             .build()
                     )
                 }
 
                 // Warmth
-                if (
-                    clip.warmth > 0f ||
-                    clip.lutId == "bollywood-gold"
-                ) {
+                if (clip.warmth > 0f || clip.lutId == "bollywood-gold") {
                     val warmth = clip.warmth.coerceAtLeast(
-                        if (clip.lutId == "bollywood-gold") {
-                            0.25f
-                        } else {
-                            0f
-                        }
+                        if (clip.lutId == "bollywood-gold") 0.25f else 0f
                     )
 
                     videoEffects.add(
                         RgbAdjustment.Builder()
                             .setRedScale(1f + warmth * 0.35f)
-                            .setBlueScale(
-                                (1f - warmth * 0.25f)
-                                    .coerceAtLeast(0.5f)
-                            )
+                            .setBlueScale((1f - warmth * 0.25f).coerceAtLeast(0.5f))
                             .build()
                     )
                 }
@@ -157,26 +130,27 @@ object Media3ExportEngine {
 
                 // FPS
                 videoEffects.add(
-                    FrameDropEffect.createDefaultFrameDropEffect(
-                        fps.fps.toFloat()
-                    )
+                    FrameDropEffect.createDefaultFrameDropEffect(fps.fps.toFloat())
                 )
 
                 // Aspect Ratio and Resolution
-                val rawWidth = if (ratio.h > ratio.w) {
+                val safeW = ratio.w.coerceAtLeast(1)
+                val safeH = ratio.h.coerceAtLeast(1)
+
+                val rawWidth = if (safeH > safeW) {
                     resolution.shortSide
                 } else {
-                    resolution.shortSide * ratio.w / ratio.h
+                    resolution.shortSide * safeW / safeH
                 }
 
-                val rawHeight = if (ratio.h > ratio.w) {
-                    resolution.shortSide * ratio.h / ratio.w
+                val rawHeight = if (safeH > safeW) {
+                    resolution.shortSide * safeH / safeW
                 } else {
                     resolution.shortSide
                 }
 
-                val targetWidth = ((rawWidth + 1) / 2) * 2
-                val targetHeight = ((rawHeight + 1) / 2) * 2
+                val targetWidth = (((rawWidth + 1) / 2) * 2).coerceAtLeast(2)
+                val targetHeight = (((rawHeight + 1) / 2) * 2).coerceAtLeast(2)
 
                 videoEffects.add(
                     Presentation.createForWidthAndHeight(
@@ -186,8 +160,7 @@ object Media3ExportEngine {
                     )
                 )
 
-                val audioProcessors =
-                    emptyList<AudioProcessor>()
+                val audioProcessors = emptyList<AudioProcessor>()
 
                 EditedMediaItem.Builder(mediaItem)
                     .setRemoveAudio(clip.muted)
@@ -201,61 +174,52 @@ object Media3ExportEngine {
             }
 
             // Create Timeline Sequence
-            val sequence =
-                EditedMediaItemSequence.Builder(editedItems)
-                    .build()
+            val sequence = EditedMediaItemSequence.Builder(editedItems)
+                .build()
 
             // Create Composition ONLY ONCE
-            val composition =
-                Composition.Builder(listOf(sequence))
-                    .build()
+            val composition = Composition.Builder(listOf(sequence))
+                .build()
 
             // Video Encoder
-            val encoderFactory =
-                DefaultEncoderFactory.Builder(context)
-                    .setRequestedVideoEncoderSettings(
-                        VideoEncoderSettings.Builder()
-                            .setBitrate(
-                                bitrateMbps.coerceIn(1, 50) *
-                                    1_000_000
-                            )
-                            .build()
-                    )
-                    .build()
+            val encoderFactory = DefaultEncoderFactory.Builder(context)
+                .setRequestedVideoEncoderSettings(
+                    VideoEncoderSettings.Builder()
+                        .setBitrate(bitrateMbps.coerceIn(1, 50) * 1_000_000)
+                        .build()
+                )
+                .build()
 
             // Transformer
-            val transformer =
-                Transformer.Builder(context)
-                    .setVideoMimeType(MimeTypes.VIDEO_H264)
-                    .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                    .setEncoderFactory(encoderFactory)
-                    .addListener(
-                        object : Transformer.Listener {
-
-                            override fun onCompleted(
-                                composition: Composition,
-                                exportResult: ExportResult
-                            ) {
-                                onCompleted(outputFile)
-                            }
-
-                            override fun onError(
-                                composition: Composition,
-                                exportResult: ExportResult,
-                                exportException: ExportException
-                            ) {
-                                onError(exportException)
-                            }
+            val transformer = Transformer.Builder(context)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setEncoderFactory(encoderFactory)
+                .addListener(
+                    object : Transformer.Listener {
+                        override fun onCompleted(
+                            composition: Composition,
+                            exportResult: ExportResult
+                        ) {
+                            onCompleted(outputFile)
                         }
-                    )
-                    .build()
+
+                        override fun onError(
+                            composition: Composition,
+                            exportResult: ExportResult,
+                            exportException: ExportException
+                        ) {
+                            onError(exportException)
+                        }
+                    }
+                )
+                .build()
 
             // Start Export
             transformer.start(
                 composition,
                 outputFile.absolutePath
             )
-
         } catch (e: Exception) {
             onError(e)
         }
