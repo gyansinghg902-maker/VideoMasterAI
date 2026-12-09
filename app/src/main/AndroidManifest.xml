@@ -11,7 +11,7 @@
         android:usesCleartextTraffic="false">
 
         <activity
-            android:name="com.djgyansingh.videomasterai.MainActivity"
+            android:name=".MainActivity"
             android:exported="true">
 
             <intent-filter>
