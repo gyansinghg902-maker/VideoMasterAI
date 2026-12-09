@@ -37,19 +37,27 @@ jobs:
 
           unzip -o "$ZIP_FILE" -d . -x ".github/workflows/build-apk.yml"
 
-          if [ ! -f "app/build.gradle.kts" ]; then
+          test -f app/build.gradle.kts || {
             echo "::error::app/build.gradle.kts not found"
             exit 1
-          fi
+          }
 
-          if [ ! -f "settings.gradle.kts" ]; then
+          test -f settings.gradle.kts || {
             echo "::error::settings.gradle.kts not found"
             exit 1
-          fi
+          }
+
+      - name: Check Firebase Gradle Configuration
+        run: |
+          echo "========== APP BUILD GRADLE =========="
+          cat app/build.gradle.kts
+
+          echo "========== FIREBASE DEPENDENCIES =========="
+          chmod +x gradlew
+          ./gradlew :app:dependencies --configuration debugCompileClasspath --no-daemon | grep -i firebase || true
 
       - name: Build Android APK
         run: |
-          chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
