@@ -26,6 +26,19 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          validate-wrappers: false
+
+      - name: Generate Gradle Wrapper
+        run: |
+          gradle wrapper --gradle-version 8.9 --distribution-type bin
+          chmod +x gradlew
+          test -s gradle/wrapper/gradle-wrapper.jar
+          test -f gradle/wrapper/gradle-wrapper.properties
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
@@ -38,13 +51,13 @@ jobs:
       - name: Verify Project Files
         run: |
           test -f settings.gradle.kts
+          test -f build.gradle.kts
           test -f app/build.gradle.kts
           test -f app/google-services.json
+          test -f gradle/wrapper/gradle-wrapper.jar
+          test -f gradle/wrapper/gradle-wrapper.properties
           test -f gradlew
           test -f app/src/main/java/com/djgyansingh/videomasterai/auth/FirebaseAuthService.kt
-
-      - name: Make Gradle Executable
-        run: chmod +x gradlew
 
       - name: Check Firebase Dependencies
         run: |
@@ -54,7 +67,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          ./gradlew clean assembleDebug --no-daemon
+          ./gradlew clean assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK
         run: |
