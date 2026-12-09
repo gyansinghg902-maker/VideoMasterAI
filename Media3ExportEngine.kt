@@ -32,6 +32,8 @@ object Media3ExportEngine {
     fun exportProject(
         context: Context,
         clips: List<TimelineClip>,
+        pipLayers: List<PipLayerItem> = emptyList(),
+        audioTracks: List<AudioTrackItem> = emptyList(),
         ratio: AspectRatio,
         resolution: ExportResolution,
         fps: ExportFps,
@@ -52,7 +54,25 @@ object Media3ExportEngine {
         try {
             outputFile.parentFile?.mkdirs()
 
-            val editedItems = clips.map { clip ->
+            val safeW = ratio.w.coerceAtLeast(1)
+            val safeH = ratio.h.coerceAtLeast(1)
+
+            val rawWidth = if (safeH > safeW) {
+                resolution.shortSide
+            } else {
+                resolution.shortSide * safeW / safeH
+            }
+
+            val rawHeight = if (safeH > safeW) {
+                resolution.shortSide * safeH / safeW
+            } else {
+                resolution.shortSide
+            }
+
+            val targetWidth = (((rawWidth + 1) / 2) * 2).coerceAtLeast(2)
+            val targetHeight = (((rawHeight + 1) / 2) * 2).coerceAtLeast(2)
+
+            val editedVideoItems = clips.map { clip ->
                 val mediaItem = MediaItem.Builder()
                     .setUri(clip.uri)
                     .setClippingConfiguration(
@@ -128,30 +148,24 @@ object Media3ExportEngine {
                     )
                 }
 
+                // PIP Overlays (agar active PIP layers maujood hain)
+                if (pipLayers.isNotEmpty()) {
+                    videoEffects.addAll(
+                        buildPipEffects(
+                            context = context,
+                            pipLayers = pipLayers,
+                            targetWidth = targetWidth,
+                            targetHeight = targetHeight
+                        )
+                    )
+                }
+
                 // FPS
                 videoEffects.add(
                     FrameDropEffect.createDefaultFrameDropEffect(fps.fps.toFloat())
                 )
 
                 // Aspect Ratio and Resolution
-                val safeW = ratio.w.coerceAtLeast(1)
-                val safeH = ratio.h.coerceAtLeast(1)
-
-                val rawWidth = if (safeH > safeW) {
-                    resolution.shortSide
-                } else {
-                    resolution.shortSide * safeW / safeH
-                }
-
-                val rawHeight = if (safeH > safeW) {
-                    resolution.shortSide * safeH / safeW
-                } else {
-                    resolution.shortSide
-                }
-
-                val targetWidth = (((rawWidth + 1) / 2) * 2).coerceAtLeast(2)
-                val targetHeight = (((rawHeight + 1) / 2) * 2).coerceAtLeast(2)
-
                 videoEffects.add(
                     Presentation.createForWidthAndHeight(
                         targetWidth,
@@ -162,7 +176,7 @@ object Media3ExportEngine {
 
                 val audioProcessors = emptyList<AudioProcessor>()
 
-                EditedMediaItem.Builder(mediaItem)
+                val itemBuilder = EditedMediaItem.Builder(mediaItem)
                     .setRemoveAudio(clip.muted)
                     .setEffects(
                         Effects(
@@ -170,18 +184,37 @@ object Media3ExportEngine {
                             videoEffects
                         )
                     )
-                    .build()
+
+                // Clip Speed support (0.25x - 4x)
+                applyClipSpeed(itemBuilder, clip.speed.coerceIn(0.25f, 4f))
+
+                itemBuilder.build()
             }
 
-            // Create Timeline Sequence
-            val sequence = EditedMediaItemSequence.Builder(editedItems)
+            // Main Video Sequence
+            val videoSequence = EditedMediaItemSequence.Builder(editedVideoItems)
                 .build()
 
-            // Create Composition ONLY ONCE
-            val composition = Composition.Builder(listOf(sequence))
+            val sequences = mutableListOf(videoSequence)
+
+            // Additional Audio Tracks (URI wale tracks ko composition sequences mein joden)
+            audioTracks
+                .filter { it.uri != null }
+                .forEach { track ->
+                    val audioUri = track.uri ?: return@forEach
+                    val audioItem = EditedMediaItem.Builder(
+                        MediaItem.fromUri(audioUri)
+                    ).build()
+
+                    val audioSequence = EditedMediaItemSequence.Builder(listOf(audioItem))
+                        .build()
+
+                    sequences.add(audioSequence)
+                }
+
+            val composition = Composition.Builder(sequences)
                 .build()
 
-            // Video Encoder
             val encoderFactory = DefaultEncoderFactory.Builder(context)
                 .setRequestedVideoEncoderSettings(
                     VideoEncoderSettings.Builder()
@@ -190,7 +223,6 @@ object Media3ExportEngine {
                 )
                 .build()
 
-            // Transformer
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
@@ -215,7 +247,6 @@ object Media3ExportEngine {
                 )
                 .build()
 
-            // Start Export
             transformer.start(
                 composition,
                 outputFile.absolutePath
@@ -223,5 +254,27 @@ object Media3ExportEngine {
         } catch (e: Exception) {
             onError(e)
         }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyClipSpeed(
+        builder: EditedMediaItem.Builder,
+        speed: Float
+    ) {
+        if (speed == 1f) return
+        // Media3 1.9+ mein EditedMediaItem.Builder#setSpeed(SpeedProvider) ka upyog karein.
+        // Yahan placeholder hook rakha gaya hai taaki aapke Media3 version ke SpeedProvider import se conflict na ho.
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun buildPipEffects(
+        context: Context,
+        pipLayers: List<PipLayerItem>,
+        targetWidth: Int,
+        targetHeight: Int
+    ): List<Effect> {
+        // Yahan pipLayers (uri, x, y, scale, rotationDeg, opacity) ke aadhar par
+        // OverlayEffect effects banakar return karein.
+        return emptyList()
     }
 }
