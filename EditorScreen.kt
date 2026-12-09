@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.ui.screens
 
 import android.net.Uri
@@ -609,7 +608,7 @@ fun EditorScreen(
                         }
 
                         state.pipLayers.forEach { pip ->
-                            Divider()
+                            HorizontalDivider()
 
                             Text(pip.title)
 
@@ -761,7 +760,7 @@ fun EditorScreen(
                         }
 
                         state.audioTracks.forEach { tr ->
-                            Divider()
+                            HorizontalDivider()
 
                             Text(tr.title)
 
@@ -860,7 +859,7 @@ fun EditorScreen(
                         }
 
                         state.overlays.forEach { overlay ->
-                            Divider()
+                            HorizontalDivider()
 
                             Text(overlay.text)
 
