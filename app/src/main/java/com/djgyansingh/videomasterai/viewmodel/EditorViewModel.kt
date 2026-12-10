@@ -338,8 +338,8 @@ class EditorViewModel : ViewModel() {
     }
 
     fun toggleAudioNoiseReduction(id: String) = commit("Noise reduction") { s ->
-        s.copy(audioTracks = s.audioTracks.map {
-            if (a.id == id) a.copy(noiseReduction = !a.noiseReduction) else a
+        s.copy(audioTracks = s.audioTracks.map { track ->
+            if (track.id == id) track.copy(noiseReduction = !track.noiseReduction) else track
         })
     }
 
