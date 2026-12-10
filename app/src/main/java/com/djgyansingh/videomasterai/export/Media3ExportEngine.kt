@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.export
 
 import android.content.Context
@@ -80,16 +79,18 @@ object Media3ExportEngine {
             ).build()
 
             val height = when (resolution) {
-                ExportResolution.SD_480 -> 480
-                ExportResolution.HD_720 -> 720
-                ExportResolution.FULL_HD_1080 -> 1080
-                ExportResolution.UHD_4K -> 2160
+                ExportResolution.RES_480P -> 480
+                ExportResolution.RES_720P -> 720
+                ExportResolution.RES_1080P -> 1080
+                ExportResolution.RES_2K -> 1440
+                ExportResolution.RES_4K -> 2160
             }
 
             val bitrate = when (height) {
                 480 -> 2_000_000
                 720 -> 5_000_000
                 1080 -> 10_000_000
+                1440 -> 20_000_000
                 else -> 35_000_000
             }
 
