@@ -339,7 +339,7 @@ class EditorViewModel : ViewModel() {
 
     fun toggleAudioNoiseReduction(id: String) = commit("Noise reduction") { s ->
         s.copy(audioTracks = s.audioTracks.map {
-            if (it.id == id) it.copy(noiseReduction = !it.noiseReduction) else it
+            if (a.id == id) a.copy(noiseReduction = !a.noiseReduction) else a
         })
     }
 
@@ -369,29 +369,23 @@ class EditorViewModel : ViewModel() {
         val s = _state.value
         if (s.clips.isEmpty() || s.exporting) return
 
-        val file = File(
-            context.getExternalFilesDir(null) ?: context.filesDir,
-            "VideoMaster_${System.currentTimeMillis()}_${resolution.label}_${s.exportFps.fps}fps.mp4"
-        )
-
         _state.value = s.copy(exporting = true)
 
         try {
-            Media3ExportEngine.exportProject(
+            Media3ExportEngine.export(
                 context = context,
                 clips = s.clips,
-                pipLayers = s.pipLayers,
-                audioTracks = s.audioTracks,
-                ratio = AspectRatio.RATIO_9_16,
                 resolution = resolution,
-                fps = s.exportFps,
-                bitrateMbps = 12,
-                outputFile = file,
-                onCompleted = {
-                    _state.value = _state.value.copy(exporting = false)
-                },
-                onError = {
-                    _state.value = _state.value.copy(exporting = false)
+                callback = object : Media3ExportEngine.ExportCallback {
+                    override fun onProgress(progress: Int) {}
+
+                    override fun onCompleted(file: File) {
+                        _state.value = _state.value.copy(exporting = false)
+                    }
+
+                    override fun onError(message: String) {
+                        _state.value = _state.value.copy(exporting = false)
+                    }
                 }
             )
         } catch (_: Exception) {
