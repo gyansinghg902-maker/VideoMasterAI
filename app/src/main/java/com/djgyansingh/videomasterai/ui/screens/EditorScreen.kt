@@ -1,9 +1,9 @@
-
 package com.djgyansingh.videomasterai.ui.screens
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -14,17 +14,51 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.djgyansingh.videomasterai.R
 import com.djgyansingh.videomasterai.model.ExportFps
 import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.ui.theme.*
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
+
+@Composable
+fun AppLogoBadge(modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(
+            id = R.drawable.dj_gyan_singh_logo
+        ),
+        contentDescription = "DJ Gyan Singh Logo",
+        modifier = modifier.size(100.dp),
+        contentScale = ContentScale.Fit
+    )
+}
+
+@Composable
+fun TopHeaderWithLogo(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AppLogoBadge()
+        Text(
+            text = "Video Master AI",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
 
 @Composable
 fun EditorScreen(
@@ -86,6 +120,9 @@ fun EditorScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+
+        // APP HEADER LOGO (BHITAR)
+        TopHeaderWithLogo()
 
         // VIDEO PREVIEW
         Box(
@@ -609,7 +646,7 @@ fun EditorScreen(
                         }
 
                         state.pipLayers.forEach { pip ->
-                            Divider()
+                            HorizontalDivider()
 
                             Text(pip.title)
 
@@ -761,7 +798,7 @@ fun EditorScreen(
                         }
 
                         state.audioTracks.forEach { tr ->
-                            Divider()
+                            HorizontalDivider()
 
                             Text(tr.title)
 
@@ -860,7 +897,7 @@ fun EditorScreen(
                         }
 
                         state.overlays.forEach { overlay ->
-                            Divider()
+                            HorizontalDivider()
 
                             Text(overlay.text)
 
