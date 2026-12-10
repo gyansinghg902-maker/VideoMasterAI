@@ -644,6 +644,8 @@ class EditorViewModel : ViewModel() {
             Media3ExportEngine.exportProject(
                 context = context,
                 clips = s.clips,
+                pipLayers = s.pipLayers,
+                audioTracks = s.audioTracks,
                 ratio = s.ratio,
                 resolution = resolution,
                 fps = s.exportFps,
