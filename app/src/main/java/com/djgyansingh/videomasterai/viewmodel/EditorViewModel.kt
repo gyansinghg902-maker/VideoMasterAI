@@ -22,26 +22,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-data class EditorUiState(
-    val clips: List<VideoClipItem> = emptyList(),
-    val selectedClipId: String? = null,
-    val pipLayers: List<PipLayerItem> = emptyList(),
-    val audioTracks: List<AudioTrackItem> = emptyList(),
-    val overlays: List<TextOverlayItem> = emptyList(),
-    val aspectRatio: CanvasAspectRatio = CanvasAspectRatio.RATIO_9_16,
-    val canvasBackground: CanvasBackgroundType = CanvasBackgroundType.BLACK,
-    val settings: StudioSettings = StudioSettings(),
-    val lastAutoSavedTime: String = "Ready",
-    val drafts: List<ProjectDraftSummary> = emptyList(),
-    val isRecordingVoiceover: Boolean = false,
-    val isPlaying: Boolean = false,
-    val currentPositionMs: Long = 0L,
-    val exporting: Boolean = false,
-    val exportProgress: Float = 0f,
-    val canUndo: Boolean = false,
-    val canRedo: Boolean = false
-)
-
 class EditorViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(EditorUiState())
@@ -428,11 +408,7 @@ class EditorViewModel : ViewModel() {
     fun applySpeedCurvePreset(preset: SpeedCurvePreset) {
         recordSnapshot()
         updateSelectedClip { clip ->
-            val pts = if (preset == SpeedCurvePreset.CUSTOM) {
-                clip.curvePoints.ifEmpty { SpeedCurvePreset.CUSTOM.points }
-            } else {
-                preset.points
-            }
+            val pts = preset.points
             val avg = pts.average().toFloat().coerceIn(0.25f, 3.0f)
             clip.copy(
                 speed = avg,
@@ -461,14 +437,18 @@ class EditorViewModel : ViewModel() {
     fun updateCustomCurvePoint(index: Int, value: Float, commitUndo: Boolean = true) {
         if (commitUndo) recordSnapshot()
         updateSelectedClip { clip ->
-            val basePts = if (clip.curvePoints.isNotEmpty()) clip.curvePoints else SpeedCurvePreset.CUSTOM.points
+            val basePts = if (clip.curvePoints.isNotEmpty()) {
+                clip.curvePoints
+            } else {
+                SpeedCurvePreset.JUMP_CUT.points
+            }
             val pts = basePts.toMutableList()
             if (index in pts.indices) {
                 pts[index] = value.coerceIn(0.25f, 3.0f)
             }
             clip.copy(
                 speed = pts.average().toFloat().coerceIn(0.25f, 3.0f),
-                speedCurve = SpeedCurvePreset.CUSTOM,
+                speedCurve = SpeedCurvePreset.JUMP_CUT,
                 curvePoints = pts
             )
         }
@@ -783,21 +763,33 @@ class EditorViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(exporting = true, exportProgress = 0.1f) }
             try {
-                Media3ExportEngine.exportProject(
+                Media3ExportEngine.export(
                     context = context,
                     clips = state.clips,
                     resolution = resolution,
-                    fps = state.settings.defaultFps.fps,
-                    bitrateBps = state.settings.defaultBitrate.bps,
-                    onProgress = { p ->
-                        _uiState.update { it.copy(exportProgress = p.coerceIn(0.1f, 0.99f)) }
+                    callback = object : Media3ExportEngine.ExportCallback {
+                        override fun onProgress(progress: Int) {
+                            val fraction: Float = (progress / 100f).coerceIn(0.1f, 0.99f)
+                            _uiState.update { it.copy(exportProgress = fraction) }
+                        }
+
+                        override fun onCompleted(file: File) {
+                            Toast.makeText(
+                                context,
+                                "Export Complete: ${resolution.label} (${file.name})",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+
+                        override fun onError(message: String) {
+                            Toast.makeText(
+                                context,
+                                "Export status: $message",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 )
-                Toast.makeText(
-                    context,
-                    "Export Complete: ${resolution.label} @ ${state.settings.defaultFps.fps}FPS (${state.settings.defaultBitrate.label})",
-                    Toast.LENGTH_LONG
-                ).show()
             } catch (e: Exception) {
                 Toast.makeText(context, "Export status: ${e.message}", Toast.LENGTH_SHORT).show()
             } finally {
