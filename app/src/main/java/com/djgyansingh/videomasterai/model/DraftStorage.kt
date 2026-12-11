@@ -2,15 +2,6 @@ package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
 
-enum class ExportResolution(val label: String, val width: Int, val height: Int) {
-    SD_480("480p", 854, 480),
-    HD_720("720p", 1280, 720),
-    FHD_1080("1080p", 1920, 1080),
-    QHD_1440("1440p", 2560, 1440),
-    UHD_4K("4K", 3840, 2160),
-    ORIGINAL("Original", 0, 0)
-}
-
 enum class ExportFps(val fps: Int) {
     FPS_24(24),
     FPS_30(30),
@@ -82,8 +73,6 @@ data class VideoClipItem(
     val autoBgMatte: Boolean = false,
     val keyframes: List<ClipKeyframe> = emptyList()
 )
-
-typealias TimelineClip = VideoClipItem
 
 data class PipLayerItem(
     val id: String = "",
