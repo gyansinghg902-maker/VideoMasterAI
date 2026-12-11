@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai
 
 import androidx.compose.foundation.Image
@@ -14,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
@@ -26,7 +24,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 
-    val state by vm.state.collectAsState()
+    val state by vm.uiState.collectAsState()
 
     var showSplash by remember { mutableStateOf(true) }
     var authenticated by remember {
