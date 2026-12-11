@@ -80,13 +80,13 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val height = when (resolution) {
-                ExportResolution.SD_480 -> 480
-                ExportResolution.HD_720 -> 720
-                ExportResolution.FHD_1080 -> 1080
-                ExportResolution.QHD_1440 -> 1440
-                ExportResolution.UHD_4K -> 2160
-                ExportResolution.ORIGINAL -> 1080
+            val height = when (resolution.name) {
+                "SD_480", "RES_480P" -> 480
+                "HD_720", "RES_720P" -> 720
+                "FHD_1080", "RES_1080P" -> 1080
+                "QHD_1440", "RES_2K" -> 1440
+                "UHD_4K", "RES_4K" -> 2160
+                else -> 1080
             }
 
             val bitrate = when (height) {
