@@ -115,6 +115,19 @@ data class VideoClipItem(
             val safeSpeed = if (speed.isFinite() && speed > 0.05f) speed.coerceIn(0.25f, 8.0f) else 1.0f
             return (trimmedSpanMs.toDouble() / safeSpeed.toDouble()).toLong().coerceAtLeast(300L)
         }
+
+    fun speedAtFraction(fraction: Float): Float {
+        if (speedCurve == SpeedCurvePreset.NORMAL && curvePoints.all { kotlin.math.abs(it - 1f) < 0.01f }) {
+            return speed.coerceIn(0.25f, 3.0f)
+        }
+        val pts = curvePoints.ifEmpty { speedCurve.points }.map { it.coerceIn(0.25f, 3.0f) }
+        if (pts.size == 1) return pts.first()
+        val f = fraction.coerceIn(0f, 1f) * (pts.size - 1)
+        val idx = f.toInt().coerceIn(0, pts.size - 2)
+        val localT = f - idx
+        val interpolated = pts[idx] + (pts[idx + 1] - pts[idx]) * localT
+        return interpolated.coerceIn(0.25f, 3.0f)
+    }
 }
 
 data class PipLayerItem(
