@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.media
 
 import android.content.Context
@@ -65,8 +64,10 @@ object Media3ExportEngine {
                     )
                     .build()
 
+                val isMuted = clip.volume <= 0f
+
                 EditedMediaItem.Builder(mediaItem)
-                    .setRemoveAudio(clip.muted)
+                    .setRemoveAudio(isMuted)
                     .build()
             }
 
@@ -79,13 +80,20 @@ object Media3ExportEngine {
             ).build()
 
             val height = when (resolution) {
+                ExportResolution.SD_480 -> 480
                 ExportResolution.HD_720 -> 720
                 ExportResolution.FHD_1080 -> 1080
-                else -> 720
+                ExportResolution.QHD_1440 -> 1440
+                ExportResolution.UHD_4K -> 2160
+                ExportResolution.ORIGINAL -> 1080
             }
 
             val bitrate = when (height) {
+                480 -> 2_500_000
                 720 -> 5_000_000
+                1080 -> 10_000_000
+                1440 -> 16_000_000
+                2160 -> 25_000_000
                 else -> 10_000_000
             }
 
