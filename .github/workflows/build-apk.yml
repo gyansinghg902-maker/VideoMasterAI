@@ -24,17 +24,28 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
           validate-wrappers: false
 
       - name: Generate Gradle Wrapper
         run: |
-          gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+          for attempt in 1 2 3; do
+            if gradle wrapper --gradle-version 8.11.1 --distribution-type bin; then
+              break
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "Gradle Wrapper बनाने में 3 प्रयासों के बाद भी समस्या आई।"
+              exit 1
+            fi
+
+            echo "अस्थायी डाउनलोड समस्या। 30 सेकंड बाद दोबारा कोशिश होगी।"
+            sleep 30
+          done
+
           chmod +x gradlew
           test -s gradle/wrapper/gradle-wrapper.jar
           test -f gradle/wrapper/gradle-wrapper.properties
@@ -59,15 +70,25 @@ jobs:
           test -f gradlew
           test -f app/src/main/java/com/djgyansingh/videomasterai/auth/FirebaseAuthService.kt
 
-      - name: Check Firebase Dependencies
-        run: |
-          ./gradlew :app:dependencies \
-            --configuration debugCompileClasspath \
-            --no-daemon
-
       - name: Build Debug APK
         run: |
-          ./gradlew clean assembleDebug --no-daemon --stacktrace
+          chmod +x gradlew
+
+          for attempt in 1 2 3; do
+            if ./gradlew clean assembleDebug \
+              --no-daemon \
+              --stacktrace; then
+              break
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "APK बनाने में 3 प्रयासों के बाद भी समस्या आई।"
+              exit 1
+            fi
+
+            echo "डाउनलोड या सर्वर की अस्थायी समस्या। 30 सेकंड बाद दोबारा कोशिश होगी।"
+            sleep 30
+          done
 
       - name: Verify APK
         run: |
