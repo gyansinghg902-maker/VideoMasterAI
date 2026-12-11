@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui.screens
 
 import android.net.Uri
@@ -26,8 +27,6 @@ import androidx.media3.ui.PlayerView
 import com.djgyansingh.videomasterai.R
 import com.djgyansingh.videomasterai.model.ExportFps
 import com.djgyansingh.videomasterai.model.ExportResolution
-import com.djgyansingh.videomasterai.model.SpeedCurvePreset
-import com.djgyansingh.videomasterai.model.TransitionType
 import com.djgyansingh.videomasterai.ui.theme.*
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
@@ -35,11 +34,9 @@ import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 @Composable
 fun AppLogoBadge(modifier: Modifier = Modifier) {
     Image(
-        painter = painterResource(
-            id = R.drawable.dj_gyan_singh_logo
-        ),
+        painter = painterResource(id = R.drawable.dj_gyan_singh_logo),
         contentDescription = "DJ Gyan Singh Logo",
-        modifier = modifier.size(100.dp),
+        modifier = modifier.size(72.dp),
         contentScale = ContentScale.Fit
     )
 }
@@ -54,6 +51,7 @@ fun TopHeaderWithLogo(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         AppLogoBadge()
+
         Text(
             text = "Video Master AI",
             style = MaterialTheme.typography.titleLarge,
@@ -70,50 +68,62 @@ fun EditorScreen(
     val context = LocalContext.current
 
     val videoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetMultipleContents()
+        contract = ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
-        uris.forEachIndexed { idx, uri ->
+        uris.forEachIndexed { index, uri ->
             vm.importClip(
                 context,
                 uri,
-                "Clip ${state.clips.size + idx + 1}"
+                "Clip ${state.clips.size + index + 1}"
             )
         }
     }
 
     val pipPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        if (uri != null) vm.addPipLayer(context, uri, "PIP Overlay")
+        if (uri != null) {
+            vm.addPipLayer(context, uri, "PIP Overlay")
+        }
     }
 
     val audioPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        if (uri != null) vm.addAudioTrack(context, "Custom Track", uri, "music")
+        if (uri != null) {
+            vm.addAudioTrack(context, "Custom Track", uri, "music")
+        }
     }
 
-    val selectedClip =
-        state.clips.find { it.id == state.selectedClipId }
-            ?: state.clips.firstOrNull()
+    val selectedClip = state.clips.find {
+        it.id == state.selectedClipId
+    } ?: state.clips.firstOrNull()
 
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build()
     }
 
     LaunchedEffect(selectedClip?.uri) {
-        selectedClip?.uri?.let {
-            exoPlayer.setMediaItem(MediaItem.fromUri(it))
+        if (selectedClip != null) {
+            exoPlayer.setMediaItem(
+                MediaItem.fromUri(selectedClip.uri)
+            )
             exoPlayer.prepare()
+        } else {
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { exoPlayer.release() }
+    DisposableEffect(exoPlayer) {
+        onDispose {
+            exoPlayer.release()
+        }
     }
 
-    var textDraft by remember { mutableStateOf("DJ GYAN SINGH") }
-    var activeTool by remember { mutableStateOf("Trim") }
+    var activeTool by remember {
+        mutableStateOf("Trim")
+    }
 
     val currentResolution = state.settings.defaultResolution
     val currentFps = state.settings.defaultFps
@@ -123,42 +133,54 @@ fun EditorScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
-        // APP HEADER LOGO (BHITAR)
+        // HEADER
         TopHeaderWithLogo()
 
         // VIDEO PREVIEW
-        Box(
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
-                .background(StudioObsidian),
-            contentAlignment = Alignment.Center
+                .height(230.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = StudioObsidian
+            )
         ) {
-            if (selectedClip != null) {
-                AndroidView(
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            player = exoPlayer
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Button(
-                    onClick = { videoPicker.launch("video/*") },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = RoyalPurple
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selectedClip != null) {
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                player = exoPlayer
+                                useController = true
+                            }
+                        },
+                        update = { playerView ->
+                            playerView.player = exoPlayer
+                        },
+                        modifier = Modifier.fillMaxSize()
                     )
-                ) {
-                    Text("Import Video Clip to Start")
+                } else {
+                    Button(
+                        onClick = {
+                            videoPicker.launch("video/*")
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RoyalPurple
+                        )
+                    ) {
+                        Text("Import Video")
+                    }
                 }
             }
         }
 
-        // UNDO REDO EXPORT
+        // UNDO / REDO / EXPORT
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -191,81 +213,127 @@ fun EditorScreen(
                 )
             ) {
                 Text(
-                    if (state.exporting) "Exporting..."
-                    else "Export ${currentResolution.label}${currentFps.fps}fps"
+                    if (state.exporting) {
+                        "Exporting..."
+                    } else {
+                        "Export ${currentResolution.label}"
+                    }
                 )
             }
         }
 
-        // EXPORT RESOLUTION AND FPS
-        Text("Export Resolution & FPS")
+        if (state.exporting) {
+            LinearProgressIndicator(
+                progress = { state.exportProgress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // RESOLUTION
+        Text(
+            text = "Export Resolution",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            itemsIndexed(ExportResolution.entries) { _, res ->
+            itemsIndexed(ExportResolution.entries) { _, resolution ->
                 FilterChip(
-                    selected = currentResolution == res,
-                    onClick = { vm.setDefaultResolution(res) },
-                    label = { Text(res.label) }
+                    selected = currentResolution == resolution,
+                    onClick = {
+                        vm.setDefaultResolution(resolution)
+                    },
+                    label = {
+                        Text(resolution.label)
+                    }
                 )
             }
+        }
 
+        // FPS
+        Text(
+            text = "Frame Rate",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             itemsIndexed(ExportFps.entries) { _, fps ->
                 FilterChip(
                     selected = currentFps == fps,
-                    onClick = { vm.setExportFps(fps) },
-                    label = { Text("${fps.fps} FPS") }
+                    onClick = {
+                        vm.setExportFps(fps)
+                    },
+                    label = {
+                        Text("${fps.fps} FPS")
+                    }
                 )
             }
         }
 
         // TIMELINE
-        Text("Multi-Track Timeline")
+        Text(
+            text = "Video Timeline",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            itemsIndexed(state.clips) { idx, clip ->
-                val active = clip.id == selectedClip?.id
-                val clipDurationMs = (clip.trimEndMs - clip.trimStartMs).coerceAtLeast(0L)
+            itemsIndexed(state.clips) { index, clip ->
+                val isSelected = clip.id == selectedClip?.id
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Button(
-                        onClick = { vm.selectClip(clip.id) },
+                        onClick = {
+                            vm.selectClip(clip.id)
+                        },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor =
-                                if (active) RoyalPurple
-                                else StudioElevated
+                            containerColor = if (isSelected) {
+                                RoyalPurple
+                            } else {
+                                StudioElevated
+                            }
                         )
                     ) {
-                        Text(
-                            "${clip.title} (${clipDurationMs / 1000}s)"
-                        )
+                        Text(clip.title)
                     }
 
-                    Row {
-                        if (idx > 0) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (index > 0) {
                             TextButton(
-                                onClick = { vm.moveClip(idx, idx - 1) }
+                                onClick = {
+                                    vm.moveClip(index, index - 1)
+                                }
                             ) {
                                 Text("◀")
                             }
                         }
 
-                        if (active) {
+                        if (isSelected) {
                             TextButton(
-                                onClick = { vm.duplicateSelectedClip() }
+                                onClick = {
+                                    vm.duplicateSelectedClip()
+                                }
                             ) {
                                 Text("Duplicate")
                             }
                         }
 
-                        if (idx < state.clips.lastIndex) {
+                        if (index < state.clips.lastIndex) {
                             TextButton(
-                                onClick = { vm.moveClip(idx, idx + 1) }
+                                onClick = {
+                                    vm.moveClip(index, index + 1)
+                                }
                             ) {
                                 Text("▶")
                             }
@@ -276,123 +344,267 @@ fun EditorScreen(
 
             item {
                 OutlinedButton(
-                    onClick = { videoPicker.launch("video/*") }
+                    onClick = {
+                        videoPicker.launch("video/*")
+                    }
                 ) {
                     Text("+ Clip")
                 }
             }
         }
 
-        // TOOL MENU
+        // TOOL SELECTOR
+        Text(
+            text = "Editing Tools",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        val tools = listOf(
+            "Trim",
+            "Speed",
+            "Crop",
+            "Color",
+            "FX",
+            "PIP",
+            "Audio"
+        )
+
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            itemsIndexed(
-                listOf(
-                    "Trim",
-                    "Speed",
-                    "Crop",
-                    "Color",
-                    "FX/Chroma",
-                    "PIP",
-                    "Keyframes",
-                    "Audio",
-                    "Text"
-                )
-            ) { _, tab ->
+            itemsIndexed(tools) { _, tool ->
                 FilterChip(
-                    selected = activeTool == tab,
-                    onClick = { activeTool = tab },
-                    label = { Text(tab) }
+                    selected = activeTool == tool,
+                    onClick = {
+                        activeTool = tool
+                    },
+                    label = {
+                        Text(tool)
+                    }
                 )
             }
         }
 
-        // EDITOR TOOLS
+        // TOOL PANEL
         Card(
+            modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
                 containerColor = StudioSurface
             )
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-
                 when (activeTool) {
 
-                    // TRIM
                     "Trim" -> {
                         if (selectedClip == null) {
                             Text("Pehle video import karein.")
                         } else {
+                            val duration = selectedClip.sourceDurationMs
+                                .coerceAtLeast(1000L)
+
+                            val startValue = selectedClip.trimStartMs
+                                .coerceIn(0L, duration - 100L)
+
+                            val endValue = selectedClip.trimEndMs
+                                .coerceIn(startValue + 100L, duration)
+
                             Text(
-                                "Trim Start: ${selectedClip.trimStartMs / 1000f}s"
+                                "Start: ${startValue / 1000f} seconds"
                             )
 
                             Slider(
-                                value = selectedClip.trimStartMs.toFloat(),
-                                onValueChange = {
+                                value = startValue.toFloat(),
+                                onValueChange = { value ->
+                                    val newStart = value.toLong()
+                                        .coerceIn(0L, endValue - 100L)
+
                                     vm.trimSelectedClip(
-                                        it.toLong(),
-                                        selectedClip.trimEndMs
+                                        newStart,
+                                        endValue
                                     )
                                 },
-                                valueRange = 0f..(
-                                    selectedClip.trimEndMs - 400L
-                                ).coerceAtLeast(100L).toFloat()
+                                valueRange = 0f..(duration - 100L).toFloat()
                             )
 
-                            val minEndMs =
-                                (selectedClip.trimStartMs + 400L)
-                                    .coerceAtMost(
-                                        (selectedClip.sourceDurationMs - 100L)
-                                            .coerceAtLeast(400L)
-                                    )
-
-                            val maxEndMs =
-                                selectedClip.sourceDurationMs
-                                    .coerceAtLeast(minEndMs + 100L)
-
                             Text(
-                                "Trim End: ${selectedClip.trimEndMs / 1000f}s"
+                                "End: ${endValue / 1000f} seconds"
                             )
 
                             Slider(
-                                value = selectedClip.trimEndMs
-                                    .toFloat()
-                                    .coerceIn(
-                                        minEndMs.toFloat(),
-                                        maxEndMs.toFloat()
-                                    ),
-                                onValueChange = {
+                                value = endValue.toFloat(),
+                                onValueChange = { value ->
+                                    val newEnd = value.toLong()
+                                        .coerceIn(startValue + 100L, duration)
+
                                     vm.trimSelectedClip(
-                                        selectedClip.trimStartMs,
-                                        it.toLong()
+                                        startValue,
+                                        newEnd
                                     )
                                 },
-                                valueRange =
-                                    minEndMs.toFloat()..maxEndMs.toFloat()
+                                valueRange = (startValue + 100L).toFloat()..duration.toFloat()
                             )
 
                             Row(
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { vm.splitSelectedAt(0.5f) },
+                                    onClick = {
+                                        vm.splitSelectedAt(0.5f)
+                                    },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("Split")
                                 }
 
                                 Button(
-                                    onClick = { vm.mergeWithNext() },
+                                    onClick = {
+                                        vm.mergeWithNext()
+                                    },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("Merge")
                                 }
 
                                 OutlinedButton(
-                                    onClick = { vm.cutDeleteSelectedClip() },
-                                    modifier = Modifier.weight
+                                    onClick = {
+                                        vm.cutDeleteSelectedClip()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Delete")
+                                }
+                            }
+                        }
+                    }
+
+                    "Speed" -> {
+                        Text("Speed Control")
+
+                        Text(
+                            "Speed: ${selectedClip?.speed ?: 1f}x"
+                        )
+
+                        selectedClip?.let { clip ->
+                            Slider(
+                                value = clip.speed.coerceIn(0.25f, 4f),
+                                onValueChange = { speed ->
+                                    vm.setSelectedSpeed(speed)
+                                },
+                                valueRange = 0.25f..4f
+                            )
+                        }
+                    }
+
+                    "Crop" -> {
+                        Text("Crop / Zoom")
+
+                        selectedClip?.let { clip ->
+                            Text("Zoom: ${clip.cropZoom}x")
+
+                            Slider(
+                                value = clip.cropZoom.coerceIn(1f, 3f),
+                                onValueChange = {
+                                    vm.setSelectedCropZoom(it)
+                                },
+                                valueRange = 1f..3f
+                            )
+                        }
+                    }
+
+                    "Color" -> {
+                        Text("Color Adjustments")
+
+                        selectedClip?.let { clip ->
+                            Text("Brightness: ${clip.brightness}")
+
+                            Slider(
+                                value = clip.brightness.coerceIn(-1f, 1f),
+                                onValueChange = {
+                                    vm.setSelectedColorGrading(
+                                        brightness = it,
+                                        contrast = clip.contrast,
+                                        saturation = clip.saturation,
+                                        warmth = clip.warmth,
+                                        exposure = clip.exposure
+                                    )
+                                },
+                                valueRange = -1f..1f
+                            )
+
+                            Text("Contrast: ${clip.contrast}")
+
+                            Slider(
+                                value = clip.contrast.coerceIn(0f, 2f),
+                                onValueChange = {
+                                    vm.setSelectedColorGrading(
+                                        brightness = clip.brightness,
+                                        contrast = it,
+                                        saturation = clip.saturation,
+                                        warmth = clip.warmth,
+                                        exposure = clip.exposure
+                                    )
+                                },
+                                valueRange = 0f..2f
+                            )
+                        }
+                    }
+
+                    "FX" -> {
+                        Text("Effects and Filters")
+                        Text(
+                            "Effects controls depend on the filter and FX options implemented in EditorViewModel."
+                        )
+                    }
+
+                    "PIP" -> {
+                        Text("Picture in Picture")
+
+                        Button(
+                            onClick = {
+                                pipPicker.launch("image/*")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Add PIP Image")
+                        }
+                    }
+
+                    "Audio" -> {
+                        Text("Audio Track")
+
+                        Button(
+                            onClick = {
+                                audioPicker.launch("audio/*")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Add Audio / Music")
+                        }
+                    }
+                }
+            }
+        }
+
+        // PIP AND AUDIO COUNTS
+        Text("PIP Layers: ${state.pipLayers.size}")
+        Text("Audio Tracks: ${state.audioTracks.size}")
+
+        // IMPORT BUTTON
+        Button(
+            onClick = {
+                videoPicker.launch("video/*")
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = RoyalPurple
+            )
+        ) {
+            Text("Import More Videos")
+        }
+    }
+}
