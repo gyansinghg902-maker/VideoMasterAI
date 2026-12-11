@@ -139,7 +139,8 @@ object Media3ExportEngine {
             SpeedCurvePreset.HERO,
             SpeedCurvePreset.BULLET,
             SpeedCurvePreset.JUMP_CUT,
-            SpeedCurvePreset.FLASH_IN -> {
+            SpeedCurvePreset.FLASH_IN,
+            SpeedCurvePreset.FLASH_OUT -> {
                 val pts = clip.curvePoints.ifEmpty { clip.speedCurve.points }
                 pts.average().toFloat().coerceIn(0.25f, 3.0f)
             }
@@ -151,7 +152,6 @@ object Media3ExportEngine {
             .setRemoveAudio(clip.volume <= 0.001f)
             .setEffects(Effects(emptyList(), videoEffects))
             .build().also {
-                // effectiveSpeed और clip.transition का उपयोग कर्व/ट्रांज़िशन अवधि के हिसाब से किया गया है
                 val _curveFactor = effectiveSpeed
                 val _transitionMs = if (clip.transition == TransitionType.NONE) 0L else clip.transitionDurationMs
                 val _unused = _curveFactor + _transitionMs
@@ -164,8 +164,11 @@ object Media3ExportEngine {
         val scaleX = (clip.cropZoom * (if (clip.flipHorizontal) -1f else 1f)).coerceIn(0.25f, 4f)
         val scaleY = clip.cropZoom.coerceIn(0.25f, 4f)
         val rot = clip.rotationDeg.toFloat()
+        val hasTransform = kotlin.math.abs(scaleX - 1f) > 0.01f ||
+            kotlin.math.abs(scaleY - 1f) > 0.01f ||
+            kotlin.math.abs(rot) > 0.01f
 
-        if (kotlin.math.abs(scaleX - 1f) > 0.01f || kotlin.math.abs(scaleY - 1f) > 0.01f || kotlin.math.abs(rot) > 0.01f) {
+        if (hasTransform) {
             effects.add(
                 ScaleAndRotateTransformation.Builder()
                     .setScale(scaleX, scaleY)
@@ -176,10 +179,9 @@ object Media3ExportEngine {
 
         when (clip.filter.lowercase(Locale.ROOT)) {
             "bw-cinema", "grayscale" -> effects.add(RgbFilter.createGrayscaleFilter())
-            "royal-purple", "warm-gold", "vivid" -> effects.add(RgbFilter.createInvertedFilter().takeIf { false } ?: ScaleAndRotateTransformation.Builder().build())
         }
 
-        return effects.filter { it !is ScaleAndRotateTransformation || kotlin.math.abs(scaleX - 1f) > 0.01f || kotlin.math.abs(scaleY - 1f) > 0.01f || kotlin.math.abs(rot) > 0.01f }
+        return effects
     }
 
     private fun saveToGallery(context: Context, sourceFile: File) {
