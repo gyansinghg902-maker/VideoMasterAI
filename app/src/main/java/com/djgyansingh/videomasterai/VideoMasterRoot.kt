@@ -1,10 +1,6 @@
 
 package com.djgyansingh.videomasterai
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,96 +10,44 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
-import com.djgyansingh.videomasterai.ui.screens.*
+import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 
-private fun isInternetAvailable(cm: ConnectivityManager): Boolean {
-    val active = cm.activeNetwork ?: return false
-    val caps = cm.getNetworkCapabilities(active) ?: return false
-
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-}
-
 @Composable
 fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
+
     val context = LocalContext.current
     val state by vm.state.collectAsState()
 
     var showSplash by remember { mutableStateOf(true) }
-    var activeTab by remember { mutableIntStateOf(0) }
-
     var authenticated by remember {
         mutableStateOf(FirebaseAuthService.isLoggedIn())
     }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    var credits by remember { mutableIntStateOf(5) }
+    var activePlan by remember { mutableStateOf("free") }
 
     LaunchedEffect(Unit) {
-        vm.restoreLocalState(context)
         delay(1200)
         showSplash = false
     }
 
-    LaunchedEffect(
-        state.title,
-        state.ratio,
-        state.languageCode,
-        state.credits,
-        state.activePlan,
-        state.autoSaveEnabled
-    ) {
-        vm.saveLocalState(context)
-    }
-
-    DisposableEffect(context) {
-        val cm = context.getSystemService(
-            Context.CONNECTIVITY_SERVICE
-        ) as ConnectivityManager
-
-        vm.setNetworkStatus(isInternetAvailable(cm))
-
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                vm.setNetworkStatus(isInternetAvailable(cm))
+    LaunchedEffect(authenticated) {
+        if (authenticated) {
+            FirebaseAuthService.getUserCredits { result, _ ->
+                if (result != null) {
+                    credits = result
+                }
             }
-
-            override fun onLost(network: Network) {
-                vm.setNetworkStatus(isInternetAvailable(cm))
-            }
-
-            override fun onCapabilitiesChanged(
-                network: Network,
-                capabilities: NetworkCapabilities
-            ) {
-                vm.setNetworkStatus(isInternetAvailable(cm))
-            }
-        }
-
-        runCatching {
-            cm.registerDefaultNetworkCallback(callback)
-        }
-
-        onDispose {
-            runCatching {
-                cm.unregisterNetworkCallback(callback)
-            }
-        }
-    }
-
-    LaunchedEffect(state.statusMessage) {
-        state.statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            vm.clearStatus()
         }
     }
 
@@ -114,39 +58,34 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 
     if (!authenticated) {
         FirebaseLoginScreen(
-            onLoginSuccess = { email ->
+            onLoginSuccess = {
                 authenticated = true
-                vm.signInDemo(email)
             }
         )
         return
     }
 
     Scaffold(
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState)
-        },
         topBar = {
             Column {
                 BrandHeader(
-                    credits = state.credits,
-                    activePlan = state.activePlan,
-                    isOnline = state.isOnline
+                    credits = credits,
+                    activePlan = activePlan,
+                    isOnline = true
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(
                         onClick = {
                             FirebaseAuthService.signOut()
                             authenticated = false
-                            activeTab = 0
-                            vm.signOut()
+                            credits = 5
+                            activePlan = "free"
                         }
                     ) {
                         Icon(
@@ -159,122 +98,25 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
                 }
             }
         },
-        bottomBar = {
-            NavigationBar(containerColor = StudioSurface) {
-                NavigationBarItem(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    icon = {
-                        Icon(Icons.Default.Home, contentDescription = "Home")
-                    },
-                    label = { Text("Home") }
-                )
-
-                NavigationBarItem(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    icon = {
-                        Icon(Icons.Default.Movie, contentDescription = "Editor")
-                    },
-                    label = { Text("Editor") }
-                )
-
-                NavigationBarItem(
-                    selected = activeTab == 2,
-                    onClick = { activeTab = 2 },
-                    icon = {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = "AI Studio")
-                    },
-                    label = { Text("AI") }
-                )
-
-                NavigationBarItem(
-                    selected = activeTab == 3,
-                    onClick = { activeTab = 3 },
-                    icon = {
-                        Icon(Icons.Default.EmojiEmotions, contentDescription = "Memes")
-                    },
-                    label = { Text("Memes") }
-                )
-
-                NavigationBarItem(
-                    selected = activeTab == 4,
-                    onClick = { activeTab = 4 },
-                    icon = {
-                        Icon(Icons.Default.WorkspacePremium, contentDescription = "Plans")
-                    },
-                    label = { Text("Plans") }
-                )
-
-                NavigationBarItem(
-                    selected = activeTab == 5,
-                    onClick = { activeTab = 5 },
-                    icon = {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    },
-                    label = { Text("More") }
-                )
-            }
-        }
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (activeTab) {
-                0 -> HomeScreen(
-                    selectedRatio = state.ratio,
-                    clipCount = state.clips.size,
-                    onSelectRatio = { vm.setRatio(it) },
-                    onImportVideos = { uris ->
-                        uris.forEachIndexed { idx, uri ->
-                            vm.importClip(
-                                context,
-                                uri,
-                                "Clip ${state.clips.size + idx + 1}"
-                            )
-                        }
-                    },
-                    onApplyTemplate = { tpl ->
-                        vm.applyTemplate(tpl)
-                    },
-                    onNavigateTab = { activeTab = it }
-                )
-
-                1 -> EditorScreen(
-                    state = state,
-                    vm = vm
-                )
-
-                2 -> AIVideoStudioScreen(
-                    state = state,
-                    vm = vm,
-                    onOpenEditor = { activeTab = 1 }
-                )
-
-                3 -> MemeStudioScreen()
-
-                4 -> PlansCreditsScreen(
-                    currentCredits = state.credits,
-                    activePlan = state.activePlan,
-                    onPurchase = { tier ->
-                        vm.purchaseTier(tier)
-                    }
-                )
-
-                5 -> HistorySettingsScreen(
-                    state = state,
-                    vm = vm
-                )
-            }
+            EditorScreen(
+                state = state,
+                vm = vm
+            )
         }
     }
 }
 
 @Composable
 fun FirebaseLoginScreen(
-    onLoginSuccess: (String) -> Unit
+    onLoginSuccess: () -> Unit
 ) {
     var isSignup by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -293,6 +135,7 @@ fun FirebaseLoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+
         Icon(
             Icons.Default.Movie,
             contentDescription = "Video Master AI",
@@ -388,12 +231,13 @@ fun FirebaseLoginScreen(
                         email = email,
                         password = password
                     ) { success, result ->
+
                         loading = false
                         message = result
                         errorMessage = !success
 
                         if (success) {
-                            onLoginSuccess(email.trim())
+                            onLoginSuccess()
                         }
                     }
                 } else {
@@ -401,12 +245,13 @@ fun FirebaseLoginScreen(
                         email = email,
                         password = password
                     ) { success, result ->
+
                         loading = false
                         message = result
                         errorMessage = !success
 
                         if (success) {
-                            onLoginSuccess(email.trim())
+                            onLoginSuccess()
                         }
                     }
                 }
@@ -453,6 +298,7 @@ fun FirebaseLoginScreen(
 
                         FirebaseAuthService.resetPassword(email) {
                                 success, result ->
+
                             loading = false
                             message = result
                             errorMessage = !success
