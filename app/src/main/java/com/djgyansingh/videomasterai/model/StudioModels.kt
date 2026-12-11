@@ -1,183 +1,184 @@
 package com.djgyansingh.videomasterai.model
 
+import android.content.Context
 import android.net.Uri
-import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
-enum class ExportResolution(val label: String, val width: Int, val height: Int) {
-    HD_720("720p", 1280, 720),
-    FHD_1080("1080p", 1920, 1080),
-    QHD_2K("2K", 2560, 1440),
-    UHD_4K("4K", 3840, 2160)
-}
+object DraftStorage {
+    private const val PREFS_NAME = "videomasterai_drafts_prefs"
+    private const val KEY_DRAFTS_JSON = "saved_drafts_json"
 
-enum class ExportFps(val fps: Int) {
-    FPS_24(24),
-    FPS_30(30),
-    FPS_60(60)
-}
+    fun saveDrafts(context: Context, drafts: List<ProjectDraftSummary>) {
+        val arr = JSONArray()
+        drafts.forEach { d ->
+            val obj = JSONObject().apply {
+                put("id", d.id)
+                put("name", d.name)
+                put("updatedAt", d.updatedAt)
+                put("clipCount", d.clipCount)
+                put("aspectRatio", d.aspectRatio.name)
+                put("canvasBackground", d.canvasBackground.name)
+                put("autoSaveEnabled", d.settings.autoSaveEnabled)
+                put("watermarkEnabled", d.settings.watermarkEnabled)
+                put("watermarkText", d.settings.watermarkText)
+                put("defaultResolution", d.settings.defaultResolution.name)
+                put("defaultFps", d.settings.defaultFps.name)
+                put("defaultBitrate", d.settings.defaultBitrate.name)
+                put("clipUris", JSONArray(d.clipUris))
+                put("pipUris", JSONArray(d.pipUris))
+                put("audioUris", JSONArray(d.audioUris))
 
-enum class ExportBitrate(val label: String, val bps: Int) {
-    LOW("Low (6 Mbps)", 6_000_000),
-    MEDIUM("Medium (15 Mbps)", 15_000_000),
-    HIGH("High (30 Mbps)", 30_000_000),
-    ULTRA("Ultra (50 Mbps)", 50_000_000)
-}
+                val clipsArr = JSONArray()
+                d.clipsSnapshot.forEach { c ->
+                    clipsArr.put(JSONObject().apply {
+                        put("id", c.id)
+                        put("uriString", c.uriString)
+                        put("title", c.title)
+                        put("sourceDurationMs", c.sourceDurationMs)
+                        put("trimStartMs", c.trimStartMs)
+                        put("trimEndMs", c.trimEndMs)
+                        put("speed", c.speed.toDouble())
+                        put("speedCurve", c.speedCurve.name)
+                        put("curvePoints", JSONArray(c.curvePoints.map { it.toDouble() }))
+                        put("reverse", c.reverse)
+                        put("isFrozenFrame", c.isFrozenFrame)
+                        put("volume", c.volume.toDouble())
+                        put("rotationDeg", c.rotationDeg)
+                        put("flipHorizontal", c.flipHorizontal)
+                        put("cropZoom", c.cropZoom.toDouble())
+                        put("filter", c.filter)
+                        put("fx", c.fx)
+                        put("transition", c.transition.name)
+                        put("transitionDurationMs", c.transitionDurationMs)
+                    })
+                }
+                put("clipsSnapshot", clipsArr)
 
-enum class CanvasAspectRatio(val label: String, val ratio: Float) {
-    ORIGINAL("Original", 0f),
-    RATIO_9_16("9:16 Reels", 9f / 16f),
-    RATIO_16_9("16:9 YouTube", 16f / 9f),
-    RATIO_1_1("1:1 Square", 1f),
-    RATIO_4_5("4:5 Insta", 4f / 5f),
-    RATIO_21_9("21:9 Cinema", 21f / 9f)
-}
-
-enum class CanvasBackgroundType(val label: String) {
-    BLACK("Solid Black"),
-    BLUR("Blur Video BG"),
-    PURPLE_GLOW("Royal Purple"),
-    GOLD_STUDIO("DJ Gold"),
-    WHITE("Pure White")
-}
-
-enum class TransitionType(val label: String) {
-    NONE("None"),
-    DISSOLVE("Dissolve"),
-    ZOOM_IN("Zoom In"),
-    SLIDE_LEFT("Slide Left"),
-    GLITCH("Glitch"),
-    PURPLE_FLASH("Flash")
-}
-
-enum class SpeedCurvePreset(val label: String, val points: List<Float>) {
-    NORMAL("Normal", listOf(1f, 1f, 1f, 1f)),
-    CUSTOM("Custom Curve", listOf(1f, 1.4f, 0.8f, 1.2f)),
-    MONTAGE("Montage", listOf(0.6f, 2.2f, 0.8f, 1.8f)),
-    HERO("Hero", listOf(1.5f, 0.4f, 0.4f, 1.8f)),
-    BULLET("Bullet", listOf(2.0f, 0.3f, 2.0f, 1.0f)),
-    JUMP_CUT("Jump Cut", listOf(0.8f, 2.5f, 2.5f, 0.7f)),
-    FLASH_IN("Flash In", listOf(2.5f, 1.5f, 1.0f, 1.0f))
-}
-
-data class StudioSettings(
-    val autoSaveEnabled: Boolean = true,
-    val watermarkEnabled: Boolean = true,
-    val watermarkText: String = "DJ GYAN SINGH • VIDEO MASTER AI",
-    val defaultResolution: ExportResolution = ExportResolution.FHD_1080,
-    val defaultFps: ExportFps = ExportFps.FPS_30,
-    val defaultBitrate: ExportBitrate = ExportBitrate.HIGH
-)
-
-data class ClipKeyframe(
-    val id: String = UUID.randomUUID().toString(),
-    val positionFraction: Float = 0f,
-    val zoom: Float = 1f,
-    val rotationDeg: Float = 0f,
-    val opacity: Float = 1f
-)
-
-data class VideoClipItem(
-    val id: String = UUID.randomUUID().toString(),
-    val uri: Uri,
-    val uriString: String = uri.toString(),
-    val title: String,
-    val sourceDurationMs: Long = 10_000L,
-    val trimStartMs: Long = 0L,
-    val trimEndMs: Long = 10_000L,
-    val speed: Float = 1f,
-    val speedCurve: SpeedCurvePreset = SpeedCurvePreset.NORMAL,
-    val curvePoints: List<Float> = SpeedCurvePreset.NORMAL.points,
-    val reverse: Boolean = false,
-    val isFrozenFrame: Boolean = false,
-    val volume: Float = 1f,
-    val rotationDeg: Int = 0,
-    val flipHorizontal: Boolean = false,
-    val cropZoom: Float = 1f,
-    val filter: String = "original",
-    val exposure: Float = 0f,
-    val saturation: Float = 0f,
-    val warmth: Float = 0f,
-    val brightness: Float = 0f,
-    val contrast: Float = 0f,
-    val fx: String = "none",
-    val transition: TransitionType = TransitionType.NONE,
-    val transitionDurationMs: Long = 600L,
-    val chromaKeyEnabled: Boolean = false,
-    val autoBgMatte: Boolean = false,
-    val keyframes: List<ClipKeyframe> = emptyList()
-) {
-    val activeDurationMs: Long
-        get() {
-            val safeSourceDuration = sourceDurationMs.coerceAtLeast(300L)
-            val safeStart = trimStartMs.coerceIn(0L, (safeSourceDuration - 300L).coerceAtLeast(0L))
-            val safeEnd = trimEndMs.coerceIn((safeStart + 300L).coerceAtMost(safeSourceDuration), safeSourceDuration)
-            val trimmedSpanMs = (safeEnd - safeStart).coerceAtLeast(300L)
-            val safeSpeed = if (speed.isFinite() && speed > 0.05f) speed.coerceIn(0.25f, 8.0f) else 1.0f
-            return (trimmedSpanMs.toDouble() / safeSpeed.toDouble()).toLong().coerceAtLeast(300L)
+                val overlaysArr = JSONArray()
+                d.overlaysSnapshot.forEach { o ->
+                    overlaysArr.put(JSONObject().apply {
+                        put("id", o.id)
+                        put("text", o.text)
+                        put("isSticker", o.isSticker)
+                        put("isSubtitle", o.isSubtitle)
+                        put("x", o.x.toDouble())
+                        put("y", o.y.toDouble())
+                        put("scale", o.scale.toDouble())
+                    })
+                }
+                put("overlaysSnapshot", overlaysArr)
+            }
+            arr.put(obj)
         }
 
-    fun speedAtFraction(fraction: Float): Float {
-        if (speedCurve == SpeedCurvePreset.NORMAL && curvePoints.all { kotlin.math.abs(it - 1f) < 0.01f }) {
-            return speed.coerceIn(0.25f, 3.0f)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DRAFTS_JSON, arr.toString())
+            .apply()
+    }
+
+    fun loadDrafts(context: Context): List<ProjectDraftSummary> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_DRAFTS_JSON, null) ?: return emptyList()
+
+        return try {
+            val arr = JSONArray(raw)
+            val result = mutableListOf<ProjectDraftSummary>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val settings = StudioSettings(
+                    autoSaveEnabled = obj.optBoolean("autoSaveEnabled", true),
+                    watermarkEnabled = obj.optBoolean("watermarkEnabled", true),
+                    watermarkText = obj.optString("watermarkText", "DJ GYAN SINGH • VIDEO MASTER AI"),
+                    defaultResolution = enumOrDefault(obj.optString("defaultResolution"), ExportResolution.FHD_1080),
+                    defaultFps = enumOrDefault(obj.optString("defaultFps"), ExportFps.FPS_30),
+                    defaultBitrate = enumOrDefault(obj.optString("defaultBitrate"), ExportBitrate.HIGH)
+                )
+
+                val clipsList = mutableListOf<VideoClipItem>()
+                val clipsArr = obj.optJSONArray("clipsSnapshot") ?: JSONArray()
+                for (j in 0 until clipsArr.length()) {
+                    val cObj = clipsArr.getJSONObject(j)
+                    val uriStr = cObj.optString("uriString", "")
+                    val ptsArr = cObj.optJSONArray("curvePoints") ?: JSONArray()
+                    val pts = mutableListOf<Float>()
+                    for (k in 0 until ptsArr.length()) {
+                        pts.add(ptsArr.optDouble(k, 1.0).toFloat())
+                    }
+                    clipsList.add(
+                        VideoClipItem(
+                            id = cObj.optString("id", java.util.UUID.randomUUID().toString()),
+                            uri = Uri.parse(uriStr),
+                            uriString = uriStr,
+                            title = cObj.optString("title", "Clip ${j + 1}"),
+                            sourceDurationMs = cObj.optLong("sourceDurationMs", 10_000L),
+                            trimStartMs = cObj.optLong("trimStartMs", 0L),
+                            trimEndMs = cObj.optLong("trimEndMs", 10_000L),
+                            speed = cObj.optDouble("speed", 1.0).toFloat(),
+                            speedCurve = enumOrDefault(cObj.optString("speedCurve"), SpeedCurvePreset.NORMAL),
+                            curvePoints = pts.ifEmpty { SpeedCurvePreset.NORMAL.points },
+                            reverse = cObj.optBoolean("reverse", false),
+                            isFrozenFrame = cObj.optBoolean("isFrozenFrame", false),
+                            volume = cObj.optDouble("volume", 1.0).toFloat(),
+                            rotationDeg = cObj.optInt("rotationDeg", 0),
+                            flipHorizontal = cObj.optBoolean("flipHorizontal", false),
+                            cropZoom = cObj.optDouble("cropZoom", 1.0).toFloat(),
+                            filter = cObj.optString("filter", "original"),
+                            fx = cObj.optString("fx", "none"),
+                            transition = enumOrDefault(cObj.optString("transition"), TransitionType.NONE),
+                            transitionDurationMs = cObj.optLong("transitionDurationMs", 600L)
+                        )
+                    )
+                }
+
+                val overlaysList = mutableListOf<TextOverlayItem>()
+                val ovArr = obj.optJSONArray("overlaysSnapshot") ?: JSONArray()
+                for (j in 0 until ovArr.length()) {
+                    val oObj = ovArr.getJSONObject(j)
+                    overlaysList.add(
+                        TextOverlayItem(
+                            id = oObj.optString("id", java.util.UUID.randomUUID().toString()),
+                            text = oObj.optString("text", ""),
+                            isSticker = oObj.optBoolean("isSticker", false),
+                            isSubtitle = oObj.optBoolean("isSubtitle", false),
+                            x = oObj.optDouble("x", 0.5).toFloat(),
+                            y = oObj.optDouble("y", 0.8).toFloat(),
+                            scale = oObj.optDouble("scale", 1.0).toFloat()
+                        )
+                    )
+                }
+
+                result.add(
+                    ProjectDraftSummary(
+                        id = obj.optString("id", java.util.UUID.randomUUID().toString()),
+                        name = obj.optString("name", "Draft"),
+                        updatedAt = obj.optString("updatedAt", ""),
+                        clipCount = obj.optInt("clipCount", clipsList.size),
+                        aspectRatio = enumOrDefault(obj.optString("aspectRatio"), CanvasAspectRatio.RATIO_9_16),
+                        canvasBackground = enumOrDefault(obj.optString("canvasBackground"), CanvasBackgroundType.BLACK),
+                        settings = settings,
+                        clipUris = jsonArrayToStrings(obj.optJSONArray("clipUris")),
+                        pipUris = jsonArrayToStrings(obj.optJSONArray("pipUris")),
+                        audioUris = jsonArrayToStrings(obj.optJSONArray("audioUris")),
+                        clipsSnapshot = clipsList,
+                        overlaysSnapshot = overlaysList
+                    )
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
         }
-        val pts = curvePoints.ifEmpty { speedCurve.points }.map { it.coerceIn(0.25f, 3.0f) }
-        if (pts.size == 1) return pts.first()
-        val f = fraction.coerceIn(0f, 1f) * (pts.size - 1)
-        val idx = f.toInt().coerceIn(0, pts.size - 2)
-        val localT = f - idx
-        val interpolated = pts[idx] + (pts[idx + 1] - pts[idx]) * localT
-        return interpolated.coerceIn(0.25f, 3.0f)
+    }
+
+    private fun jsonArrayToStrings(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        return List(arr.length()) { idx -> arr.optString(idx, "") }.filter { it.isNotBlank() }
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T {
+        if (name.isNullOrBlank()) return default
+        return runCatching { enumValueOf<T>(name) }.getOrDefault(default)
     }
 }
-
-data class PipLayerItem(
-    val id: String = UUID.randomUUID().toString(),
-    val uri: Uri,
-    val uriString: String = uri.toString(),
-    val title: String,
-    val x: Float = 0.5f,
-    val y: Float = 0.5f,
-    val scale: Float = 0.4f,
-    val rotationDeg: Float = 0f,
-    val opacity: Float = 1f
-)
-
-data class AudioTrackItem(
-    val id: String = UUID.randomUUID().toString(),
-    val title: String,
-    val uri: Uri?,
-    val uriString: String? = uri?.toString(),
-    val type: String = "music", // music, sfx, voiceover
-    val volume: Float = 1f,
-    val fadeInSec: Float = 0f,
-    val fadeOutSec: Float = 0f,
-    val noiseReduction: Boolean = false,
-    val beatMarkersMs: List<Long> = emptyList()
-)
-
-data class TextOverlayItem(
-    val id: String = UUID.randomUUID().toString(),
-    val text: String,
-    val isSticker: Boolean = false,
-    val isSubtitle: Boolean = false,
-    val x: Float = 0.5f,
-    val y: Float = 0.8f,
-    val scale: Float = 1f
-)
-
-data class ProjectDraftSummary(
-    val id: String = UUID.randomUUID().toString(),
-    val name: String,
-    val updatedAt: String,
-    val clipCount: Int,
-    val aspectRatio: CanvasAspectRatio,
-    val canvasBackground: CanvasBackgroundType = CanvasBackgroundType.BLACK,
-    val settings: StudioSettings = StudioSettings(),
-    val clipUris: List<String> = emptyList(),
-    val pipUris: List<String> = emptyList(),
-    val audioUris: List<String> = emptyList(),
-    val clipsSnapshot: List<VideoClipItem> = emptyList(),
-    val pipSnapshot: List<PipLayerItem> = emptyList(),
-    val audioSnapshot: List<AudioTrackItem> = emptyList(),
-    val overlaysSnapshot: List<TextOverlayItem> = emptyList()
-)
