@@ -1,6 +1,7 @@
 
 package com.djgyansingh.videomasterai
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -18,14 +20,12 @@ import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
-import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 
 @Composable
 fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 
-    val context = LocalContext.current
     val state by vm.state.collectAsState()
 
     var showSplash by remember { mutableStateOf(true) }
@@ -44,9 +44,7 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
     LaunchedEffect(authenticated) {
         if (authenticated) {
             FirebaseAuthService.getUserCredits { result, _ ->
-                if (result != null) {
-                    credits = result
-                }
+                if (result != null) credits = result
             }
         }
     }
@@ -97,10 +95,8 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
                     }
                 }
             }
-        },
-        containerColor = MaterialTheme.colorScheme.background
+        }
     ) { padding ->
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -136,11 +132,13 @@ fun FirebaseLoginScreen(
         verticalArrangement = Arrangement.Center
     ) {
 
-        Icon(
-            Icons.Default.Movie,
-            contentDescription = "Video Master AI",
-            modifier = Modifier.size(65.dp),
-            tint = MaterialTheme.colorScheme.primary
+        // ORIGINAL DJ GYAN SINGH LOGO
+        Image(
+            painter = painterResource(
+                id = R.drawable.dj_gyan_singh_logo
+            ),
+            contentDescription = "DJ Gyan Singh Original Logo",
+            modifier = Modifier.size(120.dp)
         )
 
         Spacer(Modifier.height(12.dp))
@@ -158,7 +156,8 @@ fun FirebaseLoginScreen(
         Spacer(Modifier.height(28.dp))
 
         Text(
-            if (isSignup) "Create Your Account" else "Welcome Back",
+            if (isSignup) "Create Your Account"
+            else "Welcome Back",
             style = MaterialTheme.typography.headlineSmall
         )
 
@@ -170,7 +169,7 @@ fun FirebaseLoginScreen(
                 onValueChange = { name = it },
                 label = { Text("Full Name") },
                 leadingIcon = {
-                    Icon(Icons.Default.Person, contentDescription = null)
+                    Icon(Icons.Default.Person, null)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
@@ -184,7 +183,7 @@ fun FirebaseLoginScreen(
             onValueChange = { email = it },
             label = { Text("Email Address") },
             leadingIcon = {
-                Icon(Icons.Default.Email, contentDescription = null)
+                Icon(Icons.Default.Email, null)
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
@@ -197,9 +196,10 @@ fun FirebaseLoginScreen(
             onValueChange = { password = it },
             label = { Text("Password") },
             leadingIcon = {
-                Icon(Icons.Default.Lock, contentDescription = null)
+                Icon(Icons.Default.Lock, null)
             },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation =
+                PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -267,7 +267,10 @@ fun FirebaseLoginScreen(
                     strokeWidth = 2.dp
                 )
             } else {
-                Text(if (isSignup) "CREATE ACCOUNT" else "LOGIN")
+                Text(
+                    if (isSignup) "CREATE ACCOUNT"
+                    else "LOGIN"
+                )
             }
         }
 
@@ -277,6 +280,7 @@ fun FirebaseLoginScreen(
             onClick = {
                 isSignup = !isSignup
                 message = ""
+                errorMessage = false
             }
         ) {
             Text(
