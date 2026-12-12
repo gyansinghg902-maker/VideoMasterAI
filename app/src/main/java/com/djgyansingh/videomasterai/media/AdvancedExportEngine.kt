@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.engine
 
 import android.content.Context
@@ -23,15 +24,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
 
+@OptIn(UnstableApi::class)
 class AdvancedExportEngine(private val context: Context) {
 
     private var progressJob: Job? = null
 
-    @OptIn(UnstableApi::class)
     fun exportWithEffectsAndMusic(
         clips: List<TimelineClip>,
         colorAdjust: ColorAdjustState,
@@ -45,109 +47,160 @@ class AdvancedExportEngine(private val context: Context) {
         onError: (String) -> Unit
     ) {
         if (clips.isEmpty()) {
-            onError("No clips to export")
+            onError("कोई वीडियो क्लिप Export के लिए उपलब्ध नहीं है।")
             return
         }
 
-        val brightnessScale = (1.0f + (colorAdjust.brightness / 160f)).coerceIn(0.5f, 1.5f)
-        val contrastScale = colorAdjust.contrast.coerceIn(0.5f, 1.8f)
-
-        val videoItems = clips.map { clip ->
-            val mediaItem = MediaItem.Builder()
-                .setUri(clip.uri)
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(clip.startMs)
-                        .setEndPositionMs(clip.endMs)
-                        .build()
-                )
-                .build()
-
-            val videoEffects = mutableListOf<Effect>()
-            val audioProcessors = mutableListOf<AudioProcessor>()
-
-            if (clip.speed != 1.0f) {
-                videoEffects.add(SpeedChangeEffect(clip.speed))
-                audioProcessors.add(SonicAudioProcessor().apply { setSpeed(clip.speed) })
-            }
-
-            if (abs(brightnessScale - 1.0f) > 0.01f || abs(contrastScale - 1.0f) > 0.01f) {
-                val rgbScale = (brightnessScale * contrastScale).coerceIn(0.1f, 2.5f)
-                videoEffects.add(
-                    RgbAdjustment.Builder()
-                        .setRedScale(rgbScale)
-                        .setGreenScale(rgbScale)
-                        .setBlueScale(rgbScale)
-                        .build()
-                )
-            }
-
-            // Text overlay burn-in
-            TextBurnEffect.buildOverlayEffect(
-                overlayText = overlayText,
-                normalizedX = textPosX,
-                normalizedY = textPosY
-            )?.let { videoEffects.add(it) }
-
-            EditedMediaItem.Builder(mediaItem)
-                .setEffects(Effects(audioProcessors, videoEffects))
-                .build()
+        if (outputFile.parentFile?.exists() == false &&
+            outputFile.parentFile?.mkdirs() == false
+        ) {
+            onError("Export फ़ोल्डर नहीं बनाया जा सका।")
+            return
         }
 
-        val sequences = mutableListOf<EditedMediaItemSequence>()
-        sequences.add(EditedMediaItemSequence(videoItems))
+        progressJob?.cancel()
 
-        if (musicUri != null) {
-            val totalVideoDurationMs = clips.sumOf { it.durationMs }.coerceAtLeast(1000L)
-            val musicMediaItem = MediaItem.Builder()
-                .setUri(musicUri)
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(0L)
-                        .setEndPositionMs(totalVideoDurationMs)
-                        .build()
-                )
-                .build()
+        try {
+            val brightnessScale =
+                (1.0f + (colorAdjust.brightness / 160f)).coerceIn(0.5f, 1.5f)
 
-            val musicEditedItem = EditedMediaItem.Builder(musicMediaItem)
-                .setRemoveVideo(true)
-                .build()
+            val contrastScale =
+                colorAdjust.contrast.coerceIn(0.5f, 1.8f)
 
-            sequences.add(EditedMediaItemSequence(listOf(musicEditedItem)))
-        }
+            val videoItems = clips.map { clip ->
+                val mediaItem = MediaItem.Builder()
+                    .setUri(clip.uri)
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(clip.startMs)
+                            .setEndPositionMs(clip.endMs)
+                            .build()
+                    )
+                    .build()
 
-        val composition = Composition.Builder(sequences).build()
-        val progressHolder = ProgressHolder()
+                val videoEffects = mutableListOf<Effect>()
+                val audioProcessors = mutableListOf<AudioProcessor>()
 
-        val transformer = Transformer.Builder(context)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    progressJob?.cancel()
-                    onProgress(100)
-                    onCompleted(outputFile)
+                if (clip.speed != 1.0f) {
+                    videoEffects.add(SpeedChangeEffect(clip.speed))
+                    audioProcessors.add(
+                        SonicAudioProcessor().apply {
+                            setSpeed(clip.speed)
+                        }
+                    )
                 }
 
-                override fun onError(
-                    composition: Composition,
-                    exportResult: ExportResult,
-                    exportException: ExportException
+                if (
+                    abs(brightnessScale - 1.0f) > 0.01f ||
+                    abs(contrastScale - 1.0f) > 0.01f
                 ) {
-                    progressJob?.cancel()
-                    onError(exportException.message ?: "Export failed")
-                }
-            })
-            .build()
+                    val rgbScale =
+                        (brightnessScale * contrastScale).coerceIn(0.1f, 2.5f)
 
-        transformer.start(composition, outputFile.absolutePath)
-
-        progressJob = CoroutineScope(Dispatchers.Main).launch {
-            while (true) {
-                val state = transformer.getProgress(progressHolder)
-                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                    onProgress(progressHolder.progress.coerceIn(0, 99))
+                    videoEffects.add(
+                        RgbAdjustment.Builder()
+                            .setRedScale(rgbScale)
+                            .setGreenScale(rgbScale)
+                            .setBlueScale(rgbScale)
+                            .build()
+                    )
                 }
-                delay(200L)
+
+                TextBurnEffect.buildOverlayEffect(
+                    overlayText = overlayText,
+                    normalizedX = textPosX,
+                    normalizedY = textPosY
+                )?.let { videoEffects.add(it) }
+
+                EditedMediaItem.Builder(mediaItem)
+                    .setEffects(Effects(audioProcessors, videoEffects))
+                    .build()
             }
+
+            val sequences = mutableListOf<EditedMediaItemSequence>()
+            sequences.add(EditedMediaItemSequence(videoItems))
+
+            if (musicUri != null) {
+                val totalVideoDurationMs =
+                    clips.sumOf { it.durationMs }.coerceAtLeast(1000L)
+
+                val musicMediaItem = MediaItem.Builder()
+                    .setUri(musicUri)
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(0L)
+                            .setEndPositionMs(totalVideoDurationMs)
+                            .build()
+                    )
+                    .build()
+
+                val musicEditedItem = EditedMediaItem.Builder(musicMediaItem)
+                    .setRemoveVideo(true)
+                    .build()
+
+                sequences.add(
+                    EditedMediaItemSequence(listOf(musicEditedItem))
+                )
+            }
+
+            val composition = Composition.Builder(sequences).build()
+            val progressHolder = ProgressHolder()
+
+            val transformer = Transformer.Builder(context)
+                .addListener(object : Transformer.Listener {
+
+                    override fun onCompleted(
+                        composition: Composition,
+                        exportResult: ExportResult
+                    ) {
+                        progressJob?.cancel()
+
+                        if (outputFile.exists() && outputFile.length() > 0L) {
+                            onProgress(100)
+                            onCompleted(outputFile)
+                        } else {
+                            onError("Export पूरा हुआ, लेकिन Output वीडियो फ़ाइल नहीं मिली।")
+                        }
+                    }
+
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException
+                    ) {
+                        progressJob?.cancel()
+
+                        onError(
+                            Media3SafeRunner.readableErrorMessage(
+                                exportException
+                            )
+                        )
+                    }
+                })
+                .build()
+
+            transformer.start(composition, outputFile.absolutePath)
+
+            progressJob = CoroutineScope(Dispatchers.Main).launch {
+                while (isActive) {
+                    val state = transformer.getProgress(progressHolder)
+
+                    if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                        onProgress(
+                            progressHolder.progress.coerceIn(0, 99)
+                        )
+                    }
+
+                    delay(200L)
+                }
+            }
+
+        } catch (exception: Exception) {
+            progressJob?.cancel()
+
+            onError(
+                Media3SafeRunner.readableErrorMessage(exception)
+            )
         }
     }
 }
