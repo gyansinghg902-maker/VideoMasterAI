@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai
 
 import androidx.compose.foundation.Image
@@ -20,6 +21,7 @@ import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 @Composable
 fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
@@ -33,6 +35,7 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 
     var credits by remember { mutableIntStateOf(5) }
     var activePlan by remember { mutableStateOf("free") }
+    var creditMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         delay(1200)
@@ -41,8 +44,23 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 
     LaunchedEffect(authenticated) {
         if (authenticated) {
-            FirebaseAuthService.getUserCredits { result, _ ->
-                if (result != null) credits = result
+            BackendApi.getCredits { response ->
+                try {
+                    val json = JSONObject(response)
+
+                    if (json.has("credits")) {
+                        credits = json.optInt("credits", 0)
+                        activePlan = json.optString("activePlan", "free")
+                        creditMessage = ""
+                    } else {
+                        creditMessage = json.optString(
+                            "error",
+                            "Credits load failed"
+                        )
+                    }
+                } catch (_: Exception) {
+                    creditMessage = "Credits response error"
+                }
             }
         }
     }
@@ -69,6 +87,14 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
                     activePlan = activePlan,
                     isOnline = true
                 )
+
+                if (creditMessage.isNotBlank()) {
+                    Text(
+                        text = creditMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
 
                 Row(
                     modifier = Modifier
@@ -130,7 +156,6 @@ fun FirebaseLoginScreen(
         verticalArrangement = Arrangement.Center
     ) {
 
-        // ORIGINAL DJ GYAN SINGH LOGO
         Image(
             painter = painterResource(
                 id = R.drawable.dj_gyan_singh_logo
@@ -196,8 +221,7 @@ fun FirebaseLoginScreen(
             leadingIcon = {
                 Icon(Icons.Default.Lock, null)
             },
-            visualTransformation =
-                PasswordVisualTransformation(),
+            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -212,7 +236,6 @@ fun FirebaseLoginScreen(
                 else
                     MaterialTheme.colorScheme.primary
             )
-
             Spacer(Modifier.height(12.dp))
         }
 
@@ -229,28 +252,22 @@ fun FirebaseLoginScreen(
                         email = email,
                         password = password
                     ) { success, result ->
-
                         loading = false
                         message = result
                         errorMessage = !success
 
-                        if (success) {
-                            onLoginSuccess()
-                        }
+                        if (success) onLoginSuccess()
                     }
                 } else {
                     FirebaseAuthService.signIn(
                         email = email,
                         password = password
                     ) { success, result ->
-
                         loading = false
                         message = result
                         errorMessage = !success
 
-                        if (success) {
-                            onLoginSuccess()
-                        }
+                        if (success) onLoginSuccess()
                     }
                 }
             },
@@ -265,10 +282,7 @@ fun FirebaseLoginScreen(
                     strokeWidth = 2.dp
                 )
             } else {
-                Text(
-                    if (isSignup) "CREATE ACCOUNT"
-                    else "LOGIN"
-                )
+                Text(if (isSignup) "CREATE ACCOUNT" else "LOGIN")
             }
         }
 
@@ -300,7 +314,6 @@ fun FirebaseLoginScreen(
 
                         FirebaseAuthService.resetPassword(email) {
                                 success, result ->
-
                             loading = false
                             message = result
                             errorMessage = !success
