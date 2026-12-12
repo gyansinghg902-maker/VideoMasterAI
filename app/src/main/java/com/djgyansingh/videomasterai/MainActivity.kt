@@ -11,8 +11,10 @@ import androidx.compose.ui.Modifier
 import com.djgyansingh.videomasterai.ui.theme.VideoMasterTheme
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge()
 
         setContent {
