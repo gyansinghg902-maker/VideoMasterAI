@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.RgbAdjustment
@@ -18,12 +19,13 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.abs
 
 class AdvancedExportEngine(private val context: Context) {
 
@@ -33,9 +35,10 @@ class AdvancedExportEngine(private val context: Context) {
     fun exportWithEffectsAndMusic(
         clips: List<TimelineClip>,
         colorAdjust: ColorAdjustState,
-        musicUri: Uri?,
-        videoVolume: Float = 1.0f,
-        musicVolume: Float = 0.6f,
+        overlayText: String = "",
+        textPosX: Float = 0f,
+        textPosY: Float = 0f,
+        musicUri: Uri? = null,
         outputFile: File,
         onProgress: (Int) -> Unit,
         onCompleted: (File) -> Unit,
@@ -46,7 +49,6 @@ class AdvancedExportEngine(private val context: Context) {
             return
         }
 
-        // Brightness (-80..+80) -> red/green/blue scale (0.5..1.5)
         val brightnessScale = (1.0f + (colorAdjust.brightness / 160f)).coerceIn(0.5f, 1.5f)
         val contrastScale = colorAdjust.contrast.coerceIn(0.5f, 1.8f)
 
@@ -62,25 +64,30 @@ class AdvancedExportEngine(private val context: Context) {
                 .build()
 
             val videoEffects = mutableListOf<Effect>()
-            val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
+            val audioProcessors = mutableListOf<AudioProcessor>()
 
             if (clip.speed != 1.0f) {
                 videoEffects.add(SpeedChangeEffect(clip.speed))
-                val sonic = SonicAudioProcessor().apply {
-                    setSpeed(clip.speed)
-                }
-                audioProcessors.add(sonic)
+                audioProcessors.add(SonicAudioProcessor().apply { setSpeed(clip.speed) })
             }
 
-            // कलर एडजस्टमेंट इफ़ेक्ट (Brightness + Contrast)
-            if (kotlin.math.abs(brightnessScale - 1.0f) > 0.01f || kotlin.math.abs(contrastScale - 1.0f) > 0.01f) {
-                val rgbAdjustment = RgbAdjustment.Builder()
-                    .setRedScale((brightnessScale * contrastScale).coerceIn(0.1f, 2.5f))
-                    .setGreenScale((brightnessScale * contrastScale).coerceIn(0.1f, 2.5f))
-                    .setBlueScale((brightnessScale * contrastScale).coerceIn(0.1f, 2.5f))
-                    .build()
-                videoEffects.add(rgbAdjustment)
+            if (abs(brightnessScale - 1.0f) > 0.01f || abs(contrastScale - 1.0f) > 0.01f) {
+                val rgbScale = (brightnessScale * contrastScale).coerceIn(0.1f, 2.5f)
+                videoEffects.add(
+                    RgbAdjustment.Builder()
+                        .setRedScale(rgbScale)
+                        .setGreenScale(rgbScale)
+                        .setBlueScale(rgbScale)
+                        .build()
+                )
             }
+
+            // Text overlay burn-in
+            TextBurnEffect.buildOverlayEffect(
+                overlayText = overlayText,
+                normalizedX = textPosX,
+                normalizedY = textPosY
+            )?.let { videoEffects.add(it) }
 
             EditedMediaItem.Builder(mediaItem)
                 .setEffects(Effects(audioProcessors, videoEffects))
@@ -90,7 +97,6 @@ class AdvancedExportEngine(private val context: Context) {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         sequences.add(EditedMediaItemSequence(videoItems))
 
-        // यदि बैकग्राउंड म्यूज़िक चुना गया है तो उसे ऑडियो सीक्वेंस में जोड़ना
         if (musicUri != null) {
             val totalVideoDurationMs = clips.sumOf { it.durationMs }.coerceAtLeast(1000L)
             val musicMediaItem = MediaItem.Builder()
