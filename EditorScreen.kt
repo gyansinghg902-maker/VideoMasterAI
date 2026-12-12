@@ -26,10 +26,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 // Project Draft Model
-// अगर यह class पहले से किसी दूसरी फाइल में है,
-// तो यहाँ से duplicate class हटा दें।
+// इसे पूरे प्रोजेक्ट में केवल एक ही जगह रखें।
 data class ProjectDraft(
     val id: String,
     val title: String,
@@ -45,18 +48,34 @@ private val CardBackground = Color(0xFF181822)
 @Composable
 fun VNHomeScreen(
     drafts: List<ProjectDraft>,
-    onOpenEditor: (Uri) -> Unit,
+    onOpenEditor: (ProjectDraft) -> Unit,
     onDeleteDraft: (String) -> Unit,
     onLogoutClick: () -> Unit
 ) {
-    val videoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let(onOpenEditor)
-    }
+
+    val videoPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri: Uri? ->
+
+            uri?.let {
+                val draft = ProjectDraft(
+                    id = UUID.randomUUID().toString(),
+                    title = "New Project",
+                    videoUri = it,
+                    durationText = "00:00",
+                    lastEdited = SimpleDateFormat(
+                        "dd/MM/yyyy HH:mm",
+                        Locale.getDefault()
+                    ).format(Date())
+                )
+
+                onOpenEditor(draft)
+            }
+        }
 
     fun openVideoPicker() {
-        videoPickerLauncher.launch("video/*")
+        videoPickerLauncher.launch(arrayOf("video/*"))
     }
 
     Scaffold(
@@ -93,6 +112,7 @@ fun VNHomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+
                 Column {
                     Text(
                         text = "Video Master AI",
@@ -112,6 +132,7 @@ fun VNHomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+
                     Surface(
                         color = Color(0xFF123524),
                         shape = RoundedCornerShape(12.dp)
@@ -168,10 +189,13 @@ fun VNHomeScreen(
                         ),
                         shape = RoundedCornerShape(16.dp)
                     )
-                    .clickable { openVideoPicker() }
+                    .clickable {
+                        openVideoPicker()
+                    }
                     .padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 Surface(
                     color = Color.White.copy(alpha = 0.2f),
                     shape = CircleShape,
@@ -241,6 +265,7 @@ fun VNHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 90.dp)
                 ) {
+
                     items(
                         items = drafts,
                         key = { draft -> draft.id }
@@ -254,7 +279,7 @@ fun VNHomeScreen(
                                     RoundedCornerShape(12.dp)
                                 )
                                 .clickable {
-                                    onOpenEditor(draft.videoUri)
+                                    onOpenEditor(draft)
                                 }
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -265,6 +290,7 @@ fun VNHomeScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+
                                 Icon(
                                     imageVector = Icons.Default.Movie,
                                     contentDescription = null,
@@ -277,6 +303,7 @@ fun VNHomeScreen(
                                 Column(
                                     modifier = Modifier.weight(1f)
                                 ) {
+
                                     Text(
                                         text = draft.title,
                                         color = Color.White,
