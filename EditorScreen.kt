@@ -1,11 +1,14 @@
 package com.djgyansingh.videomasterai.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -13,245 +16,182 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-data class EditorTool(val name: String, val icon: ImageVector)
+data class ProjectDraft(
+    val id: String,
+    val title: String,
+    val videoUri: Uri,
+    val durationText: String,
+    val lastEdited: String
+)
 
 @Composable
-fun VNStyleEditorScreen(
-    onImportClick: () -> Unit,
-    onExportClick: (String, Int) -> Unit,
-    onSplitClip: () -> Unit,
-    onDeleteClip: () -> Unit
+fun VNHomeScreen(
+    drafts: List<ProjectDraft>,
+    onOpenEditor: (Uri) -> Unit,
+    onDeleteDraft: (String) -> Unit,
+    onLogoutClick: () -> Unit
 ) {
-    var isPlaying by remember { mutableStateOf(false) }
-    var selectedAspectRatio by remember { mutableStateOf("9:16") }
-    var selectedTool by remember { mutableStateOf("Split") }
-    var showExportSheet by remember { mutableStateOf(false) }
+    // गैलरी से वीडियो चुनने का लॉन्चर
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { onOpenEditor(it) }
+    }
 
-    val tools = listOf(
-        EditorTool("Split", Icons.Default.ContentCut),
-        EditorTool("Speed", Icons.Default.Speed),
-        EditorTool("Filter", Icons.Default.AutoFixHigh),
-        EditorTool("Trim", Icons.Default.Crop),
-        EditorTool("Keyframe", Icons.Default.Diamond),
-        EditorTool("Volume", Icons.Default.VolumeUp),
-        EditorTool("Rotate", Icons.Default.RotateRight),
-        EditorTool("Delete", Icons.Default.Delete)
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0D0D12))
-    ) {
-        // 1. TOP ACTION BAR
-        Row(
+    Scaffold(
+        containerColor = Color(0xFF0D0D12),
+        floatingActionButton = {
+            // VN जैसा बड़ा '+' New Project बटन
+            FloatingActionButton(
+                onClick = { videoPickerLauncher.launch("video/*") },
+                containerColor = Color(0xFF8B5CF6),
+                contentColor = Color.White,
+                shape = CircleShape,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "New Project", modifier = Modifier.size(32.dp))
+            }
+        }
+    ) { padding ->
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
         ) {
-            Text(
-                text = "Video Master AI",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
-
-            // Aspect Ratio Selector
+            // TOP HEADER (आपकी ब्रांडिंग और स्टेटस के साथ)
             Row(
                 modifier = Modifier
-                    .background(Color(0xFF1E1E28), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                listOf("9:16", "16:9", "1:1").forEach { ratio ->
-                    Text(
-                        text = ratio,
-                        color = if (selectedAspectRatio == ratio) Color(0xFF8B5CF6) else Color.Gray,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { selectedAspectRatio = ratio }
-                    )
+                Column {
+                    Text("Video Master AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                    Text("by DJ Gyan Singh", color = Color.Gray, fontSize = 12.sp)
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = Color(0xFF123524),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            "Online",
+                            color = Color(0xFF22C55E),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        color = Color(0xFF2A2111),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            "5 Cr",
+                            color = Color(0xFFFACC15),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    IconButton(onClick = onLogoutClick) {
+                        Icon(Icons.Default.Logout, contentDescription = "Logout", tint = Color(0xFF8B5CF6))
+                    }
                 }
             }
 
-            Button(
-                onClick = { showExportSheet = true },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Export", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        // 2. VIDEO PREVIEW AREA
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.45f)
-                .padding(horizontal = 16.dp)
-                .background(Color.Black, RoundedCornerShape(12.dp))
-                .border(1.dp, Color(0xFF262632), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            // यहाँ आपका ExoPlayer / PlayerView रेंडर होगा
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onImportClick) {
-                    Icon(Icons.Default.AddCircle, contentDescription = "Import", tint = Color(0xFF8B5CF6), modifier = Modifier.size(48.dp))
-                }
-                Text("Tap + to Import Video ($selectedAspectRatio)", color = Color.LightGray, fontSize = 13.sp)
-            }
-        }
-
-        // 3. PLAYBACK CONTROLS BAR
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("00:00.00 / 00:00.00", color = Color.Gray, fontSize = 12.sp)
-
-            IconButton(onClick = { isPlaying = !isPlaying }) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled,
-                    contentDescription = "Play/Pause",
-                    tint = Color.White,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(onClick = { /* Undo */ }) {
-                    Icon(Icons.Default.Undo, contentDescription = "Undo", tint = Color.White)
-                }
-                IconButton(onClick = { /* Redo */ }) {
-                    Icon(Icons.Default.Redo, contentDescription = "Redo", tint = Color.White)
-                }
-            }
-        }
-
-        // 4. MULTI-TRACK TIMELINE AREA (VN STYLE)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.35f)
-                .background(Color(0xFF14141C))
-                .padding(vertical = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 150.dp), // ताकि क्लिप सेंटर प्लेहेड तक स्क्रॉल हो सके
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Track 1: Text / Subtitle Track
-                TimelineTrackRow(label = "+ Tap to add Text", color = Color(0xFF3B2F63), widthDp = 260)
-
-                // Track 2: PIP / Sticker Overlay Track
-                TimelineTrackRow(label = "+ Tap to add PIP / Overlay", color = Color(0xFF23395D), widthDp = 260)
-
-                // Track 3: Main Video Track
-                TimelineTrackRow(label = "Main Video Clip (1080p)", color = Color(0xFF6D28D9), widthDp = 340, isMain = true)
-
-                // Track 4: Music / Audio Track
-                TimelineTrackRow(label = "+ Tap to add Music / Beat", color = Color(0xFF1E4D3B), widthDp = 300)
-            }
-
-            // CENTER PLAYHEAD LINE (VN की तरह बीच में स्थिर लाल/सफ़ेद लाइन)
+            // BIG NEW PROJECT CARD (VN की तरह)
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .width(2.dp)
-                    .fillMaxHeight()
-                    .background(Color.White)
-            )
-        }
-
-        // 5. BOTTOM VN-STYLE TOOL DOCK
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF1A1A24))
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 10.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            tools.forEach { tool ->
-                val isSelected = selectedTool == tool.name
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clickable {
-                            selectedTool = tool.name
-                            if (tool.name == "Split") onSplitClip()
-                            if (tool.name == "Delete") onDeleteClip()
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .background(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF6D28D9), Color(0xFF4C1D95))
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .clickable { videoPickerLauncher.launch("video/*") }
+                    .padding(20.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.2f),
+                        shape = CircleShape,
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.VideoCall, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                         }
-                        .padding(horizontal = 6.dp)
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text("New Project", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Import video to open multi-track editor", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // DRAFTS / PROJECTS SECTION
+            Text(
+                text = "My Projects (${drafts.size})",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (drafts.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = tool.icon,
-                        contentDescription = tool.name,
-                        tint = if (isSelected) Color(0xFF8B5CF6) else Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = tool.name,
-                        color = if (isSelected) Color(0xFF8B5CF6) else Color.LightGray,
-                        fontSize = 11.sp
-                    )
+                    Text("No saved drafts yet. Tap + to start editing!", color = Color.Gray, fontSize = 14.sp)
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(drafts) { draft ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF181822), RoundedCornerShape(12.dp))
+                                .clickable { onOpenEditor(draft.videoUri) }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Movie, contentDescription = null, tint = Color(0xFF8B5CF6), modifier = Modifier.size(32.dp))
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(draft.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                    Text("${draft.durationText} • ${draft.lastEdited}", color = Color.Gray, fontSize = 12.sp)
+                                }
+                            }
+                            IconButton(onClick = { onDeleteDraft(draft.id) }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = Color.Gray)
+                            }
+                        }
+                    }
                 }
             }
         }
-    }
-
-    // Export Bottom Sheet (720p/1080p और FPS के लिए)
-    if (showExportSheet) {
-        AlertDialog(
-            onDismissRequest = { showExportSheet = false },
-            containerColor = Color(0xFF1E1E28),
-            title = { Text("Export Settings", color = Color.White) },
-            text = {
-                Text("1080p Full HD • 60 FPS में एक्सपोर्ट शुरू करें?", color = Color.LightGray)
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showExportSheet = false
-                    onExportClick("1080p", 60)
-                }) {
-                    Text("Start Export")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-fun TimelineTrackRow(label: String, color: Color, widthDp: Int, isMain: Boolean = false) {
-    Box(
-        modifier = Modifier
-            .width(widthDp.dp)
-            .height(if (isMain) 48.dp else 34.dp)
-            .background(color, RoundedCornerShape(6.dp))
-            .border(
-                width = if (isMain) 1.5.dp else 0.5.dp,
-                color = if (isMain) Color.White else Color.Gray.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(6.dp)
-            )
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Text(text = label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
