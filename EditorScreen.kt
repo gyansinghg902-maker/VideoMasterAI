@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui
 
 import android.net.Uri
@@ -11,9 +12,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -22,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Project Draft Model
+// अगर यह class पहले से किसी दूसरी फाइल में है,
+// तो यहाँ से duplicate class हटा दें।
 data class ProjectDraft(
     val id: String,
     val title: String,
@@ -30,6 +38,10 @@ data class ProjectDraft(
     val lastEdited: String
 )
 
+private val Purple = Color(0xFF8B5CF6)
+private val Background = Color(0xFF0D0D12)
+private val CardBackground = Color(0xFF181822)
+
 @Composable
 fun VNHomeScreen(
     drafts: List<ProjectDraft>,
@@ -37,35 +49,43 @@ fun VNHomeScreen(
     onDeleteDraft: (String) -> Unit,
     onLogoutClick: () -> Unit
 ) {
-    // गैलरी से वीडियो चुनने का लॉन्चर
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let { onOpenEditor(it) }
+        uri?.let(onOpenEditor)
+    }
+
+    fun openVideoPicker() {
+        videoPickerLauncher.launch("video/*")
     }
 
     Scaffold(
-        containerColor = Color(0xFF0D0D12),
+        containerColor = Background,
         floatingActionButton = {
-            // VN जैसा बड़ा '+' New Project बटन
             FloatingActionButton(
-                onClick = { videoPickerLauncher.launch("video/*") },
-                containerColor = Color(0xFF8B5CF6),
+                onClick = { openVideoPicker() },
+                containerColor = Purple,
                 contentColor = Color.White,
                 shape = CircleShape,
                 modifier = Modifier.size(64.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "New Project", modifier = Modifier.size(32.dp))
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "New Project",
+                    modifier = Modifier.size(32.dp)
+                )
             }
         }
     ) { padding ->
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            // TOP HEADER (आपकी ब्रांडिंग और स्टेटस के साथ)
+
+            // HEADER
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -74,119 +94,214 @@ fun VNHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
-                    Text("Video Master AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    Text("by DJ Gyan Singh", color = Color.Gray, fontSize = 12.sp)
+                    Text(
+                        text = "Video Master AI",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    )
+
+                    Text(
+                        text = "by DJ Gyan Singh",
+                        color = Color.Gray,
+                        fontSize = 12.sp
+                    )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Surface(
                         color = Color(0xFF123524),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            "Online",
+                            text = "Online",
                             color = Color(0xFF22C55E),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(
+                                horizontal = 9.dp,
+                                vertical = 5.dp
+                            )
                         )
                     }
+
                     Surface(
                         color = Color(0xFF2A2111),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            "5 Cr",
+                            text = "5 Cr",
                             color = Color(0xFFFACC15),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(
+                                horizontal = 9.dp,
+                                vertical = 5.dp
+                            )
                         )
                     }
+
                     IconButton(onClick = onLogoutClick) {
-                        Icon(Icons.Default.Logout, contentDescription = "Logout", tint = Color(0xFF8B5CF6))
+                        Icon(
+                            imageVector = Icons.Default.Logout,
+                            contentDescription = "Logout",
+                            tint = Purple
+                        )
                     }
                 }
             }
 
-            // BIG NEW PROJECT CARD (VN की तरह)
-            Box(
+            // NEW PROJECT CARD
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(120.dp)
                     .background(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(Color(0xFF6D28D9), Color(0xFF4C1D95))
+                            colors = listOf(
+                                Color(0xFF6D28D9),
+                                Color(0xFF4C1D95)
+                            )
                         ),
                         shape = RoundedCornerShape(16.dp)
                     )
-                    .clickable { videoPickerLauncher.launch("video/*") }
-                    .padding(20.dp),
-                contentAlignment = Alignment.CenterStart
+                    .clickable { openVideoPicker() }
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        color = Color.White.copy(alpha = 0.2f),
-                        shape = CircleShape,
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.VideoCall, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-                        }
+                Surface(
+                    color = Color.White.copy(alpha = 0.2f),
+                    shape = CircleShape,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.VideoCall,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text("New Project", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Import video to open multi-track editor", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-                    }
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column {
+                    Text(
+                        text = "New Project",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = "Import video to open editor",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // DRAFTS / PROJECTS SECTION
+            // PROJECTS HEADING
             Text(
                 text = "My Projects (${drafts.size})",
                 color = Color.White,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
+
             Spacer(modifier = Modifier.height(10.dp))
 
             if (drafts.isEmpty()) {
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("No saved drafts yet. Tap + to start editing!", color = Color.Gray, fontSize = 14.sp)
+                    Text(
+                        text = "No saved drafts yet.\nTap + to start editing!",
+                        color = Color.Gray,
+                        fontSize = 14.sp
+                    )
                 }
+
             } else {
+
                 LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    contentPadding = PaddingValues(bottom = 90.dp)
                 ) {
-                    items(drafts) { draft ->
+                    items(
+                        items = drafts,
+                        key = { draft -> draft.id }
+                    ) { draft ->
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFF181822), RoundedCornerShape(12.dp))
-                                .clickable { onOpenEditor(draft.videoUri) }
+                                .background(
+                                    CardBackground,
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .clickable {
+                                    onOpenEditor(draft.videoUri)
+                                }
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Movie, contentDescription = null, tint = Color(0xFF8B5CF6), modifier = Modifier.size(32.dp))
+
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Movie,
+                                    contentDescription = null,
+                                    tint = Purple,
+                                    modifier = Modifier.size(32.dp)
+                                )
+
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(draft.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                    Text("${draft.durationText} • ${draft.lastEdited}", color = Color.Gray, fontSize = 12.sp)
+
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = draft.title,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp
+                                    )
+
+                                    Text(
+                                        text = "${draft.durationText} • ${draft.lastEdited}",
+                                        color = Color.Gray,
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
-                            IconButton(onClick = { onDeleteDraft(draft.id) }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = Color.Gray)
+
+                            IconButton(
+                                onClick = {
+                                    onDeleteDraft(draft.id)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Delete Project",
+                                    tint = Color.Gray
+                                )
                             }
                         }
                     }
