@@ -1,6 +1,5 @@
 package com.djgyansingh.videomasterai.engine
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -9,7 +8,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.annotation.OptIn
 import androidx.media3.common.OverlaySettings
-import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
@@ -58,10 +56,9 @@ object TextBurnEffect {
 
     @OptIn(UnstableApi::class)
     fun buildOverlayEffect(
-        context: Context,
         overlayText: String,
-        normalizedX: Float = 0f, // -1.0f (left) .. +1.0f (right)
-        normalizedY: Float = 0f  // -1.0f (bottom) .. +1.0f (top)
+        normalizedX: Float = 0f, // -0.8f .. +0.8f
+        normalizedY: Float = 0f  // -0.8f .. +0.8f
     ): OverlayEffect? {
         if (overlayText.isBlank()) return null
 
