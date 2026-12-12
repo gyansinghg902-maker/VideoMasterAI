@@ -1,0 +1,41 @@
+VIDEO MASTER AI BACKEND - SETUP
+
+1) Replace your backend server.js with this server.js.
+2) Replace package.json with this package.json.
+3) In Render > VideoMasterAl > Environment, set:
+   FIREBASE_SERVICE_ACCOUNT_JSON = Firebase Admin service-account JSON (one-line JSON)
+   FIREBASE_STORAGE_BUCKET = your Firebase Storage bucket name
+   RAZORPAY_KEY_ID = your Razorpay key ID
+   RAZORPAY_KEY_SECRET = your Razorpay secret
+   REPLICATE_API_TOKEN = your Replicate API token
+   JAMENDO_CLIENT_ID = your Jamendo client ID
+   AI_VIDEO_CREDIT_COST = 1
+4) Set Render Build Command: npm install
+   Set Start Command: npm start
+5) Deploy.
+
+Firebase Android google-services.json is NOT the Admin service account JSON.
+Do not paste service-account JSON, Razorpay secret, or API tokens into chat or Android code.
+Rotate any secret that has already been exposed.
+
+API:
+GET  /health
+GET  /api/credits                  Authorization: Bearer FIREBASE_ID_TOKEN
+POST /api/payment/create-order     JSON: {"planId":"p_20"} etc.
+POST /api/payment/verify           JSON: razorpay_order_id, razorpay_payment_id,
+                                   razorpay_signature, planId
+GET  /api/music/tracks?q=...       Authorization: Bearer FIREBASE_ID_TOKEN
+POST /api/ai/generate              multipart/form-data: mode=text|image, prompt,
+                                   duration, resolution, aspect_ratio, and image file for image mode
+GET  /api/ai/status/:predictionId  Authorization: Bearer FIREBASE_ID_TOKEN
+
+Plans:
+p_20 ₹20 / 5 credits
+p_50 ₹50 / 15 credits
+p_100 ₹100 / 30 credits
+p_150 ₹150 / 60 credits
+p_200 ₹200 / 30 days unlimited
+p_999 ₹999 / 365 days unlimited
+
+AI credits are reserved while generation is pending and deducted only after success.
+Seedance 1 Pro supports both text and image input; its provider charges separately.
