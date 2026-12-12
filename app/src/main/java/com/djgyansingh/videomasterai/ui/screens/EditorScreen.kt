@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.engine
 
 import android.content.Context
@@ -24,48 +25,147 @@ data class TimelineClip(
     val startMs: Long,
     val endMs: Long,
     val speed: Float = 1.0f,
-    val volume: Float = 1.0f
+    val volume: Float = 1.0f,
+    val isReversed: Boolean = false
 ) {
-    val durationMs: Long get() = ((endMs - startMs) / speed).toLong()
+    val durationMs: Long
+        get() = ((endMs - startMs) / speed).toLong()
 }
 
 class VideoEditorEngine(private val context: Context) {
 
-    // 1. SPLIT: प्लेहेड की मौजूदा पोज़िशन पर क्लिप को दो हिस्सों में काटना
-    fun splitClipAt(clips: List<TimelineClip>, playheadMs: Long): List<TimelineClip> {
+    // 1. SPLIT CLIP
+    fun splitClipAt(
+        clips: List<TimelineClip>,
+        playheadMs: Long
+    ): List<TimelineClip> {
+
         var accumulatedTime = 0L
         val updatedClips = mutableListOf<TimelineClip>()
 
         for (clip in clips) {
             val clipEndOnTimeline = accumulatedTime + clip.durationMs
-            if (playheadMs > accumulatedTime + 200 && playheadMs < clipEndOnTimeline - 200) {
-                val offsetInClipMs = ((playheadMs - accumulatedTime) * clip.speed).toLong()
+
+            if (
+                playheadMs > accumulatedTime + 200 &&
+                playheadMs < clipEndOnTimeline - 200
+            ) {
+                val offsetInClipMs =
+                    ((playheadMs - accumulatedTime) * clip.speed).toLong()
+
                 val splitPointOriginalMs = clip.startMs + offsetInClipMs
 
-                val firstHalf = clip.copy(id = UUID.randomUUID().toString(), endMs = splitPointOriginalMs)
-                val secondHalf = clip.copy(id = UUID.randomUUID().toString(), startMs = splitPointOriginalMs)
+                val firstHalf = clip.copy(
+                    id = UUID.randomUUID().toString(),
+                    endMs = splitPointOriginalMs
+                )
+
+                val secondHalf = clip.copy(
+                    id = UUID.randomUUID().toString(),
+                    startMs = splitPointOriginalMs
+                )
 
                 updatedClips.add(firstHalf)
                 updatedClips.add(secondHalf)
             } else {
                 updatedClips.add(clip)
             }
+
             accumulatedTime = clipEndOnTimeline
         }
+
         return updatedClips
     }
 
-    // 2. SPEED: चुनी हुई क्लिप की स्पीड (0.5x, 1x, 1.5x, 2x) बदलना
-    fun updateClipSpeed(clips: List<TimelineClip>, clipId: String, newSpeed: Float): List<TimelineClip> {
-        return clips.map { if (it.id == clipId) it.copy(speed = newSpeed) else it }
+    // 2. DUPLICATE SELECTED CLIP
+    fun duplicateClip(
+        clips: List<TimelineClip>,
+        clipId: String
+    ): Pair<List<TimelineClip>, String?> {
+
+        val index = clips.indexOfFirst { it.id == clipId }
+
+        if (index == -1) {
+            return clips to null
+        }
+
+        val originalClip = clips[index]
+
+        val duplicate = originalClip.copy(
+            id = UUID.randomUUID().toString()
+        )
+
+        val updated = clips.toMutableList()
+        updated.add(index + 1, duplicate)
+
+        return updated to duplicate.id
     }
 
-    // 3. DELETE: चुनी हुई क्लिप हटाना
-    fun deleteClip(clips: List<TimelineClip>, clipId: String): List<TimelineClip> {
+    // 3. TOGGLE REVERSE MARK
+    fun toggleReverseClip(
+        clips: List<TimelineClip>,
+        clipId: String
+    ): List<TimelineClip> {
+
+        return clips.map { clip ->
+            if (clip.id == clipId) {
+                clip.copy(isReversed = !clip.isReversed)
+            } else {
+                clip
+            }
+        }
+    }
+
+    // 4. UPDATE SPEED
+    fun updateClipSpeed(
+        clips: List<TimelineClip>,
+        clipId: String,
+        newSpeed: Float
+    ): List<TimelineClip> {
+
+        if (newSpeed <= 0f) return clips
+
+        return clips.map {
+            if (it.id == clipId) {
+                it.copy(speed = newSpeed)
+            } else {
+                it
+            }
+        }
+    }
+
+    // 5. DELETE CLIP
+    fun deleteClip(
+        clips: List<TimelineClip>,
+        clipId: String
+    ): List<TimelineClip> {
+
         return clips.filterNot { it.id == clipId }
     }
 
-    // 4. MEDIA3 TRANSFORMER EXPORT: सभी कटी हुई क्लिप्स को जोड़कर 1080p MP4 बनाना
+    // 6. TRIM CLIP
+    fun trimClip(
+        clips: List<TimelineClip>,
+        clipId: String,
+        newStartMs: Long,
+        newEndMs: Long
+    ): List<TimelineClip> {
+
+        if (newEndMs <= newStartMs + 200L) return clips
+
+        return clips.map { clip ->
+            if (clip.id == clipId) {
+                clip.copy(
+                    startMs = newStartMs,
+                    endMs = newEndMs
+                )
+            } else {
+                clip
+            }
+        }
+    }
+
+    // 7. MEDIA3 TRANSFORMER EXPORT
     @OptIn(UnstableApi::class)
     fun exportProject(
         clips: List<TimelineClip>,
@@ -73,46 +173,90 @@ class VideoEditorEngine(private val context: Context) {
         onCompleted: (File) -> Unit,
         onError: (String) -> Unit
     ) {
-        val editedItems = clips.map { clip ->
-            val mediaItem = MediaItem.Builder()
-                .setUri(clip.uri)
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(clip.startMs)
-                        .setEndPositionMs(clip.endMs)
-                        .build()
-                )
-                .build()
 
-            val videoEffects = mutableListOf<Effect>()
-            val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
-
-            if (clip.speed != 1.0f) {
-                videoEffects.add(SpeedChangeEffect(clip.speed))
-                val sonic = SonicAudioProcessor().apply { setSpeed(clip.speed) }
-                audioProcessors.add(sonic)
-            }
-
-            EditedMediaItem.Builder(mediaItem)
-                .setEffects(Effects(audioProcessors, videoEffects))
-                .build()
+        if (clips.isEmpty()) {
+            onError("No clips to export")
+            return
         }
 
-        val sequence = EditedMediaItemSequence(editedItems)
-        val composition = Composition.Builder(sequence).build()
+        // Reverse marked clips are not yet reversed by this export pipeline.
+        if (clips.any { it.isReversed }) {
+            onError(
+                "Reverse export is not implemented yet. " +
+                "Please turn off Reverse before exporting."
+            )
+            return
+        }
 
-        val transformer = Transformer.Builder(context)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    onCompleted(outputFile)
+        try {
+            val editedItems = clips.map { clip ->
+
+                val mediaItem = MediaItem.Builder()
+                    .setUri(clip.uri)
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(clip.startMs)
+                            .setEndPositionMs(clip.endMs)
+                            .build()
+                    )
+                    .build()
+
+                val videoEffects = mutableListOf<Effect>()
+
+                val audioProcessors =
+                    mutableListOf<androidx.media3.common.audio.AudioProcessor>()
+
+                if (clip.speed != 1.0f) {
+                    videoEffects.add(
+                        SpeedChangeEffect(clip.speed)
+                    )
+
+                    val sonic = SonicAudioProcessor().apply {
+                        setSpeed(clip.speed)
+                    }
+
+                    audioProcessors.add(sonic)
                 }
 
-                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                    onError(exportException.message ?: "Export failed")
-                }
-            })
-            .build()
+                EditedMediaItem.Builder(mediaItem)
+                    .setEffects(
+                        Effects(audioProcessors, videoEffects)
+                    )
+                    .build()
+            }
 
-        transformer.start(composition, outputFile.absolutePath)
+            val sequence = EditedMediaItemSequence(editedItems)
+            val composition = Composition.Builder(sequence).build()
+
+            val transformer = Transformer.Builder(context)
+                .addListener(object : Transformer.Listener {
+
+                    override fun onCompleted(
+                        composition: Composition,
+                        exportResult: ExportResult
+                    ) {
+                        onCompleted(outputFile)
+                    }
+
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException
+                    ) {
+                        onError(
+                            exportException.message ?: "Export failed"
+                        )
+                    }
+                })
+                .build()
+
+            transformer.start(
+                composition,
+                outputFile.absolutePath
+            )
+
+        } catch (e: Exception) {
+            onError(e.message ?: "Unable to start export")
+        }
     }
 }
