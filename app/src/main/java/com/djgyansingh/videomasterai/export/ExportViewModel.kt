@@ -9,13 +9,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
-import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import androidx.media3.transformer.VideoEncoderSettings
 import com.djgyansingh.videomasterai.settings.ExportSettings
 import com.djgyansingh.videomasterai.settings.SettingsRepository
 import kotlinx.coroutines.Job
@@ -65,7 +63,8 @@ class ExportViewModel(
         cancelExport()
 
         val currentId = exportId
-        val context = getApplication<Application>().applicationContext
+        val context =
+            getApplication<Application>().applicationContext
 
         val file = File(
             context.cacheDir,
@@ -89,17 +88,11 @@ class ExportViewModel(
                     config
                 )
 
-            val videoEncoderSettings =
-                VideoEncoderSettings.Builder()
-                    .setBitrate(config.bitrateBps)
-                    .build()
-
             val encoderFactory =
-                DefaultEncoderFactory.Builder(context)
-                    .setRequestedVideoEncoderSettings(
-                        videoEncoderSettings
-                    )
-                    .build()
+                ExportConfigMapper.buildEncoderFactory(
+                    context,
+                    config
+                )
 
             outputFile = file
             _uiState.value = ExportUiState.Exporting(0)
@@ -197,16 +190,19 @@ class ExportViewModel(
         } catch (e: Exception) {
             file.delete()
             outputFile = null
+
+            transformer?.cancel()
             transformer = null
 
             progressJob?.cancel()
             progressJob = null
 
             if (currentId == exportId) {
-                _uiState.value = ExportUiState.Error(
-                    e.localizedMessage
-                        ?: "Export शुरू नहीं हो सका।"
-                )
+                _uiState.value =
+                    ExportUiState.Error(
+                        e.localizedMessage
+                            ?: "Export शुरू नहीं हो सका।"
+                    )
             }
         }
     }
