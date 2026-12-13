@@ -1,6 +1,8 @@
 
 package com.djgyansingh.videomasterai.export
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.MediaItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,6 +30,22 @@ fun ExportScreen(
 
     val uiState by
         viewModel.uiState.collectAsStateWithLifecycle()
+
+    // Gallery video picker
+    val videoPicker =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent()
+        ) { selectedVideoUri ->
+
+            selectedVideoUri?.let { uri ->
+                val mediaItem = MediaItem.fromUri(uri)
+
+                viewModel.startExport(
+                    mediaItem,
+                    exportSettings
+                )
+            }
+        }
 
     Scaffold(
         topBar = {
@@ -59,7 +78,6 @@ fun ExportScreen(
         ) {
 
             // EXPORT PROFILE
-
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -113,7 +131,6 @@ fun ExportScreen(
             }
 
             // EXPORT STATUS
-
             when (val state = uiState) {
 
                 is ExportUiState.Idle -> {
@@ -125,11 +142,11 @@ fun ExportScreen(
 
                     Button(
                         onClick = {
-                            viewModel.startExport(exportSettings)
+                            videoPicker.launch("video/*")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Start Export")
+                        Text("गैलरी से वीडियो चुनें और Export करें")
                     }
                 }
 
@@ -157,6 +174,13 @@ fun ExportScreen(
                         Text(
                             text = "${state.progressPercent}% Completed"
                         )
+
+                        OutlinedButton(
+                            onClick = viewModel::cancelExport,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Cancel Export")
+                        }
                     }
                 }
 
