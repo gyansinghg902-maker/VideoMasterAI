@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
-import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
@@ -33,16 +32,16 @@ class ExportViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
-    private val settingsRepository =
+    private val repository =
         SettingsRepository(application.applicationContext)
 
     val exportSettings: StateFlow<ExportSettings> =
-        settingsRepository.settingsFlow
+        repository.settingsFlow
             .map { it.export }
             .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5000),
-                initialValue = ExportSettings()
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5000),
+                ExportSettings()
             )
 
     private val _uiState =
@@ -51,10 +50,9 @@ class ExportViewModel(
     val uiState: StateFlow<ExportUiState> =
         _uiState.asStateFlow()
 
-    private var activeTransformer: Transformer? = null
+    private var transformer: Transformer? = null
     private var progressJob: Job? = null
-    private var activeOutputFile: File? = null
-
+    private var outputFile: File? = null
     private var exportId = 0
 
     fun startExport(
@@ -63,36 +61,37 @@ class ExportViewModel(
     ) {
         cancelExport()
 
-        val currentId = ++exportId
+        val currentId = exportId
         val context = getApplication<Application>().applicationContext
 
-        val outputFile = File(
+        val file = File(
             context.cacheDir,
             "export_${System.currentTimeMillis()}.mp4"
         )
 
         try {
-            val resolved =
+            val config =
                 ExportConfigMapper.toResolvedConfig(settings)
 
-            val effects =
-                ExportConfigMapper.buildVideoEffects(resolved)
-
             val editedItem =
-                EditedMediaItem.Builder(inputMediaItem)
-                    .setEffects(effects)
+                androidx.media3.transformer.EditedMediaItem.Builder(
+                    inputMediaItem
+                )
+                    .setEffects(
+                        ExportConfigMapper.buildVideoEffects(config)
+                    )
                     .build()
 
             val composition: Composition =
                 ExportConfigMapper.buildComposition(
-                    editedMediaItems = listOf(editedItem),
-                    config = resolved
+                    listOf(editedItem),
+                    config
                 )
 
+            outputFile = file
             _uiState.value = ExportUiState.Exporting(0)
-            activeOutputFile = outputFile
 
-            val transformer =
+            val newTransformer =
                 Transformer.Builder(context)
                     .setLooper(Looper.getMainLooper())
                     .addListener(
@@ -106,21 +105,21 @@ class ExportViewModel(
 
                                 progressJob?.cancel()
                                 progressJob = null
-                                activeTransformer = null
+                                transformer = null
 
-                                val savedUri =
+                                val uri =
                                     MediaStoreExporter.saveVideoToGallery(
                                         context,
-                                        outputFile
+                                        file
                                     )
 
-                                outputFile.delete()
-                                activeOutputFile = null
+                                file.delete()
+                                outputFile = null
 
                                 _uiState.value =
-                                    if (savedUri != null) {
+                                    if (uri != null) {
                                         ExportUiState.Success(
-                                            "वीडियो Gallery में सेव हो गया: $savedUri"
+                                            "वीडियो Gallery में सेव हो गया: $uri"
                                         )
                                     } else {
                                         ExportUiState.Error(
@@ -138,43 +137,42 @@ class ExportViewModel(
 
                                 progressJob?.cancel()
                                 progressJob = null
-                                activeTransformer = null
+                                transformer = null
 
-                                outputFile.delete()
-                                activeOutputFile = null
+                                file.delete()
+                                outputFile = null
 
                                 _uiState.value =
                                     ExportUiState.Error(
                                         exportException.message
-                                            ?: "वीडियो एक्सपोर्ट नहीं हो सका।"
+                                            ?: "वीडियो एक्सपोर्ट विफल हुआ।"
                                     )
                             }
                         }
                     )
                     .build()
 
-            activeTransformer = transformer
+            transformer = newTransformer
 
-            transformer.start(
+            newTransformer.start(
                 composition,
-                outputFile.absolutePath
+                file.absolutePath
             )
 
-            val progressHolder = ProgressHolder()
+            val holder = ProgressHolder()
 
             progressJob = viewModelScope.launch {
                 while (isActive && currentId == exportId) {
 
-                    val progressState =
-                        transformer.getProgress(progressHolder)
+                    val state =
+                        newTransformer.getProgress(holder)
 
                     if (
-                        progressState ==
-                        Transformer.PROGRESS_STATE_AVAILABLE
+                        state == Transformer.PROGRESS_STATE_AVAILABLE
                     ) {
                         _uiState.value =
                             ExportUiState.Exporting(
-                                progressHolder.progress.coerceIn(0, 100)
+                                holder.progress.coerceIn(0, 100)
                             )
                     }
 
@@ -182,18 +180,16 @@ class ExportViewModel(
                 }
             }
 
-        } catch (exception: Exception) {
+        } catch (e: Exception) {
+            file.delete()
+            outputFile = null
+            transformer = null
             progressJob?.cancel()
             progressJob = null
-            activeTransformer = null
-
-            outputFile.delete()
-            activeOutputFile = null
 
             if (currentId == exportId) {
                 _uiState.value = ExportUiState.Error(
-                    exception.localizedMessage
-                        ?: "एक्सपोर्ट शुरू नहीं हो सका।"
+                    e.localizedMessage ?: "Export शुरू नहीं हो सका।"
                 )
             }
         }
@@ -205,11 +201,11 @@ class ExportViewModel(
         progressJob?.cancel()
         progressJob = null
 
-        activeTransformer?.cancel()
-        activeTransformer = null
+        transformer?.cancel()
+        transformer = null
 
-        activeOutputFile?.delete()
-        activeOutputFile = null
+        outputFile?.delete()
+        outputFile = null
 
         _uiState.value = ExportUiState.Idle
     }
