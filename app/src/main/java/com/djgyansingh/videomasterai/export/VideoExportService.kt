@@ -48,6 +48,7 @@ class VideoExportService : Service() {
     private var progressJob: Job? = null
     private var outputFile: File? = null
     private var isStopping = false
+    private var exportGeneration = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,8 +71,7 @@ class VideoExportService : Service() {
             return START_NOT_STICKY
         }
 
-        val uriString =
-            intent?.getStringExtra(EXTRA_INPUT_URI)
+        val uriString = intent?.getStringExtra(EXTRA_INPUT_URI)
 
         if (uriString.isNullOrBlank()) {
             stopSelf(startId)
@@ -79,11 +79,16 @@ class VideoExportService : Service() {
         }
 
         if (transformer != null) {
-            stopExportAndService(
-                ExportUiState.Error("पिछला एक्सपोर्ट बंद किया गया।"),
-                null
-            )
+            transformer?.cancel()
+            progressJob?.cancel()
+            outputFile?.delete()
+            transformer = null
+            progressJob = null
+            outputFile = null
         }
+
+        isStopping = false
+        val generation = ++exportGeneration
 
         val width = intent.getIntExtra(EXTRA_WIDTH, 1080)
         val height = intent.getIntExtra(EXTRA_HEIGHT, 1920)
@@ -93,27 +98,22 @@ class VideoExportService : Service() {
         val hdrEnabled =
             intent.getBooleanExtra(EXTRA_HDR_ENABLED, false)
 
-        isStopping = false
-
-        val foregroundType =
-            when {
-                Build.VERSION.SDK_INT >= 35 ->
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-
-                Build.VERSION.SDK_INT >= 34 ->
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-
-                else -> 0
-            }
-
         try {
+            val foregroundType =
+                when {
+                    Build.VERSION.SDK_INT >= 35 ->
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+
+                    Build.VERSION.SDK_INT >= 34 ->
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+
+                    else -> 0
+                }
+
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
-                buildProgressNotification(
-                    0,
-                    indeterminate = true
-                ),
+                buildProgressNotification(0, true),
                 foregroundType
             )
 
@@ -123,7 +123,8 @@ class VideoExportService : Service() {
                 height = height,
                 fps = fps,
                 bitrateMbps = bitrateMbps,
-                hdrEnabled = hdrEnabled
+                hdrEnabled = hdrEnabled,
+                generation = generation
             )
 
         } catch (e: Exception) {
@@ -144,18 +145,18 @@ class VideoExportService : Service() {
         height: Int,
         fps: Int,
         bitrateMbps: Int,
-        hdrEnabled: Boolean
+        hdrEnabled: Boolean,
+        generation: Int
     ) {
 
         val config = ResolvedExportConfig(
             width = width.coerceIn(360, 7680),
             height = height.coerceIn(360, 7680),
             fps = fps.coerceIn(15, 60),
-            bitrateBps =
-                bitrateMbps.coerceIn(1, 120) * 1_000_000,
+            bitrateBps = bitrateMbps.coerceIn(1, 120) * 1_000_000,
             hdrEnabled = hdrEnabled,
             audioSampleRateHz = 48000,
-            audioBitrateBps = 192_000
+            audioBitrateBps = 192000
         )
 
         val file = File(
@@ -181,14 +182,14 @@ class VideoExportService : Service() {
                     config
                 )
 
-            _exportState.value =
-                ExportUiState.Exporting(0)
-
             val encoderFactory =
                 ExportConfigMapper.buildEncoderFactory(
                     applicationContext,
                     config
                 )
+
+            _exportState.value =
+                ExportUiState.Exporting(0)
 
             val newTransformer =
                 Transformer.Builder(applicationContext)
@@ -198,10 +199,10 @@ class VideoExportService : Service() {
                         object : Transformer.Listener {
 
                             override fun onCompleted(
-                                compositionResult: Composition,
+                                composition: Composition,
                                 exportResult: ExportResult
                             ) {
-                                if (isStopping) return
+                                if (isStopping || generation != exportGeneration) return
 
                                 progressJob?.cancel()
                                 progressJob = null
@@ -216,20 +217,22 @@ class VideoExportService : Service() {
                                             )
                                         }
 
+                                    if (generation != exportGeneration) return@launch
+
                                     file.delete()
                                     outputFile = null
 
                                     if (savedUri != null) {
                                         stopExportAndService(
                                             ExportUiState.Success(
-                                                "Saved: $savedUri"
+                                                "वीडियो Gallery में सेव हो गया: $savedUri"
                                             ),
-                                            "वीडियो गैलरी में सेव हो गया"
+                                            "वीडियो Gallery में सेव हो गया"
                                         )
                                     } else {
                                         stopExportAndService(
                                             ExportUiState.Error(
-                                                "गैलरी में वीडियो सेव नहीं हो सका।"
+                                                "वीडियो Gallery में सेव नहीं हो सका।"
                                             ),
                                             "वीडियो सेव करने में समस्या आई"
                                         )
@@ -238,11 +241,15 @@ class VideoExportService : Service() {
                             }
 
                             override fun onError(
-                                compositionResult: Composition,
+                                composition: Composition,
                                 exportResult: ExportResult,
                                 exportException: ExportException
                             ) {
-                                if (isStopping) return
+                                if (isStopping || generation != exportGeneration) return
+
+                                progressJob?.cancel()
+                                progressJob = null
+                                transformer = null
 
                                 file.delete()
                                 outputFile = null
@@ -266,19 +273,19 @@ class VideoExportService : Service() {
                 file.absolutePath
             )
 
-            val progressHolder = ProgressHolder()
+            val holder = ProgressHolder()
 
             progressJob = serviceScope.launch {
-                while (isActive && !isStopping) {
-
+                while (isActive &&
+                    !isStopping &&
+                    generation == exportGeneration
+                ) {
                     val state =
-                        newTransformer.getProgress(progressHolder)
+                        newTransformer.getProgress(holder)
 
-                    if (
-                        state == Transformer.PROGRESS_STATE_AVAILABLE
-                    ) {
+                    if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
                         val percent =
-                            progressHolder.progress.coerceIn(0, 100)
+                            holder.progress.coerceIn(0, 100)
 
                         _exportState.value =
                             ExportUiState.Exporting(percent)
@@ -294,15 +301,18 @@ class VideoExportService : Service() {
             file.delete()
             outputFile = null
 
-            stopExportAndService(
-                ExportUiState.Error(
-                    e.localizedMessage ?: "Export में त्रुटि हुई।"
-                ),
-                "वीडियो एक्सपोर्ट विफल रहा"
-            )
+            if (generation == exportGeneration) {
+                stopExportAndService(
+                    ExportUiState.Error(
+                        e.localizedMessage ?: "Export में त्रुटि हुई।"
+                    ),
+                    "वीडियो एक्सपोर्ट विफल रहा"
+                )
+            }
         }
     }
 
+    @androidx.annotation.RequiresApi(35)
     override fun onTimeout(
         startId: Int,
         fgsType: Int
@@ -322,6 +332,7 @@ class VideoExportService : Service() {
         if (isStopping) return
 
         isStopping = true
+        exportGeneration++
 
         progressJob?.cancel()
         progressJob = null
@@ -334,8 +345,8 @@ class VideoExportService : Service() {
 
         _exportState.value = finalState
 
-        if (notificationMessage != null) {
-            showCompletionNotification(notificationMessage)
+        notificationMessage?.let {
+            showCompletionNotification(it)
         }
 
         ServiceCompat.stopForeground(
@@ -348,6 +359,7 @@ class VideoExportService : Service() {
 
     override fun onDestroy() {
         isStopping = true
+        exportGeneration++
 
         progressJob?.cancel()
         transformer?.cancel()
@@ -372,9 +384,8 @@ class VideoExportService : Service() {
             }
 
             val manager =
-                getSystemService(
-                    Context.NOTIFICATION_SERVICE
-                ) as NotificationManager
+                getSystemService(Context.NOTIFICATION_SERVICE)
+                    as NotificationManager
 
             manager.createNotificationChannel(channel)
         }
@@ -427,10 +438,7 @@ class VideoExportService : Service() {
 
         manager.notify(
             NOTIFICATION_ID,
-            buildProgressNotification(
-                progress,
-                indeterminate = false
-            )
+            buildProgressNotification(progress, false)
         )
     }
 
@@ -443,16 +451,11 @@ class VideoExportService : Service() {
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle("Video Master AI")
                 .setContentText(message)
-                .setSmallIcon(
-                    android.R.drawable.stat_sys_upload_done
-                )
+                .setSmallIcon(android.R.drawable.stat_sys_upload_done)
                 .setAutoCancel(true)
                 .build()
 
-        manager.notify(
-            NOTIFICATION_ID + 1,
-            notification
-        )
+        manager.notify(NOTIFICATION_ID + 1, notification)
     }
 
     companion object {
@@ -461,7 +464,6 @@ class VideoExportService : Service() {
             "video_master_ai_export_channel"
 
         private const val NOTIFICATION_ID = 1001
-
         private const val CANCEL_REQUEST_CODE = 1002
 
         const val ACTION_CANCEL_EXPORT =
