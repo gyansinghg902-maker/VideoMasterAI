@@ -1,6 +1,9 @@
 
 package com.djgyansingh.videomasterai.export
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -9,15 +12,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.MediaItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -25,41 +28,73 @@ fun ExportScreen(
     onBackClick: () -> Unit,
     viewModel: ExportViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+
     val exportSettings by
         viewModel.exportSettings.collectAsStateWithLifecycle()
 
     val uiState by
-        viewModel.uiState.collectAsStateWithLifecycle()
+        VideoExportService.exportState.collectAsStateWithLifecycle()
 
-    // Gallery video picker
+    var selectedVideoUri by remember {
+        mutableStateOf<android.net.Uri?>(null)
+    }
+
     val videoPicker =
         rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent()
-        ) { selectedVideoUri ->
+            ActivityResultContracts.GetContent()
+        ) { uri ->
+            if (uri != null) {
+                selectedVideoUri = uri
 
-            selectedVideoUri?.let { uri ->
-                val mediaItem = MediaItem.fromUri(uri)
-
-                viewModel.startExport(
-                    mediaItem,
-                    exportSettings
+                VideoExportService.startService(
+                    context = context,
+                    inputUri = uri,
+                    width = exportSettings.resolutionWidth,
+                    height = exportSettings.resolutionHeight,
+                    fps = exportSettings.fps,
+                    bitrateMbps = exportSettings.bitrateMbps,
+                    hdrEnabled = exportSettings.hdrEnabled
                 )
             }
         }
+
+    val notificationPermission =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) {
+            videoPicker.launch("video/*")
+        }
+
+    fun selectVideo() {
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        } else {
+            videoPicker.launch("video/*")
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        "Export Video",
+                        "Video Export",
                         fontWeight = FontWeight.Bold
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
                         )
                     }
@@ -77,7 +112,6 @@ fun ExportScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 
-            // EXPORT PROFILE
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -87,7 +121,7 @@ fun ExportScreen(
                 ) {
 
                     Text(
-                        text = "Current Export Profile",
+                        "Current Export Profile",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -111,11 +145,10 @@ fun ExportScreen(
 
                     ExportInfoRow(
                         "HDR Mode",
-                        if (exportSettings.hdrEnabled) {
-                            "Enabled (Keep HDR)"
-                        } else {
-                            "Disabled (SDR / Tone Map)"
-                        }
+                        if (exportSettings.hdrEnabled)
+                            "Enabled"
+                        else
+                            "Disabled"
                     )
 
                     ExportInfoRow(
@@ -130,20 +163,17 @@ fun ExportScreen(
                 }
             }
 
-            // EXPORT STATUS
             when (val state = uiState) {
 
                 is ExportUiState.Idle -> {
 
                     Text(
-                        text = "Export is ready",
+                        "Export is ready",
                         style = MaterialTheme.typography.titleMedium
                     )
 
                     Button(
-                        onClick = {
-                            videoPicker.launch("video/*")
-                        },
+                        onClick = { selectVideo() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("गैलरी से वीडियो चुनें और Export करें")
@@ -155,12 +185,11 @@ fun ExportScreen(
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
 
                         Text(
-                            text = "Exporting Video...",
-                            style = MaterialTheme.typography.titleMedium,
+                            "Background Export चल रहा है...",
                             fontWeight = FontWeight.Bold
                         )
 
@@ -172,59 +201,64 @@ fun ExportScreen(
                         )
 
                         Text(
-                            text = "${state.progressPercent}% Completed"
+                            "${state.progressPercent}% Completed"
                         )
 
                         OutlinedButton(
-                            onClick = viewModel::cancelExport,
+                            onClick = {
+                                VideoExportService.cancelService(context)
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Cancel Export")
                         }
+
+                        Text(
+                            "आप ऐप को छोटा कर सकते हैं। Export Notification में प्रोग्रेस दिखाई देगी।",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
 
                 is ExportUiState.Success -> {
 
                     Text(
-                        text = "Export Completed Successfully",
+                        "Export Completed Successfully",
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(state.summary)
 
-                    OutlinedButton(
-                        onClick = viewModel::resetState,
+                    Button(
+                        onClick = { selectVideo() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Export Again")
+                        Text("Export Another Video")
                     }
                 }
 
                 is ExportUiState.Error -> {
 
                     Text(
-                        text = "Export Failed",
+                        "Export Failed",
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
-                        text = state.message,
+                        state.message,
                         color = MaterialTheme.colorScheme.error
                     )
 
                     Button(
-                        onClick = viewModel::resetState,
+                        onClick = { selectVideo() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Retry")
+                        Text("Retry Export")
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -239,15 +273,14 @@ private fun ExportInfoRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+
         Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
+            title,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            value,
             fontWeight = FontWeight.SemiBold
         )
     }
