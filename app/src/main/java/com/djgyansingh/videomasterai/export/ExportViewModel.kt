@@ -9,10 +9,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
 import com.djgyansingh.videomasterai.settings.ExportSettings
 import com.djgyansingh.videomasterai.settings.SettingsRepository
 import kotlinx.coroutines.Job
@@ -74,9 +77,7 @@ class ExportViewModel(
                 ExportConfigMapper.toResolvedConfig(settings)
 
             val editedItem =
-                androidx.media3.transformer.EditedMediaItem.Builder(
-                    inputMediaItem
-                )
+                EditedMediaItem.Builder(inputMediaItem)
                     .setEffects(
                         ExportConfigMapper.buildVideoEffects(config)
                     )
@@ -88,12 +89,25 @@ class ExportViewModel(
                     config
                 )
 
+            val videoEncoderSettings =
+                VideoEncoderSettings.Builder()
+                    .setBitrate(config.bitrateBps)
+                    .build()
+
+            val encoderFactory =
+                DefaultEncoderFactory.Builder(context)
+                    .setRequestedVideoEncoderSettings(
+                        videoEncoderSettings
+                    )
+                    .build()
+
             outputFile = file
             _uiState.value = ExportUiState.Exporting(0)
 
             val newTransformer =
                 Transformer.Builder(context)
                     .setLooper(Looper.getMainLooper())
+                    .setEncoderFactory(encoderFactory)
                     .addListener(
                         object : Transformer.Listener {
 
@@ -184,12 +198,14 @@ class ExportViewModel(
             file.delete()
             outputFile = null
             transformer = null
+
             progressJob?.cancel()
             progressJob = null
 
             if (currentId == exportId) {
                 _uiState.value = ExportUiState.Error(
-                    e.localizedMessage ?: "Export शुरू नहीं हो सका।"
+                    e.localizedMessage
+                        ?: "Export शुरू नहीं हो सका।"
                 )
             }
         }
