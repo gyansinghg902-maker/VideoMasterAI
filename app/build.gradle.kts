@@ -118,8 +118,9 @@ dependencies {
     implementation("androidx.media3:media3-effect:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
 
-    // Data Storage
+    // DataStore + Coroutines
     implementation("androidx.datastore:datastore-preferences:1.1.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // Network
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
