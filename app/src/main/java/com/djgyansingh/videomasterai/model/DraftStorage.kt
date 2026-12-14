@@ -1,16 +1,18 @@
-package com.djgyansingh.videomasterai.engine
+package com.djgyansingh.videomasterai.data
 
 import android.content.Context
-import android.net.Uri
-import com.djgyansingh.videomasterai.ui.ProjectDraft
+import com.djgyansingh.videomasterai.model.CanvasAspectRatio
+import com.djgyansingh.videomasterai.model.CanvasBackgroundType
+import com.djgyansingh.videomasterai.model.ProjectDraftSummary
+import com.djgyansingh.videomasterai.model.StudioSettings
 import org.json.JSONArray
 import org.json.JSONObject
 
-object DraftsStorage {
+object DraftStorage {
     private const val PREFS_NAME = "video_master_ai_drafts"
     private const val KEY_DRAFTS = "drafts_json"
 
-    fun loadDrafts(context: Context): List<ProjectDraft> {
+    fun loadDrafts(context: Context): List<ProjectDraftSummary> {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_DRAFTS, null) ?: return emptyList()
 
@@ -19,13 +21,42 @@ object DraftsStorage {
             buildList {
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
+
+                    val aspectRatio = obj.optString("aspectRatio", CanvasAspectRatio.RATIO_9_16.name)
+                        .let { name ->
+                            runCatching { CanvasAspectRatio.valueOf(name) }
+                                .getOrDefault(CanvasAspectRatio.RATIO_9_16)
+                        }
+
+                    val canvasBg = obj.optString("canvasBackground", CanvasBackgroundType.BLACK.name)
+                        .let { name ->
+                            runCatching { CanvasBackgroundType.valueOf(name) }
+                                .getOrDefault(CanvasBackgroundType.BLACK)
+                        }
+
+                    val autoSave = obj.optBoolean("autoSaveEnabled", true)
+                    val watermarkEnabled = obj.optBoolean("watermarkEnabled", true)
+                    val watermarkText = obj.optString(
+                        "watermarkText",
+                        "DJ GYAN SINGH • VIDEO MASTER AI"
+                    )
+
                     add(
-                        ProjectDraft(
-                            id = obj.getString("id"),
-                            title = obj.getString("title"),
-                            videoUri = Uri.parse(obj.getString("uri")),
-                            durationText = obj.getString("durationText"),
-                            lastEdited = obj.getString("lastEdited")
+                        ProjectDraftSummary(
+                            id = obj.optString("id"),
+                            name = obj.optString("name", "Draft"),
+                            updatedAt = obj.optString("updatedAt", ""),
+                            clipCount = obj.optInt("clipCount", 0),
+                            aspectRatio = aspectRatio,
+                            canvasBackground = canvasBg,
+                            settings = StudioSettings(
+                                autoSaveEnabled = autoSave,
+                                watermarkEnabled = watermarkEnabled,
+                                watermarkText = watermarkText
+                            ),
+                            clipUris = obj.optJSONArray("clipUris").toStringList(),
+                            pipUris = obj.optJSONArray("pipUris").toStringList(),
+                            audioUris = obj.optJSONArray("audioUris").toStringList()
                         )
                     )
                 }
@@ -35,16 +66,23 @@ object DraftsStorage {
         }
     }
 
-    fun saveDrafts(context: Context, drafts: List<ProjectDraft>) {
+    fun saveDrafts(context: Context, drafts: List<ProjectDraftSummary>) {
         val array = JSONArray()
         drafts.forEach { draft ->
             array.put(
                 JSONObject().apply {
                     put("id", draft.id)
-                    put("title", draft.title)
-                    put("uri", draft.videoUri.toString())
-                    put("durationText", draft.durationText)
-                    put("lastEdited", draft.lastEdited)
+                    put("name", draft.name)
+                    put("updatedAt", draft.updatedAt)
+                    put("clipCount", draft.clipCount)
+                    put("aspectRatio", draft.aspectRatio.name)
+                    put("canvasBackground", draft.canvasBackground.name)
+                    put("autoSaveEnabled", draft.settings.autoSaveEnabled)
+                    put("watermarkEnabled", draft.settings.watermarkEnabled)
+                    put("watermarkText", draft.settings.watermarkText)
+                    put("clipUris", JSONArray(draft.clipUris))
+                    put("pipUris", JSONArray(draft.pipUris))
+                    put("audioUris", JSONArray(draft.audioUris))
                 }
             )
         }
@@ -52,5 +90,15 @@ object DraftsStorage {
             .edit()
             .putString(KEY_DRAFTS, array.toString())
             .apply()
+    }
+
+    private fun JSONArray?.toStringList(): List<String> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (i in 0 until length()) {
+                val item = optString(i, "")
+                if (item.isNotBlank()) add(item)
+            }
+        }
     }
 }
