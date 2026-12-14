@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.engine
 
 import com.djgyansingh.videomasterai.model.TimelineClip
