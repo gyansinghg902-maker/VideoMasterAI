@@ -5,13 +5,13 @@ import android.net.Uri
 
 data class TimelineClip(
     val id: String = "",
-    val uri: Uri,
+    val uri: Uri = Uri.EMPTY,
     val title: String = "Video",
-    val startTimeMs: Long = 0L,
-    val endTimeMs: Long = 0L,
+    val startMs: Long = 0L,
+    val endMs: Long = 10_000L,
     val trimStartMs: Long = 0L,
-    val trimEndMs: Long = 0L,
-    val durationMs: Long = 0L,
+    val trimEndMs: Long = 10_000L,
+    val durationMs: Long = 10_000L,
     val trackIndex: Int = 0,
     val speed: Float = 1f,
     val volume: Float = 1f,
@@ -19,6 +19,8 @@ data class TimelineClip(
     val isMuted: Boolean = false
 ) {
     val timelineDurationMs: Long
-        get() = ((endTimeMs - startTimeMs).coerceAtLeast(0L) /
-            speed.coerceAtLeast(0.01f)).toLong()
+        get() = (
+            (endMs - startMs).coerceAtLeast(0L) /
+                speed.coerceAtLeast(0.01f)
+            ).toLong()
 }
