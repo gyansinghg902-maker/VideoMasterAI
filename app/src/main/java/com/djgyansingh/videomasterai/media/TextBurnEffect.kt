@@ -20,6 +20,7 @@ object TextBurnEffect {
         widthPx: Int = 1080,
         heightPx: Int = 240
     ): Bitmap {
+        val safeText = text.take(80)
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -34,7 +35,7 @@ object TextBurnEffect {
             setShadowLayer(8f, 0f, 3f, Color.BLACK)
         }
 
-        val textWidth = textPaint.measureText(text).coerceAtMost(widthPx - 80f)
+        val textWidth = textPaint.measureText(safeText).coerceAtMost(widthPx - 80f)
         val boxLeft = ((widthPx - textWidth) / 2f) - 24f
         val boxRight = ((widthPx + textWidth) / 2f) + 24f
         val boxTop = (heightPx / 2f) - 52f
@@ -49,7 +50,7 @@ object TextBurnEffect {
 
         val fm = textPaint.fontMetrics
         val textY = (heightPx / 2f) - ((fm.ascent + fm.descent) / 2f)
-        canvas.drawText(text, widthPx / 2f, textY, textPaint)
+        canvas.drawText(safeText, widthPx / 2f, textY, textPaint)
 
         return bitmap
     }
@@ -57,8 +58,8 @@ object TextBurnEffect {
     @OptIn(UnstableApi::class)
     fun buildOverlayEffect(
         overlayText: String,
-        normalizedX: Float = 0f, // -0.8f .. +0.8f
-        normalizedY: Float = 0f  // -0.8f .. +0.8f
+        normalizedX: Float = 0f,
+        normalizedY: Float = 0f
     ): OverlayEffect? {
         if (overlayText.isBlank()) return null
 
