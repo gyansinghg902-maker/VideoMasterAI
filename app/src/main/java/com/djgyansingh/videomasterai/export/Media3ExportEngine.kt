@@ -1,14 +1,18 @@
 
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.djgyansingh.videomasterai.export
 
 import android.content.Context
 import android.os.Environment
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -37,11 +41,11 @@ object Media3ExportEngine {
         }
 
         try {
-            val moviesDir = context.getExternalFilesDir(
-                Environment.DIRECTORY_MOVIES
-            ) ?: context.filesDir
-
-            val outputDir = File(moviesDir, "VideoMasterAI")
+            val outputDir = File(
+                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                    ?: context.filesDir,
+                "VideoMasterAI"
+            )
 
             if (!outputDir.exists() && !outputDir.mkdirs()) {
                 callback.onError("Output folder nahi ban paya.")
@@ -51,6 +55,12 @@ object Media3ExportEngine {
             val outputFile = File(
                 outputDir,
                 "VMAI_${System.currentTimeMillis()}.mp4"
+            )
+
+            val presentation = Presentation.createForWidthAndHeight(
+                resolution.width,
+                resolution.height,
+                Presentation.LAYOUT_SCALE_TO_FIT
             )
 
             val editedItems = clips.map { clip ->
@@ -69,10 +79,20 @@ object Media3ExportEngine {
                     )
                 }
 
-                val mediaItem = mediaBuilder.build()
+                val volume = clip.volume.coerceIn(0f, 1f)
 
-                EditedMediaItem.Builder(mediaItem)
-                    .setRemoveAudio(clip.isMuted || clip.volume <= 0f)
+                val effects = Effects(
+                    if (clip.isMuted || volume <= 0f) {
+                        emptyList()
+                    } else {
+                        listOf(GainAudioProcessor(volume))
+                    },
+                    listOf(presentation)
+                )
+
+                EditedMediaItem.Builder(mediaBuilder.build())
+                    .setRemoveAudio(clip.isMuted || volume <= 0f)
+                    .setEffects(effects)
                     .build()
             }
 
@@ -125,12 +145,12 @@ object Media3ExportEngine {
                 })
                 .build()
 
+            callback.onProgress(5)
+
             transformer.start(
                 composition,
                 outputFile.absolutePath
             )
-
-            callback.onProgress(5)
 
         } catch (e: Exception) {
             callback.onError(
