@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui
 
 import android.graphics.Bitmap
@@ -14,18 +15,21 @@ import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.djgyansingh.videomasterai.engine.ThumbnailExtractor
 import com.djgyansingh.videomasterai.engine.TimelineClip
 import kotlin.math.max
+import kotlinx.coroutines.flow.collect
 
 @Composable
 fun ZoomableTimelineView(
@@ -37,40 +41,56 @@ fun ZoomableTimelineView(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var zoomScale by remember { mutableStateOf(1.0f) } // 0.6f .. 2.5f
+    val density = LocalDensity.current
+
+    var zoomScale by remember { mutableFloatStateOf(1.0f) }
     var thumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+
+    val scrollState = rememberScrollState()
 
     val firstUri = clips.firstOrNull()?.uri
 
     LaunchedEffect(firstUri) {
-        if (firstUri != null) {
-            thumbnails = ThumbnailExtractor.extractFrames(context, firstUri, count = 10)
+        thumbnails = if (firstUri != null) {
+            ThumbnailExtractor.extractFrames(context, firstUri, count = 10)
         } else {
-            thumbnails = emptyList()
+            emptyList()
         }
     }
 
-    // 1 सेकंड = 60.dp * zoomScale
     val dpPerMs = (60f * zoomScale) / 1000f
-    val scrollState = rememberScrollState()
+    val pxPerMs = with(density) { dpPerMs.dp.toPx() }
 
     val totalDurationMs = remember(clips) {
-        clips.sumOf { it.durationMs }.coerceAtLeast(1000L)
+        clips.sumOf { it.durationMs.coerceAtLeast(0L) }
+            .coerceAtLeast(1000L)
     }
 
-    // जब वीडियो चल रहा हो तो टाइमलाइन स्क्रॉल को प्लेहेड के साथ चलाना
-    LaunchedEffect(currentPlayheadMs, dpPerMs) {
-        val targetPx = (currentPlayheadMs * dpPerMs).toInt()
+    // Playback के साथ टाइमलाइन को स्क्रॉल करें।
+    LaunchedEffect(currentPlayheadMs, pxPerMs) {
+        val targetPx = (currentPlayheadMs * pxPerMs)
+            .toInt()
+            .coerceAtLeast(0)
+
         if (!scrollState.isScrollInProgress) {
-            scrollState.scrollTo(targetPx.coerceIn(0, scrollState.maxValue))
+            scrollState.scrollTo(
+                targetPx.coerceIn(0, scrollState.maxValue)
+            )
         }
     }
 
-    // जब यूज़र टाइमलाइन को मैनुअली स्क्रॉल करे तो प्लेहेड अपडेट करना
-    LaunchedEffect(scrollState.value) {
-        if (scrollState.isScrollInProgress) {
-            val scrubbedMs = (scrollState.value / dpPerMs).toLong().coerceIn(0L, totalDurationMs)
-            onSeekPlayhead(scrubbedMs)
+    // यूज़र के मैन्युअल स्क्रॉल से प्लेहेड अपडेट करें।
+    LaunchedEffect(scrollState, pxPerMs, totalDurationMs) {
+        snapshotFlow {
+            scrollState.value to scrollState.isScrollInProgress
+        }.collect { (scrollPx, isScrolling) ->
+            if (isScrolling && pxPerMs > 0f) {
+                val positionMs = (scrollPx / pxPerMs)
+                    .toLong()
+                    .coerceIn(0L, totalDurationMs)
+
+                onSeekPlayhead(positionMs)
+            }
         }
     }
 
@@ -80,7 +100,6 @@ fun ZoomableTimelineView(
             .background(Color(0xFF14141C))
             .padding(vertical = 6.dp)
     ) {
-        // टाइमलाइन ज़ूम और टाइम बार
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -89,112 +108,194 @@ fun ZoomableTimelineView(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Playhead: ${String.format("%.1f", currentPlayheadMs / 1000f)}s / ${String.format("%.1f", totalDurationMs / 1000f)}s",
+                text = "Playhead: ${
+                    String.format("%.1f", currentPlayheadMs / 1000f)
+                }s / ${
+                    String.format("%.1f", totalDurationMs / 1000f)
+                }s",
                 color = Color.LightGray,
                 fontSize = 11.sp
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 IconButton(
-                    onClick = { zoomScale = (zoomScale - 0.25f).coerceAtLeast(0.6f) },
+                    onClick = {
+                        zoomScale = (zoomScale - 0.25f).coerceAtLeast(0.6f)
+                    },
                     modifier = Modifier.size(28.dp)
                 ) {
-                    Icon(Icons.Default.ZoomOut, contentDescription = "Zoom Out", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.ZoomOut,
+                        contentDescription = "Zoom Out",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                Text("${String.format("%.1f", zoomScale)}x", color = Color(0xFF8B5CF6), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+
+                Text(
+                    "${String.format("%.1f", zoomScale)}x",
+                    color = Color(0xFF8B5CF6),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
                 IconButton(
-                    onClick = { zoomScale = (zoomScale + 0.25f).coerceAtMost(2.5f) },
+                    onClick = {
+                        zoomScale = (zoomScale + 0.25f).coerceAtMost(2.5f)
+                    },
                     modifier = Modifier.size(28.dp)
                 ) {
-                    Icon(Icons.Default.ZoomIn, contentDescription = "Zoom In", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.ZoomIn,
+                        contentDescription = "Zoom In",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp)
+        ) {
+            val centerSpace = maxWidth / 2
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .horizontalScroll(scrollState)
-                    .padding(horizontal = 160.dp),
+                    .horizontalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Main Video Clips Track (कटी हुई हर क्लिप अलग दिखती है)
+                // Video clips track
                 Row(
+                    modifier = Modifier.height(50.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.height(50.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Spacer(modifier = Modifier.width(centerSpace))
+
                     if (clips.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .width(200.dp)
                                 .fillMaxHeight()
-                                .background(Color(0xFF232330), RoundedCornerShape(6.dp)),
+                                .background(
+                                    Color(0xFF232330),
+                                    RoundedCornerShape(6.dp)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("No video clip", color = Color.Gray, fontSize = 11.sp)
+                            Text(
+                                "No video clip",
+                                color = Color.Gray,
+                                fontSize = 11.sp
+                            )
                         }
                     } else {
                         clips.forEach { clip ->
-                            val clipWidthDp = max(48f, clip.durationMs * dpPerMs).dp
+                            val clipWidthDp =
+                                max(48f, clip.durationMs * dpPerMs).dp
+
                             val isSelected = clip.id == selectedClipId
+                            val isFirstClip = clip.id == clips.firstOrNull()?.id
 
                             Row(
                                 modifier = Modifier
                                     .width(clipWidthDp)
                                     .fillMaxHeight()
-                                    .background(Color(0xFF2A1D4E), RoundedCornerShape(6.dp))
+                                    .background(
+                                        Color(0xFF2A1D4E),
+                                        RoundedCornerShape(6.dp)
+                                    )
                                     .border(
                                         width = if (isSelected) 2.dp else 1.dp,
-                                        color = if (isSelected) Color(0xFF8B5CF6) else Color.White.copy(alpha = 0.3f),
+                                        color = if (isSelected) {
+                                            Color(0xFF8B5CF6)
+                                        } else {
+                                            Color.White.copy(alpha = 0.3f)
+                                        },
                                         shape = RoundedCornerShape(6.dp)
                                     )
-                                    .clickable { onSelectClip(clip.id) }
+                                    .clickable {
+                                        onSelectClip(clip.id)
+                                    }
                                     .padding(2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (thumbnails.isNotEmpty()) {
-                                    thumbnails.forEach { bmp ->
+                                if (isFirstClip && thumbnails.isNotEmpty()) {
+                                    val imageWidth =
+                                        clipWidthDp / thumbnails.size
+
+                                    thumbnails.forEach { bitmap ->
                                         Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = null,
+                                            bitmap = bitmap.asImageBitmap(),
+                                            contentDescription = "Video thumbnail",
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
-                                                .weight(1f)
+                                                .width(imageWidth)
                                                 .fillMaxHeight()
                                         )
                                     }
                                 } else {
                                     Text(
-                                        text = "${clip.speed}x • ${String.format("%.1f", clip.durationMs / 1000f)}s",
+                                        text = "${clip.speed}x • ${
+                                            String.format(
+                                                "%.1f",
+                                                clip.durationMs / 1000f
+                                            )
+                                        }s",
                                         color = Color.White,
                                         fontSize = 10.sp,
                                         maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 6.dp)
+                                        modifier = Modifier.padding(
+                                            horizontal = 6.dp
+                                        )
                                     )
                                 }
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.width(centerSpace))
                 }
 
-                // Audio / Music Track Strip
-                Box(
-                    modifier = Modifier
-                        .width(max(120f, totalDurationMs * dpPerMs).dp)
-                        .height(30.dp)
-                        .background(Color(0xFF16382C), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.CenterStart
+                // Audio track
+                Row(
+                    modifier = Modifier.height(30.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Audio Track (BGM / Original)", color = Color(0xFF4ADE80), fontSize = 11.sp)
+                    Spacer(modifier = Modifier.width(centerSpace))
+
+                    Box(
+                        modifier = Modifier
+                            .width(max(120f, totalDurationMs * dpPerMs).dp)
+                            .fillMaxHeight()
+                            .background(
+                                Color(0xFF16382C),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            "Audio Track (BGM / Original)",
+                            color = Color(0xFF4ADE80),
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(centerSpace))
                 }
             }
 
-            // सेंटर प्लेहेड लाइन (सफ़ेद/लाल मार्कर)
+            // Center playhead
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
