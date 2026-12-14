@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.djgyansingh.videomasterai.data.DraftStorage
+import com.djgyansingh.videomasterai.engine.TimelineClip
 import com.djgyansingh.videomasterai.media.Media3ExportEngine
 import com.djgyansingh.videomasterai.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,7 @@ class EditorViewModel : ViewModel() {
     fun attachContextAndLoadPersistedDrafts(context: Context) {
         val ctx = context.applicationContext
         appContextRef = ctx
-        val persisted = DraftStorage.loadDrafts(ctx)
+        val persisted: List<ProjectDraftSummary> = DraftStorage.loadDrafts(ctx)
         if (persisted.isNotEmpty() && _uiState.value.drafts.isEmpty()) {
             val firstSettings = persisted.firstOrNull()?.settings ?: _uiState.value.settings
             _uiState.update { state ->
@@ -111,7 +112,7 @@ class EditorViewModel : ViewModel() {
                 updatedAt = now,
                 state = state
             )
-            val others = state.drafts.filterNot { it.id == "active_draft" }
+            val others = state.drafts.filterNot { d: ProjectDraftSummary -> d.id == "active_draft" }
             val updatedDrafts = listOf(currentDraft) + others
             context?.let { DraftStorage.saveDrafts(it, updatedDrafts) }
             state.copy(
@@ -168,8 +169,8 @@ class EditorViewModel : ViewModel() {
             }
         }
 
-        val restoredPip = if (draft.pipSnapshot.isNotEmpty()) {
-            draft.pipSnapshot.map { pip ->
+        val restoredPip: List<PipLayerItem> = if (draft.pipSnapshot.isNotEmpty()) {
+            draft.pipSnapshot.map { pip: PipLayerItem ->
                 val uri = Uri.parse(pip.uriString)
                 persistUriPermission(context, uri)
                 pip.copy(uri = uri)
@@ -178,12 +179,16 @@ class EditorViewModel : ViewModel() {
             draft.pipUris.mapIndexed { idx, rawUri ->
                 val uri = Uri.parse(rawUri)
                 persistUriPermission(context, uri)
-                PipLayerItem(uri = uri, uriString = rawUri, title = "PIP ${idx + 1}")
+                PipLayerItem(
+                    uri = uri,
+                    uriString = rawUri,
+                    title = "PIP ${idx + 1}"
+                )
             }
         }
 
-        val restoredAudio = if (draft.audioSnapshot.isNotEmpty()) {
-            draft.audioSnapshot.map { aud ->
+        val restoredAudio: List<AudioTrackItem> = if (draft.audioSnapshot.isNotEmpty()) {
+            draft.audioSnapshot.map { aud: AudioTrackItem ->
                 val uri = Uri.parse(aud.uriString)
                 persistUriPermission(context, uri)
                 aud.copy(uri = uri)
@@ -192,7 +197,11 @@ class EditorViewModel : ViewModel() {
             draft.audioUris.mapIndexed { idx, rawUri ->
                 val uri = Uri.parse(rawUri)
                 persistUriPermission(context, uri)
-                AudioTrackItem(title = "Audio ${idx + 1}", uri = uri, uriString = rawUri)
+                AudioTrackItem(
+                    title = "Audio ${idx + 1}",
+                    uri = uri,
+                    uriString = rawUri
+                )
             }
         }
 
@@ -253,7 +262,9 @@ class EditorViewModel : ViewModel() {
     }
 
     fun updatePlaybackState(playing: Boolean, positionMs: Long) {
-        _uiState.update { it.copy(isPlaying = playing, currentPositionMs = positionMs.coerceAtLeast(0L)) }
+        _uiState.update {
+            it.copy(isPlaying = playing, currentPositionMs = positionMs.coerceAtLeast(0L))
+        }
     }
 
     fun undo() {
@@ -585,7 +596,15 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    fun updatePipLayer(id: String, x: Float, y: Float, scale: Float, rot: Float, opacity: Float, commitUndo: Boolean = true) {
+    fun updatePipLayer(
+        id: String,
+        x: Float,
+        y: Float,
+        scale: Float,
+        rot: Float,
+        opacity: Float,
+        commitUndo: Boolean = true
+    ) {
         if (commitUndo) recordSnapshot()
         _uiState.update { state ->
             state.copy(
@@ -642,7 +661,9 @@ class EditorViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 audioTracks = state.audioTracks.map {
-                    if (it.id == id) it.copy(beatMarkersMs = (it.beatMarkersMs + markerMs.coerceAtLeast(0L)).sorted()) else it
+                    if (it.id == id) {
+                        it.copy(beatMarkersMs = (it.beatMarkersMs + markerMs.coerceAtLeast(0L)).sorted())
+                    } else it
                 }
             )
         }
@@ -759,15 +780,29 @@ class EditorViewModel : ViewModel() {
         updateSettings { it.copy(defaultBitrate = bitrate) }
     }
 
+    private fun VideoClipItem.toTimelineClip(): TimelineClip {
+        return TimelineClip(
+            id = id,
+            uri = uri,
+            startMs = trimStartMs,
+            endMs = trimEndMs,
+            speed = speed,
+            volume = volume,
+            isMuted = volume <= 0f,
+            isReversed = reverse
+        )
+    }
+
     fun exportToMp4(context: Context, resolution: ExportResolution) {
         val state = _uiState.value
         if (state.clips.isEmpty() || state.exporting) return
+        val timelineClips = state.clips.map { it.toTimelineClip() }
         viewModelScope.launch {
             _uiState.update { it.copy(exporting = true, exportProgress = 0.1f) }
             try {
                 Media3ExportEngine.export(
                     context = context,
-                    clips = state.clips,
+                    clips = timelineClips,
                     resolution = resolution,
                     callback = object : Media3ExportEngine.ExportCallback {
                         override fun onProgress(progress: Int) {
