@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.settings
 
 import android.app.Application
