@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai
 
 import androidx.compose.foundation.Image
@@ -10,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -25,9 +27,16 @@ import org.json.JSONObject
 @Composable
 fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 
+    val context = LocalContext.current
     val state by vm.uiState.collectAsState()
 
+    // Load saved drafts
+    LaunchedEffect(context) {
+        vm.attachContextAndLoadPersistedDrafts(context)
+    }
+
     var showSplash by remember { mutableStateOf(true) }
+
     var authenticated by remember {
         mutableStateOf(FirebaseAuthService.isLoggedIn())
     }
@@ -36,11 +45,13 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
     var activePlan by remember { mutableStateOf("free") }
     var creditMessage by remember { mutableStateOf("") }
 
+    // Splash screen
     LaunchedEffect(Unit) {
         delay(1200)
         showSplash = false
     }
 
+    // Load user credits
     LaunchedEffect(authenticated) {
         if (authenticated) {
             BackendApi.getCredits { response ->
@@ -120,14 +131,22 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
             }
         }
     ) { padding ->
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
             EditorScreen(
-                state = state,
-                vm = vm
+                onBack = {
+                    // Main editor back action
+                },
+                onExport = {
+                    vm.exportToMp4(
+                        context = context,
+                        resolution = state.settings.defaultResolution
+                    )
+                }
             )
         }
     }
@@ -235,6 +254,7 @@ fun FirebaseLoginScreen(
                 else
                     MaterialTheme.colorScheme.primary
             )
+
             Spacer(Modifier.height(12.dp))
         }
 
@@ -251,22 +271,28 @@ fun FirebaseLoginScreen(
                         email = email,
                         password = password
                     ) { success, result ->
+
                         loading = false
                         message = result
                         errorMessage = !success
 
-                        if (success) onLoginSuccess()
+                        if (success) {
+                            onLoginSuccess()
+                        }
                     }
                 } else {
                     FirebaseAuthService.signIn(
                         email = email,
                         password = password
                     ) { success, result ->
+
                         loading = false
                         message = result
                         errorMessage = !success
 
-                        if (success) onLoginSuccess()
+                        if (success) {
+                            onLoginSuccess()
+                        }
                     }
                 }
             },
@@ -281,7 +307,10 @@ fun FirebaseLoginScreen(
                     strokeWidth = 2.dp
                 )
             } else {
-                Text(if (isSignup) "CREATE ACCOUNT" else "LOGIN")
+                Text(
+                    if (isSignup) "CREATE ACCOUNT"
+                    else "LOGIN"
+                )
             }
         }
 
@@ -312,7 +341,8 @@ fun FirebaseLoginScreen(
                         loading = true
 
                         FirebaseAuthService.resetPassword(email) {
-                                success, result ->
+                            success, result ->
+
                             loading = false
                             message = result
                             errorMessage = !success
