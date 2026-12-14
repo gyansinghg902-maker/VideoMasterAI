@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
@@ -40,7 +39,7 @@ data class VideoClipItem(
     val transitionDurationMs: Long = 0L,
 
     val speedCurve: SpeedCurvePreset = SpeedCurvePreset.NORMAL,
-    val curvePoints: List<Float> = listOf(1f, 1f, 1f, 1f),
+    val curvePoints: List<Float> = SpeedCurvePreset.NORMAL.points,
 
     val chromaKeyEnabled: Boolean = false,
     val autoBgMatte: Boolean = false,
