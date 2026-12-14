@@ -17,9 +17,7 @@ object Media3SafeRunner {
             ExportException.ERROR_CODE_DECODING_FAILED ->
                 "Video encoding/decoding error. Check clip format and try again."
 
-            ExportException.ERROR_CODE_IO_UNSPECIFIED,
-            ExportException.ERROR_CODE_IO_READ_PERMISSION_FAILED,
-            ExportException.ERROR_CODE_IO_NO_SPACE ->
+            ExportException.ERROR_CODE_IO_UNSPECIFIED ->
                 "Storage or file read error. Check free space and file access."
 
             ExportException.ERROR_CODE_MUXING_FAILED ->
