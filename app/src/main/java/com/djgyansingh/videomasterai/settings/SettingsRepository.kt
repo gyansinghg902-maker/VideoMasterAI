@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.settings
 
 import android.content.Context
@@ -153,7 +152,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setResolution(width: Int, height: Int) {
+    suspend fun setExportResolution(width: Int, height: Int) {
         require(width > 0 && height > 0)
         context.videoMasterDataStore.edit {
             it[Keys.RESOLUTION_WIDTH] = width
@@ -168,7 +167,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setBitrateMbps(bitrateMbps: Int) {
+    suspend fun setExportBitrate(bitrateMbps: Int) {
         require(bitrateMbps in 1..100)
         context.videoMasterDataStore.edit {
             it[Keys.BITRATE_MBPS] = bitrateMbps
@@ -181,10 +180,16 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setAudioConfig(sampleRateHz: Int, bitrateKbps: Int) {
-        require(sampleRateHz > 0 && bitrateKbps > 0)
+    suspend fun setAudioSampleRate(sampleRateHz: Int) {
+        require(sampleRateHz > 0)
         context.videoMasterDataStore.edit {
             it[Keys.AUDIO_SAMPLE_RATE_HZ] = sampleRateHz
+        }
+    }
+
+    suspend fun setAudioBitrate(bitrateKbps: Int) {
+        require(bitrateKbps > 0)
+        context.videoMasterDataStore.edit {
             it[Keys.AUDIO_BITRATE_KBPS] = bitrateKbps
         }
     }
