@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -44,7 +45,7 @@ fun DraggableTextLayerItem(
                 color = if (isSelected) Color(0xFF8B5CF6) else Color.Transparent,
                 shape = RoundedCornerShape(6.dp)
             )
-            .pointerInput(item.id, item.offsetX, item.offsetY) {
+            .pointerInput(item.id) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
                     onSelect(item.id)
