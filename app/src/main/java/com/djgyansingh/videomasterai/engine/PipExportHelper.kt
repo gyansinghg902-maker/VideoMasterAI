@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.engine
 
 import android.net.Uri
@@ -47,7 +46,6 @@ object PipExportHelper {
         pipState: PipLayerState,
         totalVideoDurationMs: Long
     ): Composition {
-
         require(mainVideoItems.isNotEmpty()) {
             "Main video sequence is empty"
         }
@@ -59,7 +57,6 @@ object PipExportHelper {
         )
 
         if (musicUri != null) {
-
             val musicMediaItem = MediaItem.Builder()
                 .setUri(musicUri)
                 .setClippingConfiguration(
@@ -90,4 +87,3 @@ object PipExportHelper {
         return Composition.Builder(sequences).build()
     }
 }
-￼Enter
