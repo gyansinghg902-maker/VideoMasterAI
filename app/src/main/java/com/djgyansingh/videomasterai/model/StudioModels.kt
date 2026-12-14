@@ -15,6 +15,8 @@ data class ProjectDraftSummary(
     val pipUris: List<String> = emptyList(),
     val audioUris: List<String> = emptyList(),
     val clipsSnapshot: List<VideoClipItem> = emptyList(),
+    val pipSnapshot: List<PipLayerItem> = emptyList(),
+    val audioSnapshot: List<AudioTrackItem> = emptyList(),
     val overlaysSnapshot: List<TextOverlayItem> = emptyList()
 )
 
@@ -41,6 +43,7 @@ data class PipLayerItem(
     val id: String = UUID.randomUUID().toString(),
     val uri: Uri = Uri.EMPTY,
     val uriString: String = "",
+    val title: String = "PIP Layer",
     val x: Float = 0.5f,
     val y: Float = 0.5f,
     val scale: Float = 0.35f,
@@ -53,6 +56,7 @@ data class AudioTrackItem(
     val title: String = "Audio Track",
     val uri: Uri = Uri.EMPTY,
     val uriString: String = "",
+    val type: String = "audio",
     val startTimeMs: Long = 0L,
     val durationMs: Long = 0L,
     val volume: Float = 1f,
