@@ -39,10 +39,7 @@ object Media3ExportEngine {
         try {
             val moviesDir = context.getExternalFilesDir(
                 Environment.DIRECTORY_MOVIES
-            ) ?: run {
-                callback.onError("Storage folder available nahi hai.")
-                return
-            }
+            ) ?: context.filesDir
 
             val outputDir = File(moviesDir, "VideoMasterAI")
 
@@ -58,11 +55,11 @@ object Media3ExportEngine {
 
             val editedItems = clips.map { clip ->
 
-                val mediaItemBuilder = MediaItem.Builder()
+                val mediaBuilder = MediaItem.Builder()
                     .setUri(clip.uri)
 
                 if (clip.trimEndMs > clip.trimStartMs) {
-                    mediaItemBuilder.setClippingConfiguration(
+                    mediaBuilder.setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
                             .setStartPositionMs(
                                 clip.trimStartMs.coerceAtLeast(0L)
@@ -72,12 +69,10 @@ object Media3ExportEngine {
                     )
                 }
 
-                val mediaItem = mediaItemBuilder.build()
+                val mediaItem = mediaBuilder.build()
 
                 EditedMediaItem.Builder(mediaItem)
-                    .setRemoveAudio(
-                        clip.isMuted || clip.volume <= 0f
-                    )
+                    .setRemoveAudio(clip.isMuted || clip.volume <= 0f)
                     .build()
             }
 
@@ -89,8 +84,13 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
+            val bitrate = when (resolution) {
+                ExportResolution.HD_720 -> 5_000_000
+                ExportResolution.FHD_1080 -> 10_000_000
+            }
+
             val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(resolution.bitrate)
+                .setBitrate(bitrate)
                 .build()
 
             val encoderFactory = DefaultEncoderFactory.Builder(context)
@@ -101,38 +101,36 @@ object Media3ExportEngine {
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .setEncoderFactory(encoderFactory)
-                .addListener(
-                    object : Transformer.Listener {
+                .addListener(object : Transformer.Listener {
 
-                        override fun onCompleted(
-                            composition: Composition,
-                            exportResult: ExportResult
-                        ) {
-                            callback.onProgress(100)
-                            callback.onCompleted(outputFile)
-                        }
-
-                        override fun onError(
-                            composition: Composition,
-                            exportResult: ExportResult,
-                            exportException: ExportException
-                        ) {
-                            outputFile.delete()
-                            callback.onError(
-                                exportException.message
-                                    ?: "Video export failed."
-                            )
-                        }
+                    override fun onCompleted(
+                        composition: Composition,
+                        exportResult: ExportResult
+                    ) {
+                        callback.onProgress(100)
+                        callback.onCompleted(outputFile)
                     }
-                )
-                .build()
 
-            callback.onProgress(5)
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException
+                    ) {
+                        outputFile.delete()
+                        callback.onError(
+                            exportException.message
+                                ?: "Video export failed."
+                        )
+                    }
+                })
+                .build()
 
             transformer.start(
                 composition,
                 outputFile.absolutePath
             )
+
+            callback.onProgress(5)
 
         } catch (e: Exception) {
             callback.onError(
