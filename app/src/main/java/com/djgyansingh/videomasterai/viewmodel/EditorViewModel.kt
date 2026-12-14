@@ -9,6 +9,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.djgyansingh.videomasterai.data.DraftStorage
 import com.djgyansingh.videomasterai.media.Media3ExportEngine
 import com.djgyansingh.videomasterai.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,7 +76,7 @@ class EditorViewModel : ViewModel() {
             settings = state.settings,
             clipUris = state.clips.map { it.uriString },
             pipUris = state.pipLayers.map { it.uriString },
-            audioUris = state.audioTracks.mapNotNull { it.uriString },
+            audioUris = state.audioTracks.map { it.uriString },
             clipsSnapshot = state.clips,
             pipSnapshot = state.pipLayers,
             audioSnapshot = state.audioTracks,
@@ -183,7 +184,7 @@ class EditorViewModel : ViewModel() {
 
         val restoredAudio = if (draft.audioSnapshot.isNotEmpty()) {
             draft.audioSnapshot.map { aud ->
-                val uri = aud.uriString?.let { Uri.parse(it) }
+                val uri = Uri.parse(aud.uriString)
                 persistUriPermission(context, uri)
                 aud.copy(uri = uri)
             }
@@ -605,12 +606,13 @@ class EditorViewModel : ViewModel() {
         appContextRef = context.applicationContext
         persistUriPermission(context, uri)
         recordSnapshot(context)
+        val safeUri = uri ?: Uri.EMPTY
         _uiState.update {
             it.copy(
                 audioTracks = it.audioTracks + AudioTrackItem(
                     title = title,
-                    uri = uri,
-                    uriString = uri?.toString(),
+                    uri = safeUri,
+                    uriString = safeUri.toString(),
                     type = type
                 )
             )
