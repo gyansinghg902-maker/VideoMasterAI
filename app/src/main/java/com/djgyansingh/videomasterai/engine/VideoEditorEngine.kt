@@ -10,7 +10,6 @@ object VideoEditorEngine {
         newStartMs: Long,
         newEndMs: Long
     ): List<TimelineClip> {
-
         val safeStart = newStartMs.coerceAtLeast(0L)
         val safeEnd = newEndMs.coerceAtLeast(0L)
 
