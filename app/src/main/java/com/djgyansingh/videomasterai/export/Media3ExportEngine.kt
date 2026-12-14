@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.export
 
 import android.content.Context
@@ -36,10 +37,14 @@ object Media3ExportEngine {
         }
 
         try {
-            val outputDir = File(
-                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES),
-                "VideoMasterAI"
-            )
+            val moviesDir = context.getExternalFilesDir(
+                Environment.DIRECTORY_MOVIES
+            ) ?: run {
+                callback.onError("Storage folder available nahi hai.")
+                return
+            }
+
+            val outputDir = File(moviesDir, "VideoMasterAI")
 
             if (!outputDir.exists() && !outputDir.mkdirs()) {
                 callback.onError("Output folder nahi ban paya.")
@@ -53,9 +58,11 @@ object Media3ExportEngine {
 
             val editedItems = clips.map { clip ->
 
-                val mediaItem = MediaItem.Builder()
+                val mediaItemBuilder = MediaItem.Builder()
                     .setUri(clip.uri)
-                    .setClippingConfiguration(
+
+                if (clip.trimEndMs > clip.trimStartMs) {
+                    mediaItemBuilder.setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
                             .setStartPositionMs(
                                 clip.trimStartMs.coerceAtLeast(0L)
@@ -63,12 +70,14 @@ object Media3ExportEngine {
                             .setEndPositionMs(clip.trimEndMs)
                             .build()
                     )
-                    .build()
+                }
 
-                val isMuted = clip.volume <= 0f
+                val mediaItem = mediaItemBuilder.build()
 
                 EditedMediaItem.Builder(mediaItem)
-                    .setRemoveAudio(isMuted)
+                    .setRemoveAudio(
+                        clip.isMuted || clip.volume <= 0f
+                    )
                     .build()
             }
 
@@ -80,25 +89,8 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val height = when (resolution.name) {
-                "SD_480", "RES_480P" -> 480
-                "HD_720", "RES_720P" -> 720
-                "FHD_1080", "RES_1080P" -> 1080
-                "QHD_1440", "RES_2K" -> 1440
-                "UHD_4K", "RES_4K" -> 2160
-                else -> 1080
-            }
-
-            val bitrate = when (height) {
-                480 -> 2_000_000
-                720 -> 5_000_000
-                1080 -> 10_000_000
-                1440 -> 20_000_000
-                else -> 35_000_000
-            }
-
             val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(bitrate)
+                .setBitrate(resolution.bitrate)
                 .build()
 
             val encoderFactory = DefaultEncoderFactory.Builder(context)
@@ -135,12 +127,12 @@ object Media3ExportEngine {
                 )
                 .build()
 
+            callback.onProgress(5)
+
             transformer.start(
                 composition,
                 outputFile.absolutePath
             )
-
-            callback.onProgress(5)
 
         } catch (e: Exception) {
             callback.onError(
