@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.engine
 
 import android.content.Context
@@ -30,12 +31,14 @@ data class TimelineClip(
     val isReversed: Boolean = false
 ) {
     val durationMs: Long
-        get() = ((endMs - startMs).coerceAtLeast(0L) / speed.coerceAtLeast(0.1f)).toLong()
+        get() = (
+            (endMs - startMs).coerceAtLeast(0L) /
+                speed.coerceAtLeast(0.1f)
+            ).toLong()
 }
 
 class VideoEditorEngine(private val context: Context) {
 
-    // 1. SPLIT CLIP
     fun splitClipAt(
         clips: List<TimelineClip>,
         playheadMs: Long
@@ -55,18 +58,19 @@ class VideoEditorEngine(private val context: Context) {
 
                 val splitPointOriginalMs = clip.startMs + offsetInClipMs
 
-                val firstHalf = clip.copy(
-                    id = UUID.randomUUID().toString(),
-                    endMs = splitPointOriginalMs
+                updatedClips.add(
+                    clip.copy(
+                        id = UUID.randomUUID().toString(),
+                        endMs = splitPointOriginalMs
+                    )
                 )
 
-                val secondHalf = clip.copy(
-                    id = UUID.randomUUID().toString(),
-                    startMs = splitPointOriginalMs
+                updatedClips.add(
+                    clip.copy(
+                        id = UUID.randomUUID().toString(),
+                        startMs = splitPointOriginalMs
+                    )
                 )
-
-                updatedClips.add(firstHalf)
-                updatedClips.add(secondHalf)
             } else {
                 updatedClips.add(clip)
             }
@@ -77,7 +81,6 @@ class VideoEditorEngine(private val context: Context) {
         return updatedClips
     }
 
-    // 2. DUPLICATE SELECTED CLIP
     fun duplicateClip(
         clips: List<TimelineClip>,
         clipId: String
@@ -85,8 +88,9 @@ class VideoEditorEngine(private val context: Context) {
         val index = clips.indexOfFirst { it.id == clipId }
         if (index == -1) return clips to null
 
-        val originalClip = clips[index]
-        val duplicate = originalClip.copy(id = UUID.randomUUID().toString())
+        val duplicate = clips[index].copy(
+            id = UUID.randomUUID().toString()
+        )
 
         val updated = clips.toMutableList()
         updated.add(index + 1, duplicate)
@@ -94,17 +98,17 @@ class VideoEditorEngine(private val context: Context) {
         return updated to duplicate.id
     }
 
-    // 3. TOGGLE REVERSE MARK
     fun toggleReverseClip(
         clips: List<TimelineClip>,
         clipId: String
     ): List<TimelineClip> {
-        return clips.map { clip ->
-            if (clip.id == clipId) clip.copy(isReversed = !clip.isReversed) else clip
+        return clips.map {
+            if (it.id == clipId) {
+                it.copy(isReversed = !it.isReversed)
+            } else it
         }
     }
 
-    // 4. UPDATE SPEED
     fun updateClipSpeed(
         clips: List<TimelineClip>,
         clipId: String,
@@ -112,12 +116,13 @@ class VideoEditorEngine(private val context: Context) {
     ): List<TimelineClip> {
         if (newSpeed <= 0f) return clips
 
-        return clips.map { clip ->
-            if (clip.id == clipId) clip.copy(speed = newSpeed.coerceIn(0.25f, 4f)) else clip
+        return clips.map {
+            if (it.id == clipId) {
+                it.copy(speed = newSpeed.coerceIn(0.25f, 4f))
+            } else it
         }
     }
 
-    // 5. DELETE CLIP
     fun deleteClip(
         clips: List<TimelineClip>,
         clipId: String
@@ -125,7 +130,6 @@ class VideoEditorEngine(private val context: Context) {
         return clips.filterNot { it.id == clipId }
     }
 
-    // 6. TRIM CLIP
     fun trimClip(
         clips: List<TimelineClip>,
         clipId: String,
@@ -134,12 +138,13 @@ class VideoEditorEngine(private val context: Context) {
     ): List<TimelineClip> {
         if (newEndMs <= newStartMs + 200L) return clips
 
-        return clips.map { clip ->
-            if (clip.id == clipId) {
-                clip.copy(startMs = newStartMs, endMs = newEndMs)
-            } else {
-                clip
-            }
+        return clips.map {
+            if (it.id == clipId) {
+                it.copy(
+                    startMs = newStartMs,
+                    endMs = newEndMs
+                )
+            } else it
         }
     }
 
@@ -149,13 +154,17 @@ class VideoEditorEngine(private val context: Context) {
         newStartMs: Long
     ): List<TimelineClip> {
         val safeStart = newStartMs.coerceAtLeast(0L)
-        return clips.map { clip ->
-            if (clip.id == clipId) {
-                val duration = (clip.endMs - clip.startMs).coerceAtLeast(0L)
-                clip.copy(startMs = safeStart, endMs = safeStart + duration)
-            } else {
-                clip
-            }
+
+        return clips.map {
+            if (it.id == clipId) {
+                val duration =
+                    (it.endMs - it.startMs).coerceAtLeast(0L)
+
+                it.copy(
+                    startMs = safeStart,
+                    endMs = safeStart + duration
+                )
+            } else it
         }
     }
 
@@ -164,8 +173,10 @@ class VideoEditorEngine(private val context: Context) {
         clipId: String,
         volume: Float
     ): List<TimelineClip> {
-        return clips.map { clip ->
-            if (clip.id == clipId) clip.copy(volume = volume.coerceIn(0f, 1f)) else clip
+        return clips.map {
+            if (it.id == clipId) {
+                it.copy(volume = volume.coerceIn(0f, 1f))
+            } else it
         }
     }
 
@@ -174,12 +185,13 @@ class VideoEditorEngine(private val context: Context) {
         clipId: String,
         muted: Boolean
     ): List<TimelineClip> {
-        return clips.map { clip ->
-            if (clip.id == clipId) clip.copy(isMuted = muted) else clip
+        return clips.map {
+            if (it.id == clipId) {
+                it.copy(isMuted = muted)
+            } else it
         }
     }
 
-    // 7. MEDIA3 TRANSFORMER EXPORT
     @OptIn(UnstableApi::class)
     fun exportProject(
         clips: List<TimelineClip>,
@@ -193,10 +205,7 @@ class VideoEditorEngine(private val context: Context) {
         }
 
         if (clips.any { it.isReversed }) {
-            onError(
-                "Reverse export is not implemented yet. " +
-                    "Please turn off Reverse before exporting."
-            )
+            onError("Reverse export is not implemented yet.")
             return
         }
 
@@ -216,23 +225,32 @@ class VideoEditorEngine(private val context: Context) {
                 val audioProcessors = mutableListOf<AudioProcessor>()
 
                 if (clip.speed != 1.0f) {
-                    videoEffects.add(SpeedChangeEffect(clip.speed))
-                    val sonic = SonicAudioProcessor().apply {
-                        setSpeed(clip.speed)
-                    }
-                    audioProcessors.add(sonic)
+                    videoEffects.add(
+                        SpeedChangeEffect(clip.speed)
+                    )
+
+                    audioProcessors.add(
+                        SonicAudioProcessor().apply {
+                            setSpeed(clip.speed)
+                        }
+                    )
                 }
 
                 EditedMediaItem.Builder(mediaItem)
-                    .setEffects(Effects(audioProcessors, videoEffects))
+                    .setEffects(
+                        Effects(audioProcessors, videoEffects)
+                    )
                     .build()
             }
 
             val sequence = EditedMediaItemSequence(editedItems)
-            val composition = Composition.Builder(listOf(sequence)).build()
+            val composition = Composition.Builder(
+                listOf(sequence)
+            ).build()
 
             val transformer = Transformer.Builder(context)
                 .addListener(object : Transformer.Listener {
+
                     override fun onCompleted(
                         composition: Composition,
                         exportResult: ExportResult
@@ -245,12 +263,18 @@ class VideoEditorEngine(private val context: Context) {
                         exportResult: ExportResult,
                         exportException: ExportException
                     ) {
-                        onError(exportException.message ?: "Export failed")
+                        onError(
+                            exportException.message ?: "Export failed"
+                        )
                     }
                 })
                 .build()
 
-            transformer.start(composition, outputFile.absolutePath)
+            transformer.start(
+                composition,
+                outputFile.absolutePath
+            )
+
         } catch (e: Exception) {
             onError(e.message ?: "Unable to start export")
         }
