@@ -1,4 +1,3 @@
-
 @file:OptIn(androidx.media3.common.util.UnstableApi::class)
 
 package com.djgyansingh.videomasterai.export
@@ -17,6 +16,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.djgyansingh.videomasterai.media.GainAudioProcessor
 import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.model.TimelineClip
 import java.io.File
@@ -64,7 +64,6 @@ object Media3ExportEngine {
             )
 
             val editedItems = clips.map { clip ->
-
                 val mediaBuilder = MediaItem.Builder()
                     .setUri(clip.uri)
 
@@ -80,9 +79,10 @@ object Media3ExportEngine {
                 }
 
                 val volume = clip.volume.coerceIn(0f, 1f)
+                val muteAudio = clip.isMuted || volume <= 0f
 
                 val effects = Effects(
-                    if (clip.isMuted || volume <= 0f) {
+                    if (muteAudio) {
                         emptyList()
                     } else {
                         listOf(GainAudioProcessor(volume))
@@ -91,7 +91,7 @@ object Media3ExportEngine {
                 )
 
                 EditedMediaItem.Builder(mediaBuilder.build())
-                    .setRemoveAudio(clip.isMuted || volume <= 0f)
+                    .setRemoveAudio(muteAudio)
                     .setEffects(effects)
                     .build()
             }
@@ -104,9 +104,13 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val bitrate = when (resolution) {
-                ExportResolution.HD_720 -> 5_000_000
-                ExportResolution.FHD_1080 -> 10_000_000
+            val bitrate = when (resolution.name) {
+                "SD_480" -> 2_500_000
+                "HD_720" -> 5_000_000
+                "FHD_1080" -> 10_000_000
+                "QHD_1440" -> 18_000_000
+                "UHD_4K" -> 35_000_000
+                else -> 8_000_000
             }
 
             val encoderSettings = VideoEncoderSettings.Builder()
