@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 
 @Composable
@@ -35,11 +34,20 @@ fun EditorScreen(
     }
 
     val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
+        contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
         uris.forEachIndexed { index, uri ->
-            editorViewModel.importClip(context, uri, "Video ${index + 1}")
+            editorViewModel.persistUriPermission(context, uri)
+            editorViewModel.importClip(
+                context,
+                uri,
+                "Video ${index + 1}"
+            )
         }
+    }
+
+    val selectedClip = state.clips.firstOrNull {
+        it.id == state.selectedClipId
     }
 
     Surface(
@@ -51,6 +59,8 @@ fun EditorScreen(
                 .fillMaxSize()
                 .padding(12.dp)
         ) {
+
+            // HEADER
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -60,6 +70,7 @@ fun EditorScreen(
                     "Video Master AI",
                     style = MaterialTheme.typography.titleLarge
                 )
+
                 TextButton(onClick = onBack) {
                     Text("Back")
                 }
@@ -67,8 +78,11 @@ fun EditorScreen(
 
             Spacer(Modifier.height(10.dp))
 
+            // VIDEO PICKER
             Button(
-                onClick = { videoPicker.launch("video/*") },
+                onClick = {
+                    videoPicker.launch(arrayOf("video/*"))
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("＋ Add Videos")
@@ -76,6 +90,7 @@ fun EditorScreen(
 
             Spacer(Modifier.height(12.dp))
 
+            // VIDEO PREVIEW PLACEHOLDER
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -86,17 +101,34 @@ fun EditorScreen(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                if (state.clips.isEmpty()) {
+                if (selectedClip == null) {
                     Text("Select a video to start editing")
                 } else {
-                    Text("Video Preview\n${state.clips.size} video(s) added")
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            selectedClip.title,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Text("Video selected")
+                        Text(
+                            "Duration: ${
+                                selectedClip.sourceDurationMs / 1000f
+                            } seconds"
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(12.dp))
 
+            // TIMELINE
             Text(
-                "Timeline",
+                "Timeline (${state.clips.size} clips)",
                 style = MaterialTheme.typography.titleMedium
             )
 
@@ -105,26 +137,40 @@ fun EditorScreen(
                     .fillMaxWidth()
                     .heightIn(max = 150.dp)
             ) {
-                items(state.clips) { clip ->
+                items(
+                    items = state.clips,
+                    key = { it.id }
+                ) { clip ->
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp),
                         onClick = {
                             editorViewModel.selectClip(clip.id)
-                        }
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor =
+                                if (state.selectedClipId == clip.id)
+                                    MaterialTheme.colorScheme.primaryContainer
+                                else
+                                    MaterialTheme.colorScheme.surface
+                        )
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = clip.title,
+                                clip.title,
                                 modifier = Modifier.weight(1f)
                             )
+
                             Text(
-                                text = if (state.selectedClipId == clip.id)
-                                    "Selected" else "Clip"
+                                if (state.selectedClipId == clip.id)
+                                    "Selected"
+                                else
+                                    "${clip.trimEndMs / 1000f}s"
                             )
                         }
                     }
@@ -133,10 +179,13 @@ fun EditorScreen(
 
             Spacer(Modifier.height(10.dp))
 
+            // EDITING TOOLS
             Text(
                 "Editing Tools",
                 style = MaterialTheme.typography.titleMedium
             )
+
+            Spacer(Modifier.height(6.dp))
 
             Row(
                 modifier = Modifier
@@ -145,84 +194,115 @@ fun EditorScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
+                    enabled = selectedClip != null,
                     onClick = {
-                        val clip = state.clips.firstOrNull {
-                            it.id == state.selectedClipId
-                        }
-                        if (clip != null) {
+                        selectedClip?.let { clip ->
                             editorViewModel.trimSelectedClip(
-                                clip.trimStartMs,
-                                clip.trimEndMs
+                                startMs = clip.trimStartMs,
+                                endMs = clip.trimEndMs
                             )
                         }
                     }
-                ) { Text("Trim") }
+                ) {
+                    Text("Trim")
+                }
 
                 OutlinedButton(
+                    enabled = selectedClip != null,
                     onClick = {
                         editorViewModel.setSelectedSpeed(2f)
                     }
-                ) { Text("2x Speed") }
+                ) {
+                    Text("2x Speed")
+                }
 
                 OutlinedButton(
+                    enabled = selectedClip != null,
                     onClick = {
                         editorViewModel.setSelectedClipVolume(0f)
                     }
-                ) { Text("Mute") }
+                ) {
+                    Text("Mute")
+                }
 
                 OutlinedButton(
+                    enabled = selectedClip != null,
+                    onClick = {
+                        editorViewModel.setSelectedClipVolume(1f)
+                    }
+                ) {
+                    Text("Unmute")
+                }
+
+                OutlinedButton(
+                    enabled = selectedClip != null,
                     onClick = {
                         editorViewModel.duplicateSelectedClip()
                     }
-                ) { Text("Duplicate") }
+                ) {
+                    Text("Duplicate")
+                }
 
                 OutlinedButton(
+                    enabled = selectedClip != null,
                     onClick = {
                         editorViewModel.cutDeleteSelectedClip()
                     }
-                ) { Text("Delete") }
+                ) {
+                    Text("Delete")
+                }
 
                 OutlinedButton(
+                    enabled = state.canUndo,
                     onClick = {
                         editorViewModel.undo()
                     }
-                ) { Text("Undo") }
+                ) {
+                    Text("Undo")
+                }
 
                 OutlinedButton(
+                    enabled = state.canRedo,
                     onClick = {
                         editorViewModel.redo()
                     }
-                ) { Text("Redo") }
+                ) {
+                    Text("Redo")
+                }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
+            // EXPORT
             Button(
                 onClick = {
                     editorViewModel.exportToMp4(
-                        context,
-                        state.settings.defaultResolution
+                        context = context,
+                        resolution = state.settings.defaultResolution
                     )
                     onExport()
                 },
-                enabled = state.clips.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth()
+                enabled = state.clips.isNotEmpty() && !state.exporting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
             ) {
-                Text("Export Video")
-            }
-
-            if (state.exportProgress > 0f) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { state.exportProgress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
+                Text(
+                    if (state.exporting)
+                        "Exporting..."
+                    else
+                        "Export Video"
                 )
             }
 
-            if (state.statusMessage.isNotBlank()) {
-                Text(
-                    text = state.statusMessage,
-                    style = MaterialTheme.typography.bodySmall
+            if (state.exporting) {
+                Spacer(Modifier.height(8.dp))
+
+                LinearProgressIndicator(
+                    progress = {
+                        state.exportProgress.coerceIn(0f, 1f)
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
