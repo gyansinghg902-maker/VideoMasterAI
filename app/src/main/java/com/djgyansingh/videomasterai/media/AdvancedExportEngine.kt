@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.engine
 
 import android.content.Context
@@ -195,11 +194,17 @@ class AdvancedExportEngine(private val context: Context) {
                 }
             }
 
+        } catch (exportException: ExportException) {
+            progressJob?.cancel()
+
+            onError(
+                Media3SafeRunner.readableErrorMessage(exportException)
+            )
         } catch (exception: Exception) {
             progressJob?.cancel()
 
             onError(
-                Media3SafeRunner.readableErrorMessage(exception)
+                exception.localizedMessage ?: "Export शुरू नहीं किया जा सका।"
             )
         }
     }
