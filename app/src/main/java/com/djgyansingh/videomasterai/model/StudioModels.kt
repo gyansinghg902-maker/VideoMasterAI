@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
@@ -26,29 +25,6 @@ data class StudioSettings(
     val defaultResolution: ExportResolution = ExportResolution.FHD_1080,
     val defaultFps: ExportFps = ExportFps.FPS_30,
     val defaultBitrate: ExportBitrate = ExportBitrate.HIGH
-)
-
-data class VideoClipItem(
-    val id: String = UUID.randomUUID().toString(),
-    val uri: Uri = Uri.EMPTY,
-    val uriString: String = "",
-    val title: String = "Video Clip",
-    val sourceDurationMs: Long = 10_000L,
-    val trimStartMs: Long = 0L,
-    val trimEndMs: Long = 10_000L,
-    val speed: Float = 1f,
-    val speedCurve: SpeedCurvePreset = SpeedCurvePreset.NORMAL,
-    val curvePoints: List<Float> = SpeedCurvePreset.NORMAL.points,
-    val reverse: Boolean = false,
-    val isFrozenFrame: Boolean = false,
-    val volume: Float = 1f,
-    val rotationDeg: Int = 0,
-    val flipHorizontal: Boolean = false,
-    val cropZoom: Float = 1f,
-    val filter: String = "original",
-    val fx: String = "none",
-    val transition: TransitionType = TransitionType.NONE,
-    val transitionDurationMs: Long = 600L
 )
 
 data class TextOverlayItem(
@@ -80,25 +56,25 @@ data class AudioTrackItem(
     val startTimeMs: Long = 0L,
     val durationMs: Long = 0L,
     val volume: Float = 1f,
-    val isMuted: Boolean = false
+    val isMuted: Boolean = false,
+    val fadeInSec: Float = 0f,
+    val fadeOutSec: Float = 0f,
+    val beatMarkersMs: List<Long> = emptyList(),
+    val noiseReduction: Boolean = false
 )
 
 data class ClipKeyframe(
     val id: String = UUID.randomUUID().toString(),
     val timeMs: Long = 0L,
+    val positionFraction: Float = 0f,
+    val zoom: Float = 1f,
+    val rotationDeg: Float = 0f,
     val x: Float = 0.5f,
     val y: Float = 0.5f,
     val scale: Float = 1f,
     val rotation: Float = 0f,
     val opacity: Float = 1f
 )
-
-enum class ExportResolution {
-    RES_480P,
-    HD_720,
-    FHD_1080,
-    UHD_4K
-}
 
 enum class ExportFps {
     FPS_24,
@@ -141,6 +117,7 @@ enum class SpeedCurvePreset(val points: List<Float>) {
     NORMAL(listOf(1f, 1f, 1f)),
     MONTAGE(listOf(1f, 2f, 1f)),
     BULLET(listOf(0.5f, 3f, 0.5f)),
+    JUMP_CUT(listOf(1f, 3.5f, 1f)),
     SLOW_MOTION(listOf(0.5f, 0.5f, 0.5f)),
     FAST(listOf(2f, 2f, 2f)),
     CUSTOM(listOf(1f, 1f, 1f))
