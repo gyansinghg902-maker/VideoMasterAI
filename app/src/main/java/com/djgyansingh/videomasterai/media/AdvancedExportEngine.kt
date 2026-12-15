@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.engine
 
 import android.content.Context
@@ -18,6 +19,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -168,11 +170,8 @@ class AdvancedExportEngine(private val context: Context) {
                         exportException: ExportException
                     ) {
                         progressJob?.cancel()
-
                         onError(
-                            Media3SafeRunner.readableErrorMessage(
-                                exportException
-                            )
+                            Media3SafeRunner.readableErrorMessage(exportException)
                         )
                     }
                 })
@@ -185,9 +184,7 @@ class AdvancedExportEngine(private val context: Context) {
                     val state = transformer.getProgress(progressHolder)
 
                     if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                        onProgress(
-                            progressHolder.progress.coerceIn(0, 99)
-                        )
+                        onProgress(progressHolder.progress.coerceIn(0, 99))
                     }
 
                     delay(200L)
@@ -196,13 +193,9 @@ class AdvancedExportEngine(private val context: Context) {
 
         } catch (exportException: ExportException) {
             progressJob?.cancel()
-
-            onError(
-                Media3SafeRunner.readableErrorMessage(exportException)
-            )
+            onError(Media3SafeRunner.readableErrorMessage(exportException))
         } catch (exception: Exception) {
             progressJob?.cancel()
-
             onError(
                 exception.localizedMessage ?: "Export शुरू नहीं किया जा सका।"
             )
