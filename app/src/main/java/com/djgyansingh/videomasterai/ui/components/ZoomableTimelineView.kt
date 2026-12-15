@@ -13,7 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -44,7 +46,9 @@ fun ZoomableTimelineView(
     val density = LocalDensity.current
 
     var zoomScale by remember { mutableFloatStateOf(1f) }
-    var thumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var thumbnails by remember {
+        mutableStateOf<List<Bitmap>>(emptyList())
+    }
 
     val scrollState = rememberScrollState()
 
@@ -63,6 +67,7 @@ fun ZoomableTimelineView(
     }
 
     val dpPerMs = (60f * zoomScale) / 1000f
+
     val pxPerMs = with(density) {
         dpPerMs.dp.toPx()
     }
@@ -73,6 +78,7 @@ fun ZoomableTimelineView(
         }.coerceAtLeast(1000L)
     }
 
+    // Playback के साथ timeline scroll
     LaunchedEffect(currentPlayheadMs, pxPerMs) {
         val targetPx = (currentPlayheadMs * pxPerMs)
             .toInt()
@@ -85,11 +91,11 @@ fun ZoomableTimelineView(
         }
     }
 
+    // Manual scrolling से playhead update
     LaunchedEffect(scrollState, pxPerMs, totalDurationMs) {
         snapshotFlow {
             scrollState.value to scrollState.isScrollInProgress
         }.collect { (scrollPx, isScrolling) ->
-
             if (isScrolling && pxPerMs > 0f) {
                 val positionMs = (scrollPx / pxPerMs)
                     .toLong()
@@ -186,6 +192,7 @@ fun ZoomableTimelineView(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
 
+                // Video track
                 Row(
                     modifier = Modifier.height(50.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -217,11 +224,10 @@ fun ZoomableTimelineView(
 
                         clips.forEach { clip ->
 
-                            val clipWidthDp =
-                                max(
-                                    48f,
-                                    clip.durationMs * dpPerMs
-                                ).dp
+                            val clipWidthDp = max(
+                                48f,
+                                clip.durationMs * dpPerMs
+                            ).dp
 
                             val isSelected =
                                 clip.id == selectedClipId
@@ -259,7 +265,6 @@ fun ZoomableTimelineView(
                                         clipWidthDp / thumbnails.size
 
                                     thumbnails.forEach { bitmap ->
-
                                         Image(
                                             bitmap = bitmap.asImageBitmap(),
                                             contentDescription = "Video thumbnail",
@@ -294,6 +299,7 @@ fun ZoomableTimelineView(
                     Spacer(modifier = Modifier.width(centerSpace))
                 }
 
+                // Audio track
                 Row(
                     modifier = Modifier.height(30.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -317,7 +323,6 @@ fun ZoomableTimelineView(
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-
                         Text(
                             "Audio Track (BGM / Original)",
                             color = Color(0xFF4ADE80),
@@ -329,6 +334,7 @@ fun ZoomableTimelineView(
                 }
             }
 
+            // Center playhead
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
