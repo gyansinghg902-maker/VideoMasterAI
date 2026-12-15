@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -74,6 +75,13 @@ class MainActivity : ComponentActivity() {
                         )
                     )
                 }
+                var canUndo by remember { mutableStateOf(false) }
+                var canRedo by remember { mutableStateOf(false) }
+
+                fun syncUndoRedoFlags() {
+                    canUndo = historyManager.canUndo
+                    canRedo = historyManager.canRedo
+                }
 
                 fun commitChange(
                     newClips: List<TimelineClip> = clips,
@@ -96,6 +104,7 @@ class MainActivity : ComponentActivity() {
                             textPosY = newY
                         )
                     )
+                    syncUndoRedoFlags()
                 }
 
                 val audioPickerLauncher = rememberLauncherForActivityResult(
@@ -138,6 +147,7 @@ class MainActivity : ComponentActivity() {
                             textPosY = 0f
                         )
                     )
+                    syncUndoRedoFlags()
 
                     activeVideoUri = uri
 
@@ -159,7 +169,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (activeVideoUri == null) {
-                    // बाहर वाला VN Home Screen
                     VNHomeScreen(
                         drafts = drafts,
                         onOpenEditor = { uri -> openEditorWithUri(uri) },
@@ -173,8 +182,11 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 } else {
-                    // अंदर वाला VN Editor Workspace
-                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0D0D12))) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF0D0D12))
+                    ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             // Top Bar
                             Row(
@@ -189,12 +201,24 @@ class MainActivity : ComponentActivity() {
                                         isPlaying = false
                                         activeVideoUri = null
                                     }) {
-                                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Back",
+                                            tint = Color.White
+                                        )
                                     }
-                                    Text("VN Editor", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text(
+                                        text = "VN Editor",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
                                 }
 
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     IconButton(
                                         onClick = {
                                             historyManager.undo()?.let { snap ->
@@ -204,14 +228,15 @@ class MainActivity : ComponentActivity() {
                                                 textPosX = snap.textPosX
                                                 textPosY = snap.textPosY
                                                 selectedClipId = snap.clips.firstOrNull()?.id
+                                                syncUndoRedoFlags()
                                             }
                                         },
-                                        enabled = historyManager.canUndo
+                                        enabled = canUndo
                                     ) {
                                         Icon(
-                                            Icons.Default.Undo,
+                                            imageVector = Icons.Default.Undo,
                                             contentDescription = "Undo",
-                                            tint = if (historyManager.canUndo) Color.White else Color.DarkGray
+                                            tint = if (canUndo) Color.White else Color.DarkGray
                                         )
                                     }
 
@@ -224,20 +249,21 @@ class MainActivity : ComponentActivity() {
                                                 textPosX = snap.textPosX
                                                 textPosY = snap.textPosY
                                                 selectedClipId = snap.clips.firstOrNull()?.id
+                                                syncUndoRedoFlags()
                                             }
                                         },
-                                        enabled = historyManager.canRedo
+                                        enabled = canRedo
                                     ) {
                                         Icon(
-                                            Icons.Default.Redo,
+                                            imageVector = Icons.Default.Redo,
                                             contentDescription = "Redo",
-                                            tint = if (historyManager.canRedo) Color.White else Color.DarkGray
+                                            tint = if (canRedo) Color.White else Color.DarkGray
                                         )
                                     }
 
                                     Button(
                                         onClick = {
-                                            if (clips.isEmpty()) return@Button
+                                            if (clips.isEmpty() || isExporting) return@Button
                                             isPlaying = false
                                             isExporting = true
                                             exportProgress = 0
@@ -250,24 +276,41 @@ class MainActivity : ComponentActivity() {
                                                 textPosY = textPosY,
                                                 musicUri = musicUri,
                                                 outputFile = tempFile,
-                                                onProgress = { pct -> exportProgress = pct },
+                                                onProgress = { pct ->
+                                                    runOnUiThread {
+                                                        exportProgress = pct.coerceIn(0, 100)
+                                                    }
+                                                },
                                                 onCompleted = { file ->
                                                     val saved = GalleryExporter.saveVideoToGallery(
                                                         this@MainActivity,
                                                         file,
                                                         "VideoMasterAI_${System.currentTimeMillis()}"
                                                     )
-                                                    file.delete()
-                                                    isExporting = false
-                                                    Toast.makeText(
-                                                        this@MainActivity,
-                                                        if (saved) "Saved to Gallery!" else "Exported locally",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                                    if (file.exists()) {
+                                                        file.delete()
+                                                    }
+                                                    runOnUiThread {
+                                                        isExporting = false
+                                                        Toast.makeText(
+                                                            this@MainActivity,
+                                                            if (saved) "Saved to Gallery!" else "Exported locally",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
                                                 },
                                                 onError = { msg ->
-                                                    isExporting = false
-                                                    Toast.makeText(this@MainActivity, "Export Error: $msg", Toast.LENGTH_LONG).show()
+                                                    if (tempFile.exists()) {
+                                                        tempFile.delete()
+                                                    }
+                                                    runOnUiThread {
+                                                        isExporting = false
+                                                        Toast.makeText(
+                                                            this@MainActivity,
+                                                            "Export Error: $msg",
+                                                            Toast.LENGTH_LONG
+                                                        ).show()
+                                                    }
                                                 }
                                             )
                                         },
@@ -275,7 +318,12 @@ class MainActivity : ComponentActivity() {
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Export", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(
+                                            text = "Export",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
                                     }
                                 }
                             }
@@ -287,12 +335,14 @@ class MainActivity : ComponentActivity() {
                                 seekToMs = seekTargetMs,
                                 colorAdjust = colorAdjust,
                                 overlayText = overlayText,
+                                textPosX = textPosX,
+                                textPosY = textPosY,
                                 onPositionChanged = { pos ->
                                     playheadMs = pos
                                     seekTargetMs = null
                                 },
                                 onDurationLoaded = { totalMs ->
-                                    if (clips.size == 1 && clips.first().endMs == 15_000L && totalMs > 0) {
+                                    if (clips.size == 1 && clips.first().endMs == 15_000L && totalMs > 0L) {
                                         val updated = listOf(clips.first().copy(endMs = totalMs))
                                         clips = updated
                                         historyManager.reset(
@@ -304,6 +354,7 @@ class MainActivity : ComponentActivity() {
                                                 textPosY = textPosY
                                             )
                                         )
+                                        syncUndoRedoFlags()
                                     }
                                 },
                                 modifier = Modifier
@@ -322,7 +373,11 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 IconButton(onClick = { isPlaying = !isPlaying }) {
                                     Icon(
-                                        imageVector = if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled,
+                                        imageVector = if (isPlaying) {
+                                            Icons.Default.PauseCircleFilled
+                                        } else {
+                                            Icons.Default.PlayCircleFilled
+                                        },
                                         contentDescription = "Play/Pause",
                                         tint = Color.White,
                                         modifier = Modifier.size(34.dp)
@@ -353,12 +408,14 @@ class MainActivity : ComponentActivity() {
                                     onChange = { newCol -> commitChange(newColor = newCol) },
                                     onReset = { commitChange(newColor = ColorAdjustState()) }
                                 )
+
                                 "text" -> TextOverlayPanel(
                                     currentText = overlayText,
                                     onTextChange = { newTxt -> commitChange(newText = newTxt) },
                                     onPickAudioClick = { audioPickerLauncher.launch("audio/*") },
                                     selectedAudioName = musicName
                                 )
+
                                 "speed" -> {
                                     val targetId = selectedClipId ?: clips.firstOrNull()?.id
                                     val currentSpeed = clips.find { it.id == targetId }?.speed ?: 1.0f
@@ -370,7 +427,12 @@ class MainActivity : ComponentActivity() {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Speed: ${currentSpeed}x", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "Speed: ${currentSpeed}x",
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             listOf(0.5f, 1.0f, 1.5f, 2.0f).forEach { spd ->
                                                 val active = currentSpeed == spd
@@ -405,16 +467,23 @@ class MainActivity : ComponentActivity() {
                                     .padding(vertical = 10.dp, horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                // Split
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
                                         val splitList = baseEngine.splitClipAt(clips, playheadMs)
                                         if (splitList.size > clips.size) {
                                             commitChange(newClips = splitList)
-                                            Toast.makeText(this@MainActivity, "Split into ${splitList.size} clips", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Split into ${splitList.size} clips",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         } else {
-                                            Toast.makeText(this@MainActivity, "Move playhead inside clip to split", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Move playhead inside clip to split",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                     }
                                 ) {
@@ -422,7 +491,6 @@ class MainActivity : ComponentActivity() {
                                     Text("Split", color = Color.LightGray, fontSize = 11.sp)
                                 }
 
-                                // Speed
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
@@ -430,14 +498,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 ) {
                                     Icon(
-                                        Icons.Default.Speed,
+                                        imageVector = Icons.Default.Speed,
                                         contentDescription = "Speed",
                                         tint = if (activeSubPanel == "speed") Color(0xFF8B5CF6) else Color.White
                                     )
                                     Text("Speed", color = Color.LightGray, fontSize = 11.sp)
                                 }
 
-                                // Adjust / Filter
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
@@ -445,14 +512,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 ) {
                                     Icon(
-                                        Icons.Default.AutoFixHigh,
+                                        imageVector = Icons.Default.AutoFixHigh,
                                         contentDescription = "Adjust",
                                         tint = if (activeSubPanel == "color") Color(0xFF8B5CF6) else Color.White
                                     )
                                     Text("Adjust", color = Color.LightGray, fontSize = 11.sp)
                                 }
 
-                                // Text & Music
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
@@ -460,14 +526,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 ) {
                                     Icon(
-                                        Icons.Default.TextFields,
+                                        imageVector = Icons.Default.TextFields,
                                         contentDescription = "Text/Music",
                                         tint = if (activeSubPanel == "text") Color(0xFF8B5CF6) else Color.White
                                     )
                                     Text("Text/BGM", color = Color.LightGray, fontSize = 11.sp)
                                 }
 
-                                // Delete Selected Clip
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
@@ -477,7 +542,11 @@ class MainActivity : ComponentActivity() {
                                             selectedClipId = updated.firstOrNull()?.id
                                             commitChange(newClips = updated)
                                         } else {
-                                            Toast.makeText(this@MainActivity, "At least 1 clip required", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "At least 1 clip required",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                     }
                                 ) {
@@ -497,7 +566,11 @@ class MainActivity : ComponentActivity() {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         CircularProgressIndicator(color = Color(0xFF8B5CF6))
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        Text("Exporting Video... $exportProgress%", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "Exporting Video... $exportProgress%",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }
