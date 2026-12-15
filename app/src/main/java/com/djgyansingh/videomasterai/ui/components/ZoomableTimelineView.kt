@@ -27,9 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.djgyansingh.videomasterai.engine.ThumbnailExtractor
-import com.djgyansingh.videomasterai.engine.TimelineClip
-import kotlin.math.max
+import com.djgyansingh.videomasterai.model.TimelineClip
 import kotlinx.coroutines.flow.collect
+import kotlin.math.max
 
 @Composable
 fun ZoomableTimelineView(
@@ -43,7 +43,7 @@ fun ZoomableTimelineView(
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    var zoomScale by remember { mutableFloatStateOf(1.0f) }
+    var zoomScale by remember { mutableFloatStateOf(1f) }
     var thumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
 
     val scrollState = rememberScrollState()
@@ -52,21 +52,27 @@ fun ZoomableTimelineView(
 
     LaunchedEffect(firstUri) {
         thumbnails = if (firstUri != null) {
-            ThumbnailExtractor.extractFrames(context, firstUri, count = 10)
+            ThumbnailExtractor.extractFrames(
+                context,
+                firstUri,
+                count = 10
+            )
         } else {
             emptyList()
         }
     }
 
     val dpPerMs = (60f * zoomScale) / 1000f
-    val pxPerMs = with(density) { dpPerMs.dp.toPx() }
-
-    val totalDurationMs = remember(clips) {
-        clips.sumOf { it.durationMs.coerceAtLeast(0L) }
-            .coerceAtLeast(1000L)
+    val pxPerMs = with(density) {
+        dpPerMs.dp.toPx()
     }
 
-    // Playback के साथ टाइमलाइन को स्क्रॉल करें।
+    val totalDurationMs = remember(clips) {
+        clips.sumOf {
+            it.durationMs.coerceAtLeast(0L)
+        }.coerceAtLeast(1000L)
+    }
+
     LaunchedEffect(currentPlayheadMs, pxPerMs) {
         val targetPx = (currentPlayheadMs * pxPerMs)
             .toInt()
@@ -79,11 +85,11 @@ fun ZoomableTimelineView(
         }
     }
 
-    // यूज़र के मैन्युअल स्क्रॉल से प्लेहेड अपडेट करें।
     LaunchedEffect(scrollState, pxPerMs, totalDurationMs) {
         snapshotFlow {
             scrollState.value to scrollState.isScrollInProgress
         }.collect { (scrollPx, isScrolling) ->
+
             if (isScrolling && pxPerMs > 0f) {
                 val positionMs = (scrollPx / pxPerMs)
                     .toLong()
@@ -100,6 +106,7 @@ fun ZoomableTimelineView(
             .background(Color(0xFF14141C))
             .padding(vertical = 6.dp)
     ) {
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -107,6 +114,7 @@ fun ZoomableTimelineView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+
             Text(
                 text = "Playhead: ${
                     String.format("%.1f", currentPlayheadMs / 1000f)
@@ -121,9 +129,11 @@ fun ZoomableTimelineView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+
                 IconButton(
                     onClick = {
-                        zoomScale = (zoomScale - 0.25f).coerceAtLeast(0.6f)
+                        zoomScale =
+                            (zoomScale - 0.25f).coerceAtLeast(0.6f)
                     },
                     modifier = Modifier.size(28.dp)
                 ) {
@@ -144,7 +154,8 @@ fun ZoomableTimelineView(
 
                 IconButton(
                     onClick = {
-                        zoomScale = (zoomScale + 0.25f).coerceAtMost(2.5f)
+                        zoomScale =
+                            (zoomScale + 0.25f).coerceAtMost(2.5f)
                     },
                     modifier = Modifier.size(28.dp)
                 ) {
@@ -165,6 +176,7 @@ fun ZoomableTimelineView(
                 .fillMaxWidth()
                 .height(92.dp)
         ) {
+
             val centerSpace = maxWidth / 2
 
             Column(
@@ -173,15 +185,17 @@ fun ZoomableTimelineView(
                     .horizontalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Video clips track
+
                 Row(
                     modifier = Modifier.height(50.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+
                     Spacer(modifier = Modifier.width(centerSpace))
 
                     if (clips.isEmpty()) {
+
                         Box(
                             modifier = Modifier
                                 .width(200.dp)
@@ -198,13 +212,22 @@ fun ZoomableTimelineView(
                                 fontSize = 11.sp
                             )
                         }
-                    } else {
-                        clips.forEach { clip ->
-                            val clipWidthDp =
-                                max(48f, clip.durationMs * dpPerMs).dp
 
-                            val isSelected = clip.id == selectedClipId
-                            val isFirstClip = clip.id == clips.firstOrNull()?.id
+                    } else {
+
+                        clips.forEach { clip ->
+
+                            val clipWidthDp =
+                                max(
+                                    48f,
+                                    clip.durationMs * dpPerMs
+                                ).dp
+
+                            val isSelected =
+                                clip.id == selectedClipId
+
+                            val isFirstClip =
+                                clip.id == clips.firstOrNull()?.id
 
                             Row(
                                 modifier = Modifier
@@ -229,11 +252,14 @@ fun ZoomableTimelineView(
                                     .padding(2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+
                                 if (isFirstClip && thumbnails.isNotEmpty()) {
+
                                     val imageWidth =
                                         clipWidthDp / thumbnails.size
 
                                     thumbnails.forEach { bitmap ->
+
                                         Image(
                                             bitmap = bitmap.asImageBitmap(),
                                             contentDescription = "Video thumbnail",
@@ -243,7 +269,9 @@ fun ZoomableTimelineView(
                                                 .fillMaxHeight()
                                         )
                                     }
+
                                 } else {
+
                                     Text(
                                         text = "${clip.speed}x • ${
                                             String.format(
@@ -266,16 +294,21 @@ fun ZoomableTimelineView(
                     Spacer(modifier = Modifier.width(centerSpace))
                 }
 
-                // Audio track
                 Row(
                     modifier = Modifier.height(30.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+
                     Spacer(modifier = Modifier.width(centerSpace))
 
                     Box(
                         modifier = Modifier
-                            .width(max(120f, totalDurationMs * dpPerMs).dp)
+                            .width(
+                                max(
+                                    120f,
+                                    totalDurationMs * dpPerMs
+                                ).dp
+                            )
                             .fillMaxHeight()
                             .background(
                                 Color(0xFF16382C),
@@ -284,6 +317,7 @@ fun ZoomableTimelineView(
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
+
                         Text(
                             "Audio Track (BGM / Original)",
                             color = Color(0xFF4ADE80),
@@ -295,7 +329,6 @@ fun ZoomableTimelineView(
                 }
             }
 
-            // Center playhead
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
