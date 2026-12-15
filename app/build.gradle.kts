@@ -23,6 +23,7 @@ android {
         applicationId = "com.djgyansingh.videomasterai"
         minSdk = 24
         targetSdk = 35
+
         versionCode = 1
         versionName = "1.0.0"
 
@@ -32,11 +33,15 @@ android {
     signingConfigs {
         create("release") {
             val sf = keystoreProps.getProperty("storeFile")
+
             if (!sf.isNullOrBlank()) {
                 storeFile = rootProject.file(sf)
-                storePassword = keystoreProps.getProperty("storePassword", "")
-                keyAlias = keystoreProps.getProperty("keyAlias", "")
-                keyPassword = keystoreProps.getProperty("keyPassword", "")
+                storePassword =
+                    keystoreProps.getProperty("storePassword", "")
+                keyAlias =
+                    keystoreProps.getProperty("keyAlias", "")
+                keyPassword =
+                    keystoreProps.getProperty("keyPassword", "")
             }
         }
     }
@@ -47,12 +52,18 @@ android {
             isShrinkResources = true
 
             proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
+                getDefaultProguardFile(
+                    "proguard-android-optimize.txt"
+                ),
                 "proguard-rules.pro"
             )
 
-            if (!keystoreProps.getProperty("storeFile").isNullOrBlank()) {
-                signingConfig = signingConfigs.getByName("release")
+            if (!keystoreProps
+                    .getProperty("storeFile")
+                    .isNullOrBlank()
+            ) {
+                signingConfig =
+                    signingConfigs.getByName("release")
             }
         }
 
@@ -86,14 +97,21 @@ android {
 }
 
 dependencies {
+
     // Jetpack Compose
-    implementation(platform("androidx.compose:compose-bom:2025.02.00"))
+    implementation(
+        platform("androidx.compose:compose-bom:2025.02.00")
+    )
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.0")
 
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation(
+        "androidx.lifecycle:lifecycle-runtime-compose:2.8.7"
+    )
+    implementation(
+        "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7"
+    )
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -105,22 +123,40 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Firebase
-    implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+    implementation(
+        platform("com.google.firebase:firebase-bom:34.7.0")
+    )
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
 
     // AndroidX Media3
     val media3Version = "1.5.1"
 
-    implementation("androidx.media3:media3-common:$media3Version")
-    implementation("androidx.media3:media3-exoplayer:$media3Version")
-    implementation("androidx.media3:media3-transformer:$media3Version")
-    implementation("androidx.media3:media3-effect:$media3Version")
-    implementation("androidx.media3:media3-ui:$media3Version")
+    implementation(
+        "androidx.media3:media3-common:$media3Version"
+    )
+    implementation(
+        "androidx.media3:media3-exoplayer:$media3Version"
+    )
+    implementation(
+        "androidx.media3:media3-transformer:$media3Version"
+    )
+    implementation(
+        "androidx.media3:media3-effect:$media3Version"
+    )
+    implementation(
+        "androidx.media3:media3-ui:$media3Version"
+    )
 
-    // DataStore + Coroutines
-    implementation("androidx.datastore:datastore-preferences:1.1.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // DataStore
+    implementation(
+        "androidx.datastore:datastore-preferences:1.1.2"
+    )
+
+    // Coroutines
+    implementation(
+        "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"
+    )
 
     // Network
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
