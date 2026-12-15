@@ -34,6 +34,7 @@ import kotlin.math.abs
 class AdvancedExportEngine(private val context: Context) {
 
     private var progressJob: Job? = null
+    private val scope = CoroutineScope(Dispatchers.Main)
 
     fun exportWithEffectsAndMusic(
         clips: List<TimelineClip>,
@@ -52,9 +53,8 @@ class AdvancedExportEngine(private val context: Context) {
             return
         }
 
-        if (outputFile.parentFile?.exists() == false &&
-            outputFile.parentFile?.mkdirs() == false
-        ) {
+        val parent = outputFile.parentFile
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
             onError("Export फ़ोल्डर नहीं बनाया जा सका।")
             return
         }
@@ -63,18 +63,28 @@ class AdvancedExportEngine(private val context: Context) {
 
         try {
             val brightnessScale =
-                (1.0f + (colorAdjust.brightness / 160f)).coerceIn(0.5f, 1.5f)
+                (1f + colorAdjust.brightness / 160f).coerceIn(0.5f, 1.5f)
 
             val contrastScale =
                 colorAdjust.contrast.coerceIn(0.5f, 1.8f)
 
             val videoItems = clips.map { clip ->
+
+                val startMs = clip.trimStartMs.coerceAtLeast(0L)
+                val endMs = clip.trimEndMs
+
+                require(endMs > startMs) {
+                    "Invalid clip duration: ${clip.id}"
+                }
+
+                val speed = clip.speed.coerceIn(0.25f, 4f)
+
                 val mediaItem = MediaItem.Builder()
                     .setUri(clip.uri)
                     .setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
-                            .setStartPositionMs(clip.startMs)
-                            .setEndPositionMs(clip.endMs)
+                            .setStartPositionMs(startMs)
+                            .setEndPositionMs(endMs)
                             .build()
                     )
                     .build()
@@ -82,62 +92,77 @@ class AdvancedExportEngine(private val context: Context) {
                 val videoEffects = mutableListOf<Effect>()
                 val audioProcessors = mutableListOf<AudioProcessor>()
 
-                if (clip.speed != 1.0f) {
-                    videoEffects.add(SpeedChangeEffect(clip.speed))
+                if (abs(speed - 1f) > 0.01f) {
+                    videoEffects.add(SpeedChangeEffect(speed))
+
                     audioProcessors.add(
                         SonicAudioProcessor().apply {
-                            setSpeed(clip.speed)
+                            setSpeed(speed)
                         }
                     )
                 }
 
                 if (
-                    abs(brightnessScale - 1.0f) > 0.01f ||
-                    abs(contrastScale - 1.0f) > 0.01f
+                    abs(brightnessScale - 1f) > 0.01f ||
+                    abs(contrastScale - 1f) > 0.01f
                 ) {
-                    val rgbScale =
+                    val scale =
                         (brightnessScale * contrastScale).coerceIn(0.1f, 2.5f)
 
                     videoEffects.add(
                         RgbAdjustment.Builder()
-                            .setRedScale(rgbScale)
-                            .setGreenScale(rgbScale)
-                            .setBlueScale(rgbScale)
+                            .setRedScale(scale)
+                            .setGreenScale(scale)
+                            .setBlueScale(scale)
                             .build()
                     )
                 }
 
                 TextBurnEffect.buildOverlayEffect(
-                    overlayText = overlayText,
-                    normalizedX = textPosX,
-                    normalizedY = textPosY
-                )?.let { videoEffects.add(it) }
+                    overlayText,
+                    textPosX,
+                    textPosY
+                )?.let {
+                    videoEffects.add(it)
+                }
+
+                val muted = clip.isMuted || clip.volume <= 0f
 
                 EditedMediaItem.Builder(mediaItem)
-                    .setEffects(Effects(audioProcessors, videoEffects))
+                    .setRemoveAudio(muted)
+                    .setEffects(
+                        Effects(audioProcessors, videoEffects)
+                    )
                     .build()
             }
 
             val sequences = mutableListOf<EditedMediaItemSequence>()
-            sequences.add(EditedMediaItemSequence(videoItems))
+
+            sequences.add(
+                EditedMediaItemSequence(videoItems)
+            )
 
             if (musicUri != null) {
-                val totalVideoDurationMs =
-                    clips.sumOf { it.durationMs }.coerceAtLeast(1000L)
+                val totalDuration = clips.sumOf {
+                    ((it.trimEndMs - it.trimStartMs)
+                        .coerceAtLeast(0L) / it.speed.coerceAtLeast(0.01f))
+                        .toLong()
+                }.coerceAtLeast(1000L)
 
-                val musicMediaItem = MediaItem.Builder()
+                val musicItem = MediaItem.Builder()
                     .setUri(musicUri)
                     .setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
                             .setStartPositionMs(0L)
-                            .setEndPositionMs(totalVideoDurationMs)
+                            .setEndPositionMs(totalDuration)
                             .build()
                     )
                     .build()
 
-                val musicEditedItem = EditedMediaItem.Builder(musicMediaItem)
-                    .setRemoveVideo(true)
-                    .build()
+                val musicEditedItem =
+                    EditedMediaItem.Builder(musicItem)
+                        .setRemoveVideo(true)
+                        .build()
 
                 sequences.add(
                     EditedMediaItemSequence(listOf(musicEditedItem))
@@ -160,7 +185,7 @@ class AdvancedExportEngine(private val context: Context) {
                             onProgress(100)
                             onCompleted(outputFile)
                         } else {
-                            onError("Export पूरा हुआ, लेकिन Output वीडियो फ़ाइल नहीं मिली।")
+                            onError("Output वीडियो फ़ाइल नहीं मिली।")
                         }
                     }
 
@@ -171,7 +196,9 @@ class AdvancedExportEngine(private val context: Context) {
                     ) {
                         progressJob?.cancel()
                         onError(
-                            Media3SafeRunner.readableErrorMessage(exportException)
+                            Media3SafeRunner.readableErrorMessage(
+                                exportException
+                            )
                         )
                     }
                 })
@@ -179,25 +206,29 @@ class AdvancedExportEngine(private val context: Context) {
 
             transformer.start(composition, outputFile.absolutePath)
 
-            progressJob = CoroutineScope(Dispatchers.Main).launch {
+            progressJob = scope.launch {
                 while (isActive) {
                     val state = transformer.getProgress(progressHolder)
 
                     if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                        onProgress(progressHolder.progress.coerceIn(0, 99))
+                        onProgress(
+                            progressHolder.progress.coerceIn(0, 99)
+                        )
                     }
 
                     delay(200L)
                 }
             }
 
-        } catch (exportException: ExportException) {
-            progressJob?.cancel()
-            onError(Media3SafeRunner.readableErrorMessage(exportException))
         } catch (exception: Exception) {
             progressJob?.cancel()
             onError(
-                exception.localizedMessage ?: "Export शुरू नहीं किया जा सका।"
+                if (exception is ExportException) {
+                    Media3SafeRunner.readableErrorMessage(exception)
+                } else {
+                    exception.localizedMessage
+                        ?: "Export शुरू नहीं किया जा सका।"
+                }
             )
         }
     }
