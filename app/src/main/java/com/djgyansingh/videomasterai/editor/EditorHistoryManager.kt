@@ -1,5 +1,7 @@
+
 package com.djgyansingh.videomasterai.engine
 
+import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
 
 data class EditorSnapshot(
@@ -23,9 +25,7 @@ class EditorHistoryManager(initialSnapshot: EditorSnapshot) {
     fun recordState(newSnapshot: EditorSnapshot) {
         if (newSnapshot == current) return
         undoStack.addLast(current)
-        if (undoStack.size > 30) {
-            undoStack.removeFirst()
-        }
+        if (undoStack.size > 30) undoStack.removeFirst()
         redoStack.clear()
         current = newSnapshot
     }
