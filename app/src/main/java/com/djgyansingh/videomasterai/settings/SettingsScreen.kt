@@ -1,4 +1,9 @@
 
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
+)
+
 package com.djgyansingh.videomasterai.settings
 
 import androidx.compose.foundation.layout.*
@@ -16,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBackClick: () -> Unit,
@@ -67,8 +71,6 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-
-            // EDITOR PREFERENCES
 
             SectionHeader("Editor & Timeline Preferences")
 
@@ -121,8 +123,6 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
-            // TIMELINE VISIBILITY
-
             SectionHeader("Timeline Tracks Visibility")
 
             SwitchSettingItem(
@@ -147,8 +147,6 @@ fun SettingsScreen(
             )
 
             HorizontalDivider()
-
-            // EXPORT DEFAULTS
 
             SectionHeader("Default Export Settings")
 
