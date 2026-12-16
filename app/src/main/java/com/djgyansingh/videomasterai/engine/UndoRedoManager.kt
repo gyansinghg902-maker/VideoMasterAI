@@ -3,8 +3,9 @@ package com.djgyansingh.videomasterai.engine
 import com.djgyansingh.videomasterai.model.TimelineState
 
 class UndoRedoManager(
-    private val maxHistorySize: Int = 50
+    maxHistorySize: Int = 50
 ) {
+    private val historyLimit: Int = maxHistorySize.coerceAtLeast(1)
     private val undoStack = ArrayDeque<TimelineState>()
     private val redoStack = ArrayDeque<TimelineState>()
 
@@ -17,7 +18,7 @@ class UndoRedoManager(
     fun recordState(currentState: TimelineState) {
         if (undoStack.lastOrNull() == currentState) return
         undoStack.addLast(currentState)
-        while (undoStack.size > maxHistorySize) {
+        while (undoStack.size > historyLimit) {
             undoStack.removeFirst()
         }
         redoStack.clear()
@@ -27,7 +28,7 @@ class UndoRedoManager(
         if (undoStack.isEmpty()) return null
         val previous = undoStack.removeLast()
         redoStack.addLast(currentState)
-        while (redoStack.size > maxHistorySize) {
+        while (redoStack.size > historyLimit) {
             redoStack.removeFirst()
         }
         return previous
@@ -37,7 +38,7 @@ class UndoRedoManager(
         if (redoStack.isEmpty()) return null
         val next = redoStack.removeLast()
         undoStack.addLast(currentState)
-        while (undoStack.size > maxHistorySize) {
+        while (undoStack.size > historyLimit) {
             undoStack.removeFirst()
         }
         return next
