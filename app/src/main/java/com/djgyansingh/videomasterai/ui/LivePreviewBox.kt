@@ -1,6 +1,11 @@
+
 package com.djgyansingh.videomasterai.ui
 
 import android.net.Uri
+import android.graphics.ColorMatrix as AndroidColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,12 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +42,7 @@ import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
 import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.ui.theme.TextPrimary
 import com.djgyansingh.videomasterai.ui.theme.TextSecondary
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -55,78 +60,147 @@ fun LivePreviewBox(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
 
-    val exoPlayer = remember(context) {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ALL
-        }
+    val positionCallback by rememberUpdatedState(onPositionChanged)
+    val durationCallback by rememberUpdatedState(onDurationLoaded)
+
+    var playerViewRef by remember {
+        mutableStateOf<PlayerView?>(null)
     }
 
+    val exoPlayer = remember(context.applicationContext) {
+        ExoPlayer.Builder(context.applicationContext)
+            .build()
+            .apply {
+                repeatMode = Player.REPEAT_MODE_ALL
+            }
+    }
+
+    // Player listener
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY && exoPlayer.duration != C.TIME_UNSET && exoPlayer.duration > 0L) {
-                    onDurationLoaded(exoPlayer.duration)
+                if (playbackState == Player.STATE_READY) {
+                    val duration = exoPlayer.duration
+
+                    if (duration != C.TIME_UNSET && duration > 0L) {
+                        durationCallback(duration)
+                    }
+                }
+
+                if (playbackState == Player.STATE_ENDED) {
+                    positionCallback(
+                        exoPlayer.duration.coerceAtLeast(0L)
+                    )
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+                if (!isPlayingNow) {
+                    positionCallback(
+                        exoPlayer.currentPosition.coerceAtLeast(0L)
+                    )
                 }
             }
         }
+
         exoPlayer.addListener(listener)
+
         onDispose {
             exoPlayer.removeListener(listener)
+            playerViewRef?.player = null
+            playerViewRef = null
             exoPlayer.release()
         }
     }
 
+    // Load selected video
     LaunchedEffect(videoUri) {
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+
         if (videoUri != null) {
-            exoPlayer.setMediaItem(MediaItem.fromUri(videoUri))
+            exoPlayer.setMediaItem(
+                MediaItem.fromUri(videoUri)
+            )
             exoPlayer.prepare()
         } else {
-            exoPlayer.stop()
-            exoPlayer.clearMediaItems()
+            positionCallback(0L)
+            durationCallback(0L)
         }
     }
 
-    LaunchedEffect(isPlaying) {
-        exoPlayer.playWhenReady = isPlaying
+    // Play / Pause
+    LaunchedEffect(isPlaying, videoUri) {
+        exoPlayer.playWhenReady =
+            videoUri != null && isPlaying
     }
 
-    LaunchedEffect(seekToMs) {
-        if (seekToMs != null && seekToMs >= 0L) {
-            exoPlayer.seekTo(seekToMs)
-            onPositionChanged(exoPlayer.currentPosition.coerceAtLeast(0L))
-        }
-    }
+    // External timeline seek
+    LaunchedEffect(seekToMs, videoUri) {
+        val target = seekToMs ?: return@LaunchedEffect
 
-    LaunchedEffect(exoPlayer, isPlaying) {
-        while (true) {
-            if (exoPlayer.playbackState == Player.STATE_READY) {
-                onPositionChanged(exoPlayer.currentPosition.coerceAtLeast(0L))
+        if (videoUri != null && target >= 0L) {
+            val current = exoPlayer.currentPosition
+
+            // Avoid repeated seeks during normal playback updates.
+            if (abs(current - target) > 250L) {
+                exoPlayer.seekTo(target)
             }
+        }
+    }
+
+    // Playback position updates
+    LaunchedEffect(exoPlayer, videoUri, isPlaying) {
+        while (true) {
+            if (
+                videoUri != null &&
+                exoPlayer.playbackState == Player.STATE_READY
+            ) {
+                val position =
+                    exoPlayer.currentPosition.coerceAtLeast(0L)
+
+                positionCallback(position)
+
+                val duration = exoPlayer.duration
+                if (duration != C.TIME_UNSET && duration > 0L) {
+                    durationCallback(duration)
+                }
+            }
+
             delay(if (isPlaying) 80L else 200L)
         }
     }
 
-    val composeColorMatrix = remember(colorAdjust) {
-        val sat = colorAdjust.saturation.coerceIn(0f, 3f)
-        val c = colorAdjust.contrast.coerceIn(0.2f, 2.5f)
-        val b = colorAdjust.brightness.coerceIn(-1f, 1f) * 255f
-        val translate = (-0.5f * c + 0.5f) * 255f + b
+    // Android color adjustment matrix
+    val androidColorMatrix = remember(colorAdjust) {
+        val saturation =
+            colorAdjust.saturation.coerceIn(0f, 3f)
 
-        val matrix = ColorMatrix().apply {
-            setToSaturation(sat)
-            val scaleMatrix = ColorMatrix(
-                floatArrayOf(
-                    c, 0f, 0f, 0f, translate,
-                    0f, c, 0f, 0f, translate,
-                    0f, 0f, c, 0f, translate,
-                    0f, 0f, 0f, 1f, 0f
+        val contrast =
+            colorAdjust.contrast.coerceIn(0.2f, 2.5f)
+
+        val brightness =
+            colorAdjust.brightness.coerceIn(-1f, 1f) * 255f
+
+        val translate =
+            (0.5f - 0.5f * contrast) * 255f + brightness
+
+        AndroidColorMatrix().apply {
+            setSaturation(saturation)
+
+            postConcat(
+                AndroidColorMatrix(
+                    floatArrayOf(
+                        contrast, 0f, 0f, 0f, translate,
+                        0f, contrast, 0f, 0f, translate,
+                        0f, 0f, contrast, 0f, translate,
+                        0f, 0f, 0f, 1f, 0f
+                    )
                 )
             )
-            timesAssign(scaleMatrix)
         }
-        matrix
     }
 
     Box(
@@ -152,57 +226,42 @@ fun LivePreviewBox(
                 },
                 update = { view ->
                     view.player = exoPlayer
+                    playerViewRef = view
+
                     val targetView = view.videoSurfaceView
+
                     if (targetView != null) {
-                        val hasAdjust = colorAdjust.brightness != 0f ||
+                        val hasAdjust =
+                            colorAdjust.brightness != 0f ||
                             colorAdjust.contrast != 1f ||
                             colorAdjust.saturation != 1f
+
                         if (hasAdjust) {
-                            val androidMatrix = android.graphics.ColorMatrix().apply {
-                                setSaturation(colorAdjust.saturation.coerceIn(0f, 3f))
-                                val c = colorAdjust.contrast.coerceIn(0.2f, 2.5f)
-                                val b = colorAdjust.brightness.coerceIn(-1f, 1f) * 255f
-                                val tr = (-0.5f * c + 0.5f) * 255f + b
-                                postConcat(
-                                    android.graphics.ColorMatrix(
-                                        floatArrayOf(
-                                            c, 0f, 0f, 0f, tr,
-                                            0f, c, 0f, 0f, tr,
-                                            0f, 0f, c, 0f, tr,
-                                            0f, 0f, 0f, 1f, 0f
-                                        )
+                            val paint = Paint().apply {
+                                colorFilter =
+                                    ColorMatrixColorFilter(
+                                        androidColorMatrix
                                     )
-                                )
                             }
-                            targetView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, android.graphics.Paint().apply {
-                                colorFilter = android.graphics.ColorMatrixColorFilter(androidMatrix)
-                            })
+
+                            targetView.setLayerType(
+                                View.LAYER_TYPE_HARDWARE,
+                                paint
+                            )
+
+                            targetView.setLayerPaint(paint)
                         } else {
-                            targetView.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+                            targetView.setLayerType(
+                                View.LAYER_TYPE_NONE,
+                                null
+                            )
                         }
                     }
                 },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Keep ColorFilter reference active for Compose state tracking
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Transparent)
-            ) {
-                if (false) {
-                    Text(
-                        text = "",
-                        color = TextPrimary,
-                        modifier = Modifier,
-                        onTextLayout = {}
-                    )
-                    val unusedFilter = ColorFilter.colorMatrix(composeColorMatrix)
-                    if (unusedFilter.hashCode() == 0) Unit
-                }
-            }
-
+            // Text overlay
             if (overlayText.isNotBlank()) {
                 Box(
                     modifier = Modifier
@@ -214,8 +273,13 @@ fun LivePreviewBox(
                             )
                         }
                         .clip(RoundedCornerShape(8.dp))
-                        .background(StudioObsidian.copy(alpha = 0.72f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .background(
+                            StudioObsidian.copy(alpha = 0.72f)
+                        )
+                        .padding(
+                            horizontal = 12.dp,
+                            vertical = 6.dp
+                        )
                 ) {
                     Text(
                         text = overlayText,
