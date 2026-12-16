@@ -8,10 +8,13 @@ enum class AiGenerationMode {
 }
 
 enum class AiGenerationStatus {
+    IDLE,
     QUEUED,
     PROCESSING,
+    RENDERING,
     COMPLETED,
-    FAILED
+    FAILED,
+    CANCELLED
 }
 
 enum class AiStylePreset(val label: String, val promptSuffix: String) {
@@ -31,14 +34,27 @@ data class AiCreditTier(
 )
 
 data class AiGenerationRequest(
-    val id: String = UUID.randomUUID().toString(),
-    val mode: AiGenerationMode,
+    val requestId: String = UUID.randomUUID().toString(),
     val prompt: String,
-    val stylePreset: AiStylePreset = AiStylePreset.CINEMATIC,
+    val mode: AiGenerationMode = AiGenerationMode.TEXT_TO_VIDEO,
     val sourceImageUri: String? = null,
     val aspectRatio: String = "9:16",
-    val durationSeconds: Int = 5,
-    val creditCost: Int = 1
+    val durationSeconds: Int = 6,
+    val languageCode: String = "hi",
+    val creditCost: Int = 1,
+    val stylePreset: AiStylePreset = AiStylePreset.CINEMATIC
+) {
+    val id: String
+        get() = requestId
+}
+
+data class AiGenerationResult(
+    val requestId: String,
+    val status: AiGenerationStatus = AiGenerationStatus.IDLE,
+    val progressPercent: Int = 0,
+    val outputUri: String? = null,
+    val creditsUsed: Int = 0,
+    val errorMessage: String? = null
 )
 
 data class AiGenerationJob(
