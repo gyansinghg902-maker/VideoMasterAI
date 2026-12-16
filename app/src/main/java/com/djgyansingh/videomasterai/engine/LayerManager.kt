@@ -19,6 +19,9 @@ class LayerManager {
             LayerType.PIP -> "PIP Layer ${sameTypeCount + 1}"
             LayerType.TEXT -> "Text Layer ${sameTypeCount + 1}"
             LayerType.AUDIO -> "Audio Track ${sameTypeCount + 1}"
+            LayerType.STICKER -> "Sticker Layer ${sameTypeCount + 1}"
+            LayerType.VOICEOVER -> "Voiceover Track ${sameTypeCount + 1}"
+            LayerType.SFX -> "SFX Track ${sameTypeCount + 1}"
         }
         val nextIndex = (state.tracks.maxOfOrNull { it.index } ?: -1) + 1
         val newTrack = TimelineTrack(
