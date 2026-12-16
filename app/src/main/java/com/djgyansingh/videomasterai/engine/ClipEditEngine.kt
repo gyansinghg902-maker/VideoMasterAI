@@ -2,6 +2,7 @@ package com.djgyansingh.videomasterai.engine
 
 import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.CropRect
+import com.djgyansingh.videomasterai.model.MediaSourceType
 import com.djgyansingh.videomasterai.model.TimelineState
 import java.util.UUID
 
@@ -110,11 +111,16 @@ class ClipEditEngine {
         clipId: String,
         cropRect: CropRect
     ): TimelineState {
+        val safeLeft = cropRect.left.coerceIn(0f, 0.85f)
+        val safeRight = cropRect.right.coerceIn((safeLeft + 0.1f).coerceAtMost(1f), 1f)
+        val safeTop = cropRect.top.coerceIn(0f, 0.85f)
+        val safeBottom = cropRect.bottom.coerceIn((safeTop + 0.1f).coerceAtMost(1f), 1f)
+
         val normalized = CropRect(
-            left = cropRect.left.coerceIn(0f, 0.9f),
-            top = cropRect.top.coerceIn(0f, 0.9f),
-            right = cropRect.right.coerceIn(0.1f, 1f),
-            bottom = cropRect.bottom.coerceIn(0.1f, 1f)
+            left = safeLeft,
+            top = safeTop,
+            right = safeRight,
+            bottom = safeBottom
         )
 
         val updatedTracks = state.tracks.map { track ->
@@ -184,5 +190,65 @@ class ClipEditEngine {
             )
         }
         return state.copy(tracks = updatedTracks)
+    }
+
+    fun duplicateClip(state: TimelineState, clipId: String): TimelineState {
+        var duplicatedId: String? = null
+        val updatedTracks = state.tracks.map { track ->
+            if (track.isLocked) return@map track
+            val sourceClip = track.clips.firstOrNull { it.id == clipId } ?: return@map track
+            val newId = UUID.randomUUID().toString()
+            duplicatedId = newId
+            val copyClip = sourceClip.copy(
+                id = newId,
+                startTimeMs = sourceClip.endTimeMs,
+                incomingTransition = null,
+                keyframes = emptyList()
+            )
+            track.copy(clips = (track.clips + copyClip).sortedBy { it.startTimeMs })
+        }
+        val activeId = duplicatedId ?: return state
+        return TimelineController().recalculateDuration(
+            state.copy(tracks = updatedTracks, selectedClipId = activeId)
+        )
+    }
+
+    fun createFreezeFrameClip(
+        state: TimelineState,
+        clipId: String,
+        freezeAtTimeMs: Long,
+        freezeDurationMs: Long = 2_000L
+    ): TimelineState {
+        var freezeId: String? = null
+        val safeFreezeDuration = freezeDurationMs.coerceAtLeast(250L)
+
+        val updatedTracks = state.tracks.map { track ->
+            if (track.isLocked) return@map track
+            val target = track.clips.firstOrNull { it.id == clipId } ?: return@map track
+            val clampedOffset = (freezeAtTimeMs - target.startTimeMs).coerceIn(0L, target.durationMs)
+            val sourceFrameMs = target.sourceStartOffsetMs + clampedOffset
+            val newId = UUID.randomUUID().toString()
+            freezeId = newId
+
+            val freezeClip = target.copy(
+                id = newId,
+                sourceType = MediaSourceType.FREEZE_FRAME,
+                label = if (target.label.isBlank()) "Freeze" else "${target.label} (Freeze)",
+                startTimeMs = target.endTimeMs,
+                durationMs = safeFreezeDuration,
+                sourceStartOffsetMs = sourceFrameMs,
+                sourceEndOffsetMs = sourceFrameMs,
+                isReversed = false,
+                incomingTransition = null,
+                outgoingTransition = null,
+                keyframes = emptyList()
+            )
+            track.copy(clips = (track.clips + freezeClip).sortedBy { it.startTimeMs })
+        }
+
+        val activeId = freezeId ?: return state
+        return TimelineController().recalculateDuration(
+            state.copy(tracks = updatedTracks, selectedClipId = activeId)
+        )
     }
 }
