@@ -54,7 +54,7 @@ class TimelineController {
                 val snappedStart = snapStartTime(
                     desiredStartMs = clip.startTimeMs,
                     existingClips = track.clips,
-                    playheadMs = state.playheadPositionMs,
+                    state = state,
                     thresholdMs = snapThresholdMs
                 )
                 val normalizedClip = clip.copy(trackId = track.id, startTimeMs = snappedStart)
@@ -93,7 +93,7 @@ class TimelineController {
                 val snappedStart = snapStartTime(
                     desiredStartMs = newStartTimeMs.coerceAtLeast(0L),
                     existingClips = track.clips,
-                    playheadMs = state.playheadPositionMs,
+                    state = state,
                     thresholdMs = snapThresholdMs
                 )
                 val updated = clipToPlace.copy(trackId = track.id, startTimeMs = snappedStart)
@@ -136,13 +136,16 @@ class TimelineController {
     private fun snapStartTime(
         desiredStartMs: Long,
         existingClips: List<Clip>,
-        playheadMs: Long,
+        state: TimelineState,
         thresholdMs: Long
     ): Long {
         val nonNegative = desiredStartMs.coerceAtLeast(0L)
         val snapTargets = buildList {
             add(0L)
-            add(playheadMs)
+            add(state.playheadPositionMs)
+            if (state.snapToBeats) {
+                state.beatMarkers.forEach { marker -> add(marker.timeMs) }
+            }
             existingClips.forEach { clip ->
                 add(clip.startTimeMs)
                 add(clip.endTimeMs)
