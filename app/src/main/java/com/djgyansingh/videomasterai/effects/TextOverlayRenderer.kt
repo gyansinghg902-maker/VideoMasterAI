@@ -7,36 +7,73 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.djgyansingh.videomasterai.engine.KeyframeEngine
+import com.djgyansingh.videomasterai.model.AnimatableProperty
 import com.djgyansingh.videomasterai.model.Clip
 import kotlin.math.max
 
 data class TextOverlayStyle(
     val text: String = "",
     val textColor: Int = Color.WHITE,
-    val backgroundColor: Int = Color.argb(140, 20, 12, 36),
-    val strokeColor: Int = Color.BLACK,
+    val backgroundColor: Int = Color.argb(145, 24, 14, 42),
+    val strokeColor: Int = Color.argb(220, 0, 0, 0),
     val strokeWidthPx: Float = 4f,
-    val textSizePx: Float = 54f,
+    val textSizePx: Float = 56f,
     val xRatio: Float = 0.5f,
-    val yRatio: Float = 0.8f,
+    val yRatio: Float = 0.78f,
     val alpha: Float = 1.0f,
     val isBold: Boolean = true
 )
 
-class TextOverlayRenderer {
+class TextOverlayRenderer(
+    private val keyframeEngine: KeyframeEngine = KeyframeEngine()
+) {
 
-    fun resolveStyleForClip(clip: Clip): TextOverlayStyle {
+    fun resolveStyleForClip(
+        clip: Clip,
+        clipLocalTimeMs: Long = 0L
+    ): TextOverlayStyle {
         val labelText = clip.label.ifBlank { "Text Layer" }
+        val baseX = clip.pipTransform?.offsetX?.let { ((it + 1f) * 0.5f) } ?: clip.posX
+        val baseY = clip.pipTransform?.offsetY?.let { ((it + 1f) * 0.5f) } ?: clip.posY
+        val baseScale = clip.pipTransform?.scale ?: clip.scale
+        val baseAlpha = clip.pipTransform?.alpha ?: clip.opacity
+
+        val evaluatedX = keyframeEngine.evaluateValue(
+            clip = clip,
+            property = AnimatableProperty.POS_X,
+            clipLocalTimeMs = clipLocalTimeMs,
+            defaultValue = baseX
+        )
+        val evaluatedY = keyframeEngine.evaluateValue(
+            clip = clip,
+            property = AnimatableProperty.POS_Y,
+            clipLocalTimeMs = clipLocalTimeMs,
+            defaultValue = baseY
+        )
+        val evaluatedScale = keyframeEngine.evaluateValue(
+            clip = clip,
+            property = AnimatableProperty.SCALE,
+            clipLocalTimeMs = clipLocalTimeMs,
+            defaultValue = baseScale
+        ).coerceIn(0.25f, 3.0f)
+        val evaluatedAlpha = keyframeEngine.evaluateValue(
+            clip = clip,
+            property = AnimatableProperty.OPACITY,
+            clipLocalTimeMs = clipLocalTimeMs,
+            defaultValue = baseAlpha
+        ).coerceIn(0f, 1f)
+
         return TextOverlayStyle(
             text = labelText,
             textColor = Color.WHITE,
             backgroundColor = Color.argb(145, 24, 14, 42),
             strokeColor = Color.argb(220, 0, 0, 0),
-            strokeWidthPx = 4f,
-            textSizePx = 56f,
-            xRatio = 0.5f,
-            yRatio = 0.78f,
-            alpha = 1.0f,
+            strokeWidthPx = (4f * evaluatedScale).coerceIn(1f, 14f),
+            textSizePx = (56f * evaluatedScale).coerceIn(18f, 180f),
+            xRatio = evaluatedX.coerceIn(0.05f, 0.95f),
+            yRatio = evaluatedY.coerceIn(0.05f, 0.95f),
+            alpha = evaluatedAlpha,
             isBold = true
         )
     }
@@ -53,7 +90,10 @@ class TextOverlayRenderer {
         if (safeAlpha <= 0f) return
 
         val maxWidth = max(120, (frameWidth * 0.86f).toInt())
-        val typeface = Typeface.create(Typeface.SANS_SERIF, if (style.isBold) Typeface.BOLD else Typeface.NORMAL)
+        val typeface = Typeface.create(
+            Typeface.SANS_SERIF,
+            if (style.isBold) Typeface.BOLD else Typeface.NORMAL
+        )
 
         val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
@@ -66,7 +106,7 @@ class TextOverlayRenderer {
             this.typeface = typeface
             textSize = style.textSizePx
             color = style.strokeColor
-            style = Paint.Style.STROKE
+            this.style = Paint.Style.STROKE
             strokeWidth = style.strokeWidthPx
             alpha = (255 * safeAlpha).toInt().coerceIn(0, 255)
         }
