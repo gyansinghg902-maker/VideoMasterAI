@@ -7,39 +7,99 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PauseCircleFilled
+import androidx.compose.material.icons.filled.PlayCircleFilled
+import androidx.compose.material.icons.filled.Redo
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.djgyansingh.videomasterai.engine.*
-import com.djgyansingh.videomasterai.ui.*
+import com.djgyansingh.videomasterai.billing.BillingManager
+import com.djgyansingh.videomasterai.engine.AdvancedExportEngine
+import com.djgyansingh.videomasterai.engine.ColorAdjustState
+import com.djgyansingh.videomasterai.engine.DraftsStorage
+import com.djgyansingh.videomasterai.engine.EditorHistoryManager
+import com.djgyansingh.videomasterai.engine.EditorSnapshot
+import com.djgyansingh.videomasterai.engine.GalleryExporter
+import com.djgyansingh.videomasterai.engine.ProjectDraft
+import com.djgyansingh.videomasterai.engine.TimelineClip
+import com.djgyansingh.videomasterai.engine.VideoEditorEngine
+import com.djgyansingh.videomasterai.ui.ColorAdjustPanel
+import com.djgyansingh.videomasterai.ui.LivePreviewBox
+import com.djgyansingh.videomasterai.ui.TextOverlayPanel
+import com.djgyansingh.videomasterai.ui.VNHomeScreen
+import com.djgyansingh.videomasterai.ui.ZoomableTimelineView
+import com.djgyansingh.videomasterai.ui.theme.AmethystBright
+import com.djgyansingh.videomasterai.ui.theme.DjGyanGold
+import com.djgyansingh.videomasterai.ui.theme.RoyalPurple
+import com.djgyansingh.videomasterai.ui.theme.StudioElevated
+import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
+import com.djgyansingh.videomasterai.ui.theme.StudioSurface
+import com.djgyansingh.videomasterai.ui.theme.TextPrimary
+import com.djgyansingh.videomasterai.ui.theme.TextSecondary
+import com.djgyansingh.videomasterai.ui.theme.VideoMasterTheme
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         val baseEngine = VideoEditorEngine(this)
         val exportEngine = AdvancedExportEngine(this)
+        val billingManager = BillingManager()
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF8B5CF6))) {
+            VideoMasterTheme {
+                val billingState by billingManager.state.collectAsState()
                 var drafts by remember { mutableStateOf(DraftsStorage.loadDrafts(this)) }
                 var activeVideoUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -47,7 +107,7 @@ class MainActivity : ComponentActivity() {
                 var clips by remember { mutableStateOf<List<TimelineClip>>(emptyList()) }
                 var selectedClipId by remember { mutableStateOf<String?>(null) }
                 var isPlaying by remember { mutableStateOf(false) }
-                var playheadMs by remember { mutableStateOf(0L) }
+                var playheadMs by remember { mutableLongStateOf(0L) }
                 var seekTargetMs by remember { mutableStateOf<Long?>(null) }
 
                 // Effects, Text & Audio States
@@ -61,7 +121,7 @@ class MainActivity : ComponentActivity() {
 
                 // Export States
                 var isExporting by remember { mutableStateOf(false) }
-                var exportProgress by remember { mutableStateOf(0) }
+                var exportProgress by remember { mutableIntStateOf(0) }
 
                 // History Manager for Undo / Redo
                 val historyManager = remember {
@@ -169,23 +229,33 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (activeVideoUri == null) {
-                    VNHomeScreen(
-                        drafts = drafts,
-                        onOpenEditor = { uri -> openEditorWithUri(uri) },
-                        onDeleteDraft = { id ->
-                            val updated = drafts.filterNot { it.id == id }
-                            drafts = updated
-                            DraftsStorage.saveDrafts(this@MainActivity, updated)
-                        },
-                        onLogoutClick = {
-                            Toast.makeText(this@MainActivity, "Logout clicked", Toast.LENGTH_SHORT).show()
-                        }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(StudioObsidian)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                    ) {
+                        VNHomeScreen(
+                            drafts = drafts,
+                            onOpenEditor = { uri -> openEditorWithUri(uri) },
+                            onDeleteDraft = { id ->
+                                val updated = drafts.filterNot { it.id == id }
+                                drafts = updated
+                                DraftsStorage.saveDrafts(this@MainActivity, updated)
+                            },
+                            onLogoutClick = {
+                                Toast.makeText(this@MainActivity, "Logout clicked", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color(0xFF0D0D12))
+                            .background(StudioObsidian)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             // Top Bar
@@ -204,15 +274,25 @@ class MainActivity : ComponentActivity() {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                             contentDescription = "Back",
-                                            tint = Color.White
+                                            tint = TextPrimary
                                         )
                                     }
-                                    Text(
-                                        text = "VN Editor",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
+                                    Column {
+                                        Text(
+                                            text = "VideoMaster AI",
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp
+                                        )
+                                        if (billingState.isOwnerFreeAccess) {
+                                            Text(
+                                                text = "Owner Free Unlimited",
+                                                color = DjGyanGold,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
                                 }
 
                                 Row(
@@ -236,7 +316,7 @@ class MainActivity : ComponentActivity() {
                                         Icon(
                                             imageVector = Icons.Default.Undo,
                                             contentDescription = "Undo",
-                                            tint = if (canUndo) Color.White else Color.DarkGray
+                                            tint = if (canUndo) TextPrimary else TextSecondary.copy(alpha = 0.4f)
                                         )
                                     }
 
@@ -257,7 +337,7 @@ class MainActivity : ComponentActivity() {
                                         Icon(
                                             imageVector = Icons.Default.Redo,
                                             contentDescription = "Redo",
-                                            tint = if (canRedo) Color.White else Color.DarkGray
+                                            tint = if (canRedo) TextPrimary else TextSecondary.copy(alpha = 0.4f)
                                         )
                                     }
 
@@ -314,7 +394,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             )
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
@@ -379,7 +459,7 @@ class MainActivity : ComponentActivity() {
                                             Icons.Default.PlayCircleFilled
                                         },
                                         contentDescription = "Play/Pause",
-                                        tint = Color.White,
+                                        tint = TextPrimary,
                                         modifier = Modifier.size(34.dp)
                                     )
                                 }
@@ -422,14 +502,14 @@ class MainActivity : ComponentActivity() {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(Color(0xFF16161F))
+                                            .background(StudioSurface)
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = "Speed: ${currentSpeed}x",
-                                            color = Color.White,
+                                            color = TextPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -439,7 +519,7 @@ class MainActivity : ComponentActivity() {
                                                 Box(
                                                     modifier = Modifier
                                                         .background(
-                                                            if (active) Color(0xFF8B5CF6) else Color(0xFF232330),
+                                                            if (active) RoyalPurple else StudioElevated,
                                                             RoundedCornerShape(8.dp)
                                                         )
                                                         .clickable {
@@ -450,7 +530,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 ) {
-                                                    Text("${spd}x", color = Color.White, fontSize = 12.sp)
+                                                    Text("${spd}x", color = TextPrimary, fontSize = 12.sp)
                                                 }
                                             }
                                         }
@@ -462,7 +542,7 @@ class MainActivity : ComponentActivity() {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFF1A1A24))
+                                    .background(StudioSurface)
                                     .horizontalScroll(rememberScrollState())
                                     .padding(vertical = 10.dp, horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(18.dp)
@@ -487,8 +567,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Default.ContentCut, contentDescription = "Split", tint = Color.White)
-                                    Text("Split", color = Color.LightGray, fontSize = 11.sp)
+                                    Icon(Icons.Default.ContentCut, contentDescription = "Split", tint = TextPrimary)
+                                    Text("Split", color = TextSecondary, fontSize = 11.sp)
                                 }
 
                                 Column(
@@ -500,9 +580,9 @@ class MainActivity : ComponentActivity() {
                                     Icon(
                                         imageVector = Icons.Default.Speed,
                                         contentDescription = "Speed",
-                                        tint = if (activeSubPanel == "speed") Color(0xFF8B5CF6) else Color.White
+                                        tint = if (activeSubPanel == "speed") AmethystBright else TextPrimary
                                     )
-                                    Text("Speed", color = Color.LightGray, fontSize = 11.sp)
+                                    Text("Speed", color = TextSecondary, fontSize = 11.sp)
                                 }
 
                                 Column(
@@ -514,9 +594,9 @@ class MainActivity : ComponentActivity() {
                                     Icon(
                                         imageVector = Icons.Default.AutoFixHigh,
                                         contentDescription = "Adjust",
-                                        tint = if (activeSubPanel == "color") Color(0xFF8B5CF6) else Color.White
+                                        tint = if (activeSubPanel == "color") AmethystBright else TextPrimary
                                     )
-                                    Text("Adjust", color = Color.LightGray, fontSize = 11.sp)
+                                    Text("Adjust", color = TextSecondary, fontSize = 11.sp)
                                 }
 
                                 Column(
@@ -528,9 +608,9 @@ class MainActivity : ComponentActivity() {
                                     Icon(
                                         imageVector = Icons.Default.TextFields,
                                         contentDescription = "Text/Music",
-                                        tint = if (activeSubPanel == "text") Color(0xFF8B5CF6) else Color.White
+                                        tint = if (activeSubPanel == "text") AmethystBright else TextPrimary
                                     )
-                                    Text("Text/BGM", color = Color.LightGray, fontSize = 11.sp)
+                                    Text("Text/BGM", color = TextSecondary, fontSize = 11.sp)
                                 }
 
                                 Column(
@@ -564,11 +644,11 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(color = Color(0xFF8B5CF6))
+                                        CircularProgressIndicator(color = RoyalPurple)
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Text(
                                             text = "Exporting Video... $exportProgress%",
-                                            color = Color.White,
+                                            color = TextPrimary,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
