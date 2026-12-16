@@ -17,31 +17,37 @@ class AudioMixerEngine {
     fun evaluateAt(
         tracks: List<AudioTrack>,
         positionMs: Long,
-        duckingFactor: Float = 0.35f
+        duckingFactor: Float = 0.35f,
+        soloTrackId: String? = null
     ): MixedAudioSample {
         val pos = max(0L, positionMs)
         var activeCount = 0
-        var accumulatedGain = 0f
+        var voiceGain = 0f
+        var nonVoiceGain = 0f
         var voiceActive = false
 
         for (track in tracks) {
             if (track.isMuted) continue
+            if (soloTrackId != null && track.id != soloTrackId) continue
+
             for (clip in track.clips) {
                 val clipEnd = clip.startTimeMs + clip.durationMs
                 if (pos >= clip.startTimeMs && pos <= clipEnd) {
                     activeCount++
-                    if (clip.isVoiceover) {
-                        voiceActive = true
-                    }
                     val clipGain = computeClipGainAt(clip, pos)
-                    accumulatedGain += clipGain
+                    if (clip.isVoiceover) {
+                        if (clipGain > 0f) voiceActive = true
+                        voiceGain += clipGain
+                    } else {
+                        nonVoiceGain += clipGain
+                    }
                 }
             }
         }
 
-        val shouldDuck = voiceActive && accumulatedGain > 0f
+        val shouldDuck = voiceActive && nonVoiceGain > 0f
         val duckMultiplier = if (shouldDuck) duckingFactor.coerceIn(0.05f, 1.0f) else 1.0f
-        val finalGain = min(1.5f, accumulatedGain * duckMultiplier)
+        val finalGain = min(1.5f, voiceGain + (nonVoiceGain * duckMultiplier))
 
         return MixedAudioSample(
             positionMs = pos,
