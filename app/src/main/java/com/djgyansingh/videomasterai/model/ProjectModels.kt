@@ -6,14 +6,50 @@ enum class LayerType {
     VIDEO,
     AUDIO,
     TEXT,
-    PIP
+    PIP,
+    STICKER,
+    VOICEOVER,
+    SFX
 }
 
 enum class MediaSourceType {
     VIDEO,
     IMAGE,
     AUDIO,
-    GENERATED_AI
+    GENERATED_AI,
+    FREEZE_FRAME
+}
+
+enum class BlendMode {
+    NORMAL,
+    MULTIPLY,
+    SCREEN,
+    OVERLAY,
+    DARKEN,
+    LIGHTEN
+}
+
+enum class EasingType {
+    LINEAR,
+    EASE_IN,
+    EASE_OUT,
+    EASE_IN_OUT
+}
+
+enum class KeyframeProperty {
+    POS_X,
+    POS_Y,
+    SCALE,
+    ROTATION,
+    OPACITY,
+    VOLUME
+}
+
+enum class MaskShapeType {
+    NONE,
+    LINEAR,
+    CIRCLE,
+    RECTANGLE
 }
 
 data class CropRect(
@@ -29,7 +65,47 @@ data class TextOverlayStyle(
     val textColorArgb: Long = 0xFFFFFFFF,
     val backgroundColorArgb: Long? = null,
     val isBold: Boolean = false,
-    val isItalic: Boolean = false
+    val isItalic: Boolean = false,
+    val posX: Float = 0f,
+    val posY: Float = 0f,
+    val scale: Float = 1f,
+    val rotationDeg: Float = 0f,
+    val opacity: Float = 1f
+)
+
+data class Keyframe(
+    val id: String = UUID.randomUUID().toString(),
+    val timeOffsetMs: Long,
+    val property: KeyframeProperty = KeyframeProperty.SCALE,
+    val value: Float = 1f,
+    val easing: EasingType = EasingType.EASE_IN_OUT
+)
+
+data class MaskConfig(
+    val enabled: Boolean = false,
+    val shape: MaskShapeType = MaskShapeType.NONE,
+    val centerX: Float = 0.5f,
+    val centerY: Float = 0.5f,
+    val width: Float = 0.6f,
+    val height: Float = 0.6f,
+    val rotationDeg: Float = 0f,
+    val feather: Float = 0.15f,
+    val invert: Boolean = false
+)
+
+data class ChromaKeyConfig(
+    val enabled: Boolean = false,
+    val keyColorArgb: Long = 0xFF00FF00L,
+    val similarity: Float = 0.35f,
+    val smoothness: Float = 0.12f,
+    val spillSuppression: Float = 0.25f
+)
+
+data class BeatMarker(
+    val id: String = UUID.randomUUID().toString(),
+    val timeMs: Long,
+    val label: String = "Beat",
+    val isManual: Boolean = true
 )
 
 data class Clip(
@@ -46,7 +122,15 @@ data class Clip(
     val isReversed: Boolean = false,
     val volume: Float = 1f,
     val isMuted: Boolean = false,
+    val posX: Float = 0f,
+    val posY: Float = 0f,
+    val scale: Float = 1f,
+    val rotationDeg: Float = 0f,
+    val opacity: Float = 1f,
+    val blendMode: BlendMode = BlendMode.NORMAL,
     val cropRect: CropRect = CropRect(),
+    val maskConfig: MaskConfig = MaskConfig(),
+    val chromaKeyConfig: ChromaKeyConfig = ChromaKeyConfig(),
     val textStyle: TextOverlayStyle? = null,
     val speedCurveType: SpeedCurveType = SpeedCurveType.NORMAL,
     val customSpeedFactor: Float = 1f,
@@ -74,6 +158,8 @@ data class TimelineTrack(
 
 data class TimelineState(
     val tracks: List<TimelineTrack> = emptyList(),
+    val beatMarkers: List<BeatMarker> = emptyList(),
+    val snapToBeats: Boolean = true,
     val playheadPositionMs: Long = 0L,
     val totalDurationMs: Long = 0L,
     val zoomLevel: Float = 1f,
