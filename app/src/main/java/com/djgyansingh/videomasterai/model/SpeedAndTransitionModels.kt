@@ -32,7 +32,7 @@ enum class TransitionCategory(val label: String) {
     SPLIT_SCREEN("Split Screen"),
     THREE_D("3D"),
     SHUTTER("Shutter"),
-     distortion("Distortion")
+    DISTORTION("Distortion")
 }
 
 enum class TransitionType(
@@ -89,13 +89,14 @@ enum class TransitionType(
     SHUTTER_HORIZONTAL(TransitionCategory.SHUTTER, "Shutter Horizontal"),
     SHUTTER_VERTICAL(TransitionCategory.SHUTTER, "Shutter Vertical"),
 
-    RIPPLE_WAVE(TransitionCategory.distortion, "Ripple Wave"),
-    LENS_BEND(TransitionCategory.distortion, "Lens Bend")
+    RIPPLE_WAVE(TransitionCategory.DISTORTION, "Ripple Wave"),
+    LENS_BEND(TransitionCategory.DISTORTION, "Lens Bend")
 }
 
 data class TransitionConfig(
     val id: String = UUID.randomUUID().toString(),
     val type: TransitionType = TransitionType.DISSOLVE,
     val durationMs: Long = type.defaultDurationMs,
-    val intensity: Float = 1f
+    val intensity: Float = 1f,
+    val snapToBeat: Boolean = false
 )
