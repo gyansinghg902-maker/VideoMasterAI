@@ -27,7 +27,9 @@ data class AudioClipConfig(
     val gain: Float = 1f,
     val isMuted: Boolean = false,
     val fadeInMs: Long = 0L,
-    val fadeOutMs: Long = 0L
+    val fadeOutMs: Long = 0L,
+    val tempoMultiplier: Float = 1f,
+    val snapToBeats: Boolean = false
 )
 
 data class AudioMixConfig(
