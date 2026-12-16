@@ -58,5 +58,7 @@ data class StickerPlacement(
     val posX: Float = 0.5f,
     val posY: Float = 0.5f,
     val scale: Float = 1f,
-    val rotationDegrees: Float = 0f
+    val rotationDegrees: Float = 0f,
+    val opacity: Float = 1f,
+    val blendMode: BlendMode = BlendMode.NORMAL
 )
