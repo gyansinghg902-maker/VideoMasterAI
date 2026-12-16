@@ -1,14 +1,18 @@
 package com.djgyansingh.videomasterai.ai
 
+import com.djgyansingh.videomasterai.billing.BillingActionResult
+import com.djgyansingh.videomasterai.billing.BillingManager
 import com.djgyansingh.videomasterai.model.AiGenerationMode
 import com.djgyansingh.videomasterai.model.AiGenerationRequest
 import com.djgyansingh.videomasterai.model.AiGenerationResult
 import com.djgyansingh.videomasterai.model.AiGenerationStatus
-import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.math.max
+import kotlinx.coroutines.delay
 
-class AiVideoGeneratorEngine {
+class AiVideoGeneratorEngine(
+    private val billingManager: BillingManager = BillingManager()
+) {
 
     fun buildNormalizedRequest(
         prompt: String,
@@ -78,6 +82,35 @@ class AiVideoGeneratorEngine {
             )
         }
 
+        val actualCreditsUsed = when (val billingResult = billingManager.consumeCredits(request.creditCost)) {
+            is BillingActionResult.InsufficientCredits -> {
+                onProgress(0, AiGenerationStatus.FAILED)
+                return AiGenerationResult(
+                    requestId = request.requestId,
+                    status = AiGenerationStatus.FAILED,
+                    progressPercent = 0,
+                    outputUri = null,
+                    creditsUsed = 0,
+                    errorMessage = "Insufficient credits: required ${billingResult.requiredCredits}, available ${billingResult.currentCredits}"
+                )
+            }
+
+            is BillingActionResult.Failure -> {
+                onProgress(0, AiGenerationStatus.FAILED)
+                return AiGenerationResult(
+                    requestId = request.requestId,
+                    status = AiGenerationStatus.FAILED,
+                    progressPercent = 0,
+                    outputUri = null,
+                    creditsUsed = 0,
+                    errorMessage = billingResult.message
+                )
+            }
+
+            is BillingActionResult.Granted -> if (billingResult.isUnlimited) 0 else request.creditCost
+            is BillingActionResult.PurchaseSuccess -> request.creditCost
+        }
+
         onProgress(10, AiGenerationStatus.QUEUED)
         delay(120L)
 
@@ -95,7 +128,7 @@ class AiVideoGeneratorEngine {
             status = AiGenerationStatus.COMPLETED,
             progressPercent = 100,
             outputUri = generatedUri,
-            creditsUsed = request.creditCost,
+            creditsUsed = actualCreditsUsed,
             errorMessage = null
         )
     }
