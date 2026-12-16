@@ -4,9 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import com.djgyansingh.videomasterai.engine.KeyframeEngine
 import com.djgyansingh.videomasterai.model.AnimatableProperty
 import com.djgyansingh.videomasterai.model.Clip
-import com.djgyansingh.videomasterai.engine.KeyframeEngine
+import com.djgyansingh.videomasterai.model.StickerPlacement
 import kotlin.math.max
 import kotlin.math.min
 
@@ -21,6 +22,22 @@ data class StickerOverlayTransform(
 class StickerOverlayRenderer(
     private val keyframeEngine: KeyframeEngine = KeyframeEngine()
 ) {
+
+    fun isPlacementActiveAt(placement: StickerPlacement, timelineTimeMs: Long): Boolean {
+        val start = placement.startTimeOffsetMs.coerceAtLeast(0L)
+        val end = start + placement.durationMs.coerceAtLeast(1L)
+        return timelineTimeMs in start until end
+    }
+
+    fun evaluatePlacementTransform(placement: StickerPlacement): StickerOverlayTransform {
+        return StickerOverlayTransform(
+            xRatio = max(0.02f, min(0.98f, placement.posX)),
+            yRatio = max(0.02f, min(0.98f, placement.posY)),
+            scale = placement.scale.coerceIn(0.1f, 5.0f),
+            rotationDegrees = ((placement.rotationDegrees % 360f) + 360f) % 360f,
+            alpha = placement.opacity.coerceIn(0f, 1f)
+        )
+    }
 
     fun evaluateTransform(
         clip: Clip,
