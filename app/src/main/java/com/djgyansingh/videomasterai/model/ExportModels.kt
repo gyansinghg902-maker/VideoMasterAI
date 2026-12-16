@@ -12,13 +12,22 @@ enum class ExportFrameRate(val fps: Int, val label: String) {
     FPS_60(60, "60 FPS")
 }
 
+enum class ExportAspectPreset(val label: String, val widthRatio: Int, val heightRatio: Int) {
+    ORIGINAL("Original", 0, 0),
+    REELS_9_16("Reels / Shorts (9:16)", 9, 16),
+    YOUTUBE_16_9("YouTube (16:9)", 16, 9),
+    SQUARE_1_1("Square (1:1)", 1, 1)
+}
+
 data class ExportConfig(
     val resolution: ExportResolution = ExportResolution.RES_4K,
     val frameRate: ExportFrameRate = ExportFrameRate.FPS_60,
+    val aspectPreset: ExportAspectPreset = ExportAspectPreset.ORIGINAL,
     val videoBitrateMbps: Int = 50,
     val audioBitrateKbps: Int = 320,
     val outputFileName: String = "VideoMasterAI_Export",
-    val removeWatermark: Boolean = true
+    val removeWatermark: Boolean = true,
+    val saveToGallery: Boolean = true
 )
 
 sealed interface ExportProgressState {
