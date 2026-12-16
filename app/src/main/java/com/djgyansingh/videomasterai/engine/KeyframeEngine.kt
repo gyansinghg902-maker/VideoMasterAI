@@ -75,15 +75,36 @@ class KeyframeEngine {
         return state.copy(tracks = updatedTracks)
     }
 
+    fun clearKeyframesForProperty(
+        state: TimelineState,
+        clipId: String,
+        property: AnimatableProperty
+    ): TimelineState {
+        val updatedTracks = state.tracks.map { track ->
+            if (track.isLocked) return@map track
+            track.copy(
+                clips = track.clips.map { clip ->
+                    if (clip.id != clipId) clip
+                    else clip.copy(keyframes = clip.keyframes.filterNot { it.property == property })
+                }
+            )
+        }
+        return state.copy(tracks = updatedTracks)
+    }
+
+    fun keyframesForProperty(clip: Clip, property: AnimatableProperty): List<Keyframe> {
+        return clip.keyframes
+            .filter { it.property == property }
+            .sortedBy { it.timeOffsetMs }
+    }
+
     fun evaluateValue(
         clip: Clip,
         property: AnimatableProperty,
         clipLocalTimeMs: Long,
         defaultValue: Float
     ): Float {
-        val propFrames = clip.keyframes
-            .filter { it.property == property }
-            .sortedBy { it.timeOffsetMs }
+        val propFrames = keyframesForProperty(clip, property)
 
         if (propFrames.isEmpty()) return defaultValue
         if (clipLocalTimeMs <= propFrames.first().timeOffsetMs) return propFrames.first().value
