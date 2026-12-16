@@ -26,3 +26,11 @@ data class Keyframe(
     val value: Float,
     val interpolation: InterpolationType = InterpolationType.EASE_IN_OUT
 )
+
+data class KeyframeTrack(
+    val property: AnimatableProperty,
+    val keyframes: List<Keyframe> = emptyList()
+) {
+    fun sortedKeyframes(): List<Keyframe> =
+        keyframes.sortedBy { it.timeOffsetMs }
+}
