@@ -73,15 +73,26 @@ class SpeedCurveEngine {
             track.copy(
                 clips = track.clips.map { clip ->
                     if (clip.id != clipId) return@map clip
+                    val oldDuration = clip.durationMs.coerceAtLeast(100L)
                     val baseSourceDuration = (clip.sourceEndOffsetMs?.minus(clip.sourceStartOffsetMs))
                         ?.coerceAtLeast(100L)
-                        ?: clip.durationMs.coerceAtLeast(100L)
+                        ?: oldDuration
 
                     val adjustedDuration = (baseSourceDuration / averageSpeed).toLong().coerceAtLeast(100L)
+                    val ratio = adjustedDuration.toFloat() / oldDuration.toFloat()
+                    val scaledKeyframes = clip.keyframes.map { kf ->
+                        kf.copy(
+                            timeOffsetMs = (kf.timeOffsetMs * ratio)
+                                .toLong()
+                                .coerceIn(0L, adjustedDuration)
+                        )
+                    }
+
                     clip.copy(
                         speedCurveType = curveType,
                         customSpeedFactor = averageSpeed,
-                        durationMs = adjustedDuration
+                        durationMs = adjustedDuration,
+                        keyframes = scaledKeyframes
                     )
                 }
             )
