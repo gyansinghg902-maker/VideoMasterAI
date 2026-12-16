@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.model
 
 enum class ExportResolution(val label: String, val width: Int, val height: Int) {
@@ -19,6 +20,17 @@ enum class ExportAspectPreset(val label: String, val widthRatio: Int, val height
     SQUARE_1_1("Square (1:1)", 1, 1)
 }
 
+enum class ExportPreset {
+    REELS_1080P_60,
+    YOUTUBE_4K_60,
+    WHATSAPP_FAST_720P,
+    CUSTOM
+}
+
+enum class ExportQuality {
+    ULTRA, HIGH, BALANCED, COMPACT
+}
+
 data class ExportConfig(
     val resolution: ExportResolution = ExportResolution.RES_4K,
     val frameRate: ExportFrameRate = ExportFrameRate.FPS_60,
@@ -27,22 +39,30 @@ data class ExportConfig(
     val audioBitrateKbps: Int = 320,
     val outputFileName: String = "VideoMasterAI_Export",
     val removeWatermark: Boolean = true,
-    val saveToGallery: Boolean = true
+    val saveToGallery: Boolean = true,
+
+    val preset: ExportPreset = ExportPreset.CUSTOM,
+    val fps: Int = frameRate.fps,
+    val bitrateMbps: Int = videoBitrateMbps,
+    val containerMimeType: String = "video/mp4",
+    val includeAudio: Boolean = true
 )
 
 sealed interface ExportProgressState {
     data object Idle : ExportProgressState
+
     data class InProgress(
         val progressPercent: Int,
         val statusMessage: String,
         val estimatedSecondsRemaining: Long? = null
     ) : ExportProgressState
+
     data class Completed(
         val outputPath: String,
         val durationMs: Long
     ) : ExportProgressState
-    data class Failed(
-        val errorMessage: String
-    ) : ExportProgressState
+
+    data class Failed(val errorMessage: String) : ExportProgressState
+
     data object Cancelled : ExportProgressState
 }
