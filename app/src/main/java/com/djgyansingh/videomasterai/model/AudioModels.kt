@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.model
 
 import java.util.UUID
@@ -37,4 +38,29 @@ data class AudioMixConfig(
     val duckingEnabled: Boolean = true,
     val duckingLevel: Float = 0.25f,
     val clips: List<AudioClipConfig> = emptyList()
+)
+
+// Compatibility models used by audio engine and editor.
+data class AudioClip(
+    val id: String = UUID.randomUUID().toString(),
+    val mediaUri: String,
+    val label: String,
+    val startTimeMs: Long,
+    val durationMs: Long,
+    val trimStartMs: Long = 0L,
+    val trimEndMs: Long = durationMs,
+    val volume: Float = 1f,
+    val fadeInMs: Long = 0L,
+    val fadeOutMs: Long = 0L,
+    val isMuted: Boolean = false,
+    val isVoiceover: Boolean = false
+)
+
+data class AudioTrack(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val isMuted: Boolean = false,
+    val isSolo: Boolean = false,
+    val volume: Float = 1f,
+    val clips: List<AudioClip> = emptyList()
 )
