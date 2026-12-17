@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai
 
 import android.os.Bundle
@@ -8,8 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.djgyansingh.videomasterai.ui.theme.VideoMasterTheme
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(),
+    PaymentResultWithDataListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,5 +29,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onPaymentSuccess(
+        razorpayPaymentID: String?,
+        paymentData: PaymentData?
+    ) {
+        RazorpayPaymentManager.onPaymentSuccess(paymentData)
+    }
+
+    override fun onPaymentError(
+        code: Int,
+        description: String?,
+        paymentData: PaymentData?
+    ) {
+        RazorpayPaymentManager.onPaymentError(
+            code,
+            description
+        )
     }
 }
