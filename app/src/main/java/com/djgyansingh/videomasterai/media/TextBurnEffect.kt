@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
@@ -22,11 +21,14 @@ object TextBurnEffect {
         widthPx: Int = 1080,
         heightPx: Int = 240
     ): Bitmap {
+
+        val safeWidth = widthPx.coerceAtLeast(1)
+        val safeHeight = heightPx.coerceAtLeast(1)
         val safeText = text.take(80)
 
         val bitmap = Bitmap.createBitmap(
-            widthPx,
-            heightPx,
+            safeWidth,
+            safeHeight,
             Bitmap.Config.ARGB_8888
         )
 
@@ -48,12 +50,12 @@ object TextBurnEffect {
         }
 
         val textWidth = textPaint.measureText(safeText)
-            .coerceAtMost(widthPx - 80f)
+            .coerceAtMost((safeWidth - 80f).coerceAtLeast(1f))
 
-        val boxLeft = ((widthPx - textWidth) / 2f) - 24f
-        val boxRight = ((widthPx + textWidth) / 2f) + 24f
-        val boxTop = (heightPx / 2f) - 52f
-        val boxBottom = (heightPx / 2f) + 46f
+        val boxLeft = ((safeWidth - textWidth) / 2f) - 24f
+        val boxRight = ((safeWidth + textWidth) / 2f) + 24f
+        val boxTop = (safeHeight / 2f) - 52f
+        val boxBottom = (safeHeight / 2f) + 46f
 
         canvas.drawRoundRect(
             RectF(boxLeft, boxTop, boxRight, boxBottom),
@@ -63,12 +65,12 @@ object TextBurnEffect {
         )
 
         val fm = textPaint.fontMetrics
-        val textY = (heightPx / 2f) -
+        val textY = (safeHeight / 2f) -
             ((fm.ascent + fm.descent) / 2f)
 
         canvas.drawText(
             safeText,
-            widthPx / 2f,
+            safeWidth / 2f,
             textY,
             textPaint
         )
@@ -85,13 +87,13 @@ object TextBurnEffect {
 
         if (overlayText.isBlank()) return null
 
-        val bmp = createTextBitmap(overlayText)
+        val bitmap = createTextBitmap(overlayText)
 
         val overlay: TextureOverlay = object : BitmapOverlay() {
 
             override fun getBitmap(
                 presentationTimeUs: Long
-            ): Bitmap = bmp
+            ): Bitmap = bitmap
 
             override fun getOverlaySettings(
                 presentationTimeUs: Long
