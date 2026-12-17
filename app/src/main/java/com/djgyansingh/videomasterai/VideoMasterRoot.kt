@@ -1,6 +1,8 @@
 
 package com.djgyansingh.videomasterai
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,16 +26,28 @@ import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-@Composable
-fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
+private data class PaymentPlan(
+    val id: String,
+    val name: String,
+    val price: String,
+    val benefit: String
+)
 
+private val paymentPlans = listOf(
+    PaymentPlan("p_20", "Starter", "₹20", "5 Credits"),
+    PaymentPlan("p_50", "Basic", "₹50", "15 Credits"),
+    PaymentPlan("p_100", "Pro", "₹100", "30 Credits"),
+    PaymentPlan("p_150", "Premium", "₹150", "60 Credits"),
+    PaymentPlan("p_200", "Monthly", "₹200", "30 Days Unlimited"),
+    PaymentPlan("p_999", "Yearly", "₹999", "365 Days Unlimited")
+)
+
+@Composable
+fun VideoMasterRoot(
+    vm: EditorViewModel = viewModel()
+) {
     val context = LocalContext.current
     val state by vm.uiState.collectAsState()
-
-    // Load saved drafts
-    LaunchedEffect(context) {
-        vm.attachContextAndLoadPersistedDrafts(context)
-    }
 
     var showSplash by remember { mutableStateOf(true) }
 
@@ -43,35 +57,77 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 
     var credits by remember { mutableIntStateOf(5) }
     var activePlan by remember { mutableStateOf("free") }
+    var isOwner by remember { mutableStateOf(false) }
+    var unlimited by remember { mutableStateOf(false) }
+
     var creditMessage by remember { mutableStateOf("") }
 
-    // Splash screen
+    LaunchedEffect(context) {
+        vm.attachContextAndLoadPersistedDrafts(context)
+    }
+
+    // Splash
     LaunchedEffect(Unit) {
         delay(1200)
         showSplash = false
     }
 
-    // Load user credits
-    LaunchedEffect(authenticated) {
-        if (authenticated) {
-            BackendApi.getCredits { response ->
+    // Credits and Owner verification
+    fun refreshCredits() {
+        BackendApi.getCredits { response ->
+
+            Handler(Looper.getMainLooper()).post {
+
                 try {
                     val json = JSONObject(response)
 
                     if (json.has("credits")) {
+
                         credits = json.optInt("credits", 0)
-                        activePlan = json.optString("activePlan", "free")
+
+                        activePlan = json.optString(
+                            "activePlan",
+                            "free"
+                        )
+
+                        isOwner = json.optBoolean(
+                            "isOwner",
+                            false
+                        )
+
+                        unlimited = json.optBoolean(
+                            "unlimited",
+                            false
+                        )
+
                         creditMessage = ""
+
                     } else {
+
                         creditMessage = json.optString(
                             "error",
-                            "Credits load failed"
+                            response
                         )
                     }
+
                 } catch (_: Exception) {
-                    creditMessage = "Credits response error"
+
+                    creditMessage = response.ifBlank {
+                        "Credits response error"
+                    }
                 }
             }
+        }
+    }
+
+    LaunchedEffect(authenticated) {
+        if (authenticated) {
+            refreshCredits()
+        } else {
+            credits = 5
+            activePlan = "free"
+            isOwner = false
+            unlimited = false
         }
     }
 
@@ -92,20 +148,124 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
     Scaffold(
         topBar = {
             Column {
+
                 BrandHeader(
                     credits = credits,
                     activePlan = activePlan,
                     isOnline = true
                 )
 
+                // Owner Access
+                if (isOwner && unlimited) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor =
+                                MaterialTheme.colorScheme.primaryContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Text(
+                                text = "DJ GYAN SINGH",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Text(
+                                text = "OWNER ACCESS",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+
+                            Text(
+                                text = "Lifetime Free • Unlimited AI Access",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+
+                // Normal user credits
                 if (creditMessage.isNotBlank()) {
                     Text(
                         text = creditMessage,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
 
+                // Payment plans only for normal users
+                if (!isOwner) {
+
+                    Text(
+                        text = "BUY CREDITS & PLANS",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(
+                            start = 16.dp,
+                            top = 8.dp,
+                            bottom = 6.dp
+                        )
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 190.dp)
+                            .verticalScroll(
+                                rememberScrollState()
+                            )
+                            .padding(horizontal = 12.dp),
+                        verticalArrangement =
+                            Arrangement.spacedBy(6.dp)
+                    ) {
+
+                        paymentPlans.forEach { plan ->
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically,
+                                    horizontalArrangement =
+                                        Arrangement.SpaceBetween
+                                ) {
+
+                                    Column(
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            plan.name,
+                                            style = MaterialTheme
+                                                .typography.titleSmall
+                                        )
+
+                                        Text(
+                                            "${plan.price} • ${plan.benefit}",
+                                            style = MaterialTheme
+                                                .typography.bodySmall
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "PAYMENT SETUP PENDING",
+                                        style = MaterialTheme
+                                            .typography.labelSmall,
+                                        color = MaterialTheme.colorScheme
+                                            .secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Logout
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -118,13 +278,18 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
                             authenticated = false
                             credits = 5
                             activePlan = "free"
+                            isOwner = false
+                            unlimited = false
+                            creditMessage = ""
                         }
                     ) {
                         Icon(
                             Icons.Default.Logout,
                             contentDescription = "Logout"
                         )
+
                         Spacer(Modifier.width(5.dp))
+
                         Text("Logout")
                     }
                 }
@@ -137,6 +302,7 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
+
             EditorScreen(
                 onBack = {
                     // Main editor back action
@@ -156,14 +322,34 @@ fun VideoMasterRoot(vm: EditorViewModel = viewModel()) {
 fun FirebaseLoginScreen(
     onLoginSuccess: () -> Unit
 ) {
-    var isSignup by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
 
-    var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf(false) }
+    var isSignup by remember {
+        mutableStateOf(false)
+    }
+
+    var name by remember {
+        mutableStateOf("")
+    }
+
+    var email by remember {
+        mutableStateOf("")
+    }
+
+    var password by remember {
+        mutableStateOf("")
+    }
+
+    var loading by remember {
+        mutableStateOf(false)
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
+    var errorMessage by remember {
+        mutableStateOf(false)
+    }
 
     Column(
         modifier = Modifier
@@ -205,6 +391,7 @@ fun FirebaseLoginScreen(
         Spacer(Modifier.height(20.dp))
 
         if (isSignup) {
+
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -239,7 +426,8 @@ fun FirebaseLoginScreen(
             leadingIcon = {
                 Icon(Icons.Default.Lock, null)
             },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation =
+                PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -247,6 +435,7 @@ fun FirebaseLoginScreen(
         Spacer(Modifier.height(18.dp))
 
         if (message.isNotBlank()) {
+
             Text(
                 message,
                 color = if (errorMessage)
@@ -260,12 +449,14 @@ fun FirebaseLoginScreen(
 
         Button(
             onClick = {
+
                 if (loading) return@Button
 
                 loading = true
                 message = ""
 
                 if (isSignup) {
+
                     FirebaseAuthService.signUp(
                         name = name,
                         email = email,
@@ -280,7 +471,9 @@ fun FirebaseLoginScreen(
                             onLoginSuccess()
                         }
                     }
+
                 } else {
+
                     FirebaseAuthService.signIn(
                         email = email,
                         password = password
@@ -301,12 +494,16 @@ fun FirebaseLoginScreen(
                 .height(52.dp),
             enabled = !loading
         ) {
+
             if (loading) {
+
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     strokeWidth = 2.dp
                 )
+
             } else {
+
                 Text(
                     if (isSignup) "CREATE ACCOUNT"
                     else "LOGIN"
@@ -332,12 +529,17 @@ fun FirebaseLoginScreen(
         }
 
         if (!isSignup) {
+
             TextButton(
                 onClick = {
+
                     if (email.isBlank()) {
+
                         message = "Enter your email first"
                         errorMessage = true
+
                     } else {
+
                         loading = true
 
                         FirebaseAuthService.resetPassword(email) {
