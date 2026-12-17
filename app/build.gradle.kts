@@ -163,4 +163,7 @@ dependencies {
 
     // Image Loading
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // Razorpay Payment Gateway
+    implementation("com.razorpay:checkout:1.6.41")
 }
