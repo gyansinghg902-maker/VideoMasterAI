@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai
 
 import android.net.Uri
@@ -82,13 +83,17 @@ import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.ui.theme.TextPrimary
 import com.djgyansingh.videomasterai.ui.theme.TextSecondary
 import com.djgyansingh.videomasterai.ui.theme.VideoMasterTheme
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(),
+    PaymentResultWithDataListener {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -100,24 +105,42 @@ class MainActivity : ComponentActivity() {
         setContent {
             VideoMasterTheme {
                 val billingState by billingManager.state.collectAsState()
-                var drafts by remember { mutableStateOf(DraftsStorage.loadDrafts(this)) }
-                var activeVideoUri by remember { mutableStateOf<Uri?>(null) }
+
+                var drafts by remember {
+                    mutableStateOf(DraftsStorage.loadDrafts(this))
+                }
+
+                var activeVideoUri by remember {
+                    mutableStateOf<Uri?>(null)
+                }
 
                 // Timeline & Playback States
-                var clips by remember { mutableStateOf<List<TimelineClip>>(emptyList()) }
-                var selectedClipId by remember { mutableStateOf<String?>(null) }
+                var clips by remember {
+                    mutableStateOf<List<TimelineClip>>(emptyList())
+                }
+
+                var selectedClipId by remember {
+                    mutableStateOf<String?>(null)
+                }
+
                 var isPlaying by remember { mutableStateOf(false) }
                 var playheadMs by remember { mutableLongStateOf(0L) }
                 var seekTargetMs by remember { mutableStateOf<Long?>(null) }
 
                 // Effects, Text & Audio States
-                var colorAdjust by remember { mutableStateOf(ColorAdjustState()) }
+                var colorAdjust by remember {
+                    mutableStateOf(ColorAdjustState())
+                }
+
                 var overlayText by remember { mutableStateOf("") }
                 var textPosX by remember { mutableStateOf(0f) }
                 var textPosY by remember { mutableStateOf(0f) }
                 var musicUri by remember { mutableStateOf<Uri?>(null) }
                 var musicName by remember { mutableStateOf<String?>(null) }
-                var activeSubPanel by remember { mutableStateOf<String?>(null) } // "color", "text", "speed"
+
+                var activeSubPanel by remember {
+                    mutableStateOf<String?>(null)
+                }
 
                 // Export States
                 var isExporting by remember { mutableStateOf(false) }
@@ -135,6 +158,7 @@ class MainActivity : ComponentActivity() {
                         )
                     )
                 }
+
                 var canUndo by remember { mutableStateOf(false) }
                 var canRedo by remember { mutableStateOf(false) }
 
@@ -155,6 +179,7 @@ class MainActivity : ComponentActivity() {
                     overlayText = newText
                     textPosX = newX
                     textPosY = newY
+
                     historyManager.recordState(
                         EditorSnapshot(
                             clips = newClips,
@@ -164,17 +189,20 @@ class MainActivity : ComponentActivity() {
                             textPosY = newY
                         )
                     )
+
                     syncUndoRedoFlags()
                 }
 
-                val audioPickerLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.GetContent()
-                ) { uri: Uri? ->
-                    if (uri != null) {
-                        musicUri = uri
-                        musicName = uri.lastPathSegment ?: "Selected Audio"
+                val audioPickerLauncher =
+                    rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.GetContent()
+                    ) { uri: Uri? ->
+                        if (uri != null) {
+                            musicUri = uri
+                            musicName =
+                                uri.lastPathSegment ?: "Selected Audio"
+                        }
                     }
-                }
 
                 fun openEditorWithUri(uri: Uri) {
                     isPlaying = false
@@ -190,7 +218,9 @@ class MainActivity : ComponentActivity() {
                         endMs = 15_000L,
                         speed = 1.0f
                     )
+
                     val initialList = listOf(initialClip)
+
                     clips = initialList
                     selectedClipId = initialClip.id
                     colorAdjust = ColorAdjustState()
@@ -207,8 +237,8 @@ class MainActivity : ComponentActivity() {
                             textPosY = 0f
                         )
                     )
-                    syncUndoRedoFlags()
 
+                    syncUndoRedoFlags()
                     activeVideoUri = uri
 
                     val newDraft = ProjectDraft(
@@ -216,19 +246,30 @@ class MainActivity : ComponentActivity() {
                         title = "Project ${drafts.size + 1}",
                         videoUri = uri,
                         durationText = "00:15",
-                        lastEdited = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date())
+                        lastEdited = SimpleDateFormat(
+                            "dd MMM, HH:mm",
+                            Locale.getDefault()
+                        ).format(Date())
                     )
+
                     val updatedDrafts = listOf(newDraft) + drafts
                     drafts = updatedDrafts
-                    DraftsStorage.saveDrafts(this@MainActivity, updatedDrafts)
+
+                    DraftsStorage.saveDrafts(
+                        this@MainActivity,
+                        updatedDrafts
+                    )
                 }
 
-                BackHandler(enabled = activeVideoUri != null && !isExporting) {
+                BackHandler(
+                    enabled = activeVideoUri != null && !isExporting
+                ) {
                     isPlaying = false
                     activeVideoUri = null
                 }
 
                 if (activeVideoUri == null) {
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -238,18 +279,33 @@ class MainActivity : ComponentActivity() {
                     ) {
                         VNHomeScreen(
                             drafts = drafts,
-                            onOpenEditor = { uri -> openEditorWithUri(uri) },
+                            onOpenEditor = { uri ->
+                                openEditorWithUri(uri)
+                            },
                             onDeleteDraft = { id ->
-                                val updated = drafts.filterNot { it.id == id }
+                                val updated = drafts.filterNot {
+                                    it.id == id
+                                }
+
                                 drafts = updated
-                                DraftsStorage.saveDrafts(this@MainActivity, updated)
+
+                                DraftsStorage.saveDrafts(
+                                    this@MainActivity,
+                                    updated
+                                )
                             },
                             onLogoutClick = {
-                                Toast.makeText(this@MainActivity, "Logout clicked", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Logout clicked",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         )
                     }
+
                 } else {
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -257,26 +313,40 @@ class MainActivity : ComponentActivity() {
                             .statusBarsPadding()
                             .navigationBarsPadding()
                     ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
+
+                        Column(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+
                             // Top Bar
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(
+                                        horizontal = 12.dp,
+                                        vertical = 8.dp
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = {
-                                        isPlaying = false
-                                        activeVideoUri = null
-                                    }) {
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+
+                                    IconButton(
+                                        onClick = {
+                                            isPlaying = false
+                                            activeVideoUri = null
+                                        }
+                                    ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                             contentDescription = "Back",
                                             tint = TextPrimary
                                         )
                                     }
+
                                     Column {
                                         Text(
                                             text = "VideoMaster AI",
@@ -284,6 +354,7 @@ class MainActivity : ComponentActivity() {
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp
                                         )
+
                                         if (billingState.isOwnerFreeAccess) {
                                             Text(
                                                 text = "Owner Free Unlimited",
@@ -299,6 +370,7 @@ class MainActivity : ComponentActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+
                                     IconButton(
                                         onClick = {
                                             historyManager.undo()?.let { snap ->
@@ -307,7 +379,9 @@ class MainActivity : ComponentActivity() {
                                                 overlayText = snap.overlayText
                                                 textPosX = snap.textPosX
                                                 textPosY = snap.textPosY
-                                                selectedClipId = snap.clips.firstOrNull()?.id
+                                                selectedClipId =
+                                                    snap.clips.firstOrNull()?.id
+
                                                 syncUndoRedoFlags()
                                             }
                                         },
@@ -316,7 +390,11 @@ class MainActivity : ComponentActivity() {
                                         Icon(
                                             imageVector = Icons.Default.Undo,
                                             contentDescription = "Undo",
-                                            tint = if (canUndo) TextPrimary else TextSecondary.copy(alpha = 0.4f)
+                                            tint = if (canUndo) {
+                                                TextPrimary
+                                            } else {
+                                                TextSecondary.copy(alpha = 0.4f)
+                                            }
                                         )
                                     }
 
@@ -328,7 +406,9 @@ class MainActivity : ComponentActivity() {
                                                 overlayText = snap.overlayText
                                                 textPosX = snap.textPosX
                                                 textPosY = snap.textPosY
-                                                selectedClipId = snap.clips.firstOrNull()?.id
+                                                selectedClipId =
+                                                    snap.clips.firstOrNull()?.id
+
                                                 syncUndoRedoFlags()
                                             }
                                         },
@@ -337,17 +417,29 @@ class MainActivity : ComponentActivity() {
                                         Icon(
                                             imageVector = Icons.Default.Redo,
                                             contentDescription = "Redo",
-                                            tint = if (canRedo) TextPrimary else TextSecondary.copy(alpha = 0.4f)
+                                            tint = if (canRedo) {
+                                                TextPrimary
+                                            } else {
+                                                TextSecondary.copy(alpha = 0.4f)
+                                            }
                                         )
                                     }
 
                                     Button(
                                         onClick = {
-                                            if (clips.isEmpty() || isExporting) return@Button
+                                            if (clips.isEmpty() || isExporting) {
+                                                return@Button
+                                            }
+
                                             isPlaying = false
                                             isExporting = true
                                             exportProgress = 0
-                                            val tempFile = File(cacheDir, "export_${System.currentTimeMillis()}.mp4")
+
+                                            val tempFile = File(
+                                                cacheDir,
+                                                "export_${System.currentTimeMillis()}.mp4"
+                                            )
+
                                             exportEngine.exportWithEffectsAndMusic(
                                                 clips = clips,
                                                 colorAdjust = colorAdjust,
@@ -358,33 +450,46 @@ class MainActivity : ComponentActivity() {
                                                 outputFile = tempFile,
                                                 onProgress = { pct ->
                                                     runOnUiThread {
-                                                        exportProgress = pct.coerceIn(0, 100)
+                                                        exportProgress =
+                                                            pct.coerceIn(0, 100)
                                                     }
                                                 },
                                                 onCompleted = { file ->
-                                                    val saved = GalleryExporter.saveVideoToGallery(
-                                                        this@MainActivity,
-                                                        file,
-                                                        "VideoMasterAI_${System.currentTimeMillis()}"
-                                                    )
+
+                                                    val saved =
+                                                        GalleryExporter.saveVideoToGallery(
+                                                            this@MainActivity,
+                                                            file,
+                                                            "VideoMasterAI_${System.currentTimeMillis()}"
+                                                        )
+
                                                     if (file.exists()) {
                                                         file.delete()
                                                     }
+
                                                     runOnUiThread {
                                                         isExporting = false
+
                                                         Toast.makeText(
                                                             this@MainActivity,
-                                                            if (saved) "Saved to Gallery!" else "Exported locally",
+                                                            if (saved) {
+                                                                "Saved to Gallery!"
+                                                            } else {
+                                                                "Exported locally"
+                                                            },
                                                             Toast.LENGTH_SHORT
                                                         ).show()
                                                     }
                                                 },
                                                 onError = { msg ->
+
                                                     if (tempFile.exists()) {
                                                         tempFile.delete()
                                                     }
+
                                                     runOnUiThread {
                                                         isExporting = false
+
                                                         Toast.makeText(
                                                             this@MainActivity,
                                                             "Export Error: $msg",
@@ -394,8 +499,13 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             )
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = RoyalPurple
+                                        ),
+                                        contentPadding = PaddingValues(
+                                            horizontal = 14.dp,
+                                            vertical = 6.dp
+                                        ),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
@@ -422,9 +532,20 @@ class MainActivity : ComponentActivity() {
                                     seekTargetMs = null
                                 },
                                 onDurationLoaded = { totalMs ->
-                                    if (clips.size == 1 && clips.first().endMs == 15_000L && totalMs > 0L) {
-                                        val updated = listOf(clips.first().copy(endMs = totalMs))
+
+                                    if (
+                                        clips.size == 1 &&
+                                        clips.first().endMs == 15_000L &&
+                                        totalMs > 0L
+                                    ) {
+                                        val updated = listOf(
+                                            clips.first().copy(
+                                                endMs = totalMs
+                                            )
+                                        )
+
                                         clips = updated
+
                                         historyManager.reset(
                                             EditorSnapshot(
                                                 clips = updated,
@@ -434,6 +555,7 @@ class MainActivity : ComponentActivity() {
                                                 textPosY = textPosY
                                             )
                                         )
+
                                         syncUndoRedoFlags()
                                     }
                                 },
@@ -447,11 +569,18 @@ class MainActivity : ComponentActivity() {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(
+                                        horizontal = 16.dp,
+                                        vertical = 4.dp
+                                    ),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = { isPlaying = !isPlaying }) {
+                                IconButton(
+                                    onClick = {
+                                        isPlaying = !isPlaying
+                                    }
+                                ) {
                                     Icon(
                                         imageVector = if (isPlaying) {
                                             Icons.Default.PauseCircleFilled
@@ -465,12 +594,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // 2. Zoomable Timeline with Thumbnails & Playhead Sync
+                            // 2. Zoomable Timeline
                             ZoomableTimelineView(
                                 clips = clips,
                                 selectedClipId = selectedClipId,
                                 currentPlayheadMs = playheadMs,
-                                onSelectClip = { id -> selectedClipId = id },
+                                onSelectClip = { id ->
+                                    selectedClipId = id
+                                },
                                 onSeekPlayhead = { target ->
                                     isPlaying = false
                                     playheadMs = target
@@ -481,56 +612,112 @@ class MainActivity : ComponentActivity() {
                                     .weight(0.32f)
                             )
 
-                            // 3. Active Sub-Panel (Color / Text & Music / Speed)
+                            // 3. Active Sub-Panel
                             when (activeSubPanel) {
+
                                 "color" -> ColorAdjustPanel(
                                     adjustState = colorAdjust,
-                                    onChange = { newCol -> commitChange(newColor = newCol) },
-                                    onReset = { commitChange(newColor = ColorAdjustState()) }
+                                    onChange = { newCol ->
+                                        commitChange(newColor = newCol)
+                                    },
+                                    onReset = {
+                                        commitChange(
+                                            newColor = ColorAdjustState()
+                                        )
+                                    }
                                 )
 
                                 "text" -> TextOverlayPanel(
                                     currentText = overlayText,
-                                    onTextChange = { newTxt -> commitChange(newText = newTxt) },
-                                    onPickAudioClick = { audioPickerLauncher.launch("audio/*") },
+                                    onTextChange = { newTxt ->
+                                        commitChange(newText = newTxt)
+                                    },
+                                    onPickAudioClick = {
+                                        audioPickerLauncher.launch("audio/*")
+                                    },
                                     selectedAudioName = musicName
                                 )
 
                                 "speed" -> {
-                                    val targetId = selectedClipId ?: clips.firstOrNull()?.id
-                                    val currentSpeed = clips.find { it.id == targetId }?.speed ?: 1.0f
+
+                                    val targetId =
+                                        selectedClipId ?: clips.firstOrNull()?.id
+
+                                    val currentSpeed =
+                                        clips.find {
+                                            it.id == targetId
+                                        }?.speed ?: 1.0f
+
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .background(StudioSurface)
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(
+                                                horizontal = 14.dp,
+                                                vertical = 10.dp
+                                            ),
+                                        horizontalArrangement =
+                                            Arrangement.SpaceBetween,
+                                        verticalAlignment =
+                                            Alignment.CenterVertically
                                     ) {
+
                                         Text(
                                             text = "Speed: ${currentSpeed}x",
                                             color = TextPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf(0.5f, 1.0f, 1.5f, 2.0f).forEach { spd ->
-                                                val active = currentSpeed == spd
+
+                                        Row(
+                                            horizontalArrangement =
+                                                Arrangement.spacedBy(8.dp)
+                                        ) {
+
+                                            listOf(
+                                                0.5f,
+                                                1.0f,
+                                                1.5f,
+                                                2.0f
+                                            ).forEach { spd ->
+
+                                                val active =
+                                                    currentSpeed == spd
+
                                                 Box(
                                                     modifier = Modifier
                                                         .background(
-                                                            if (active) RoyalPurple else StudioElevated,
+                                                            if (active) {
+                                                                RoyalPurple
+                                                            } else {
+                                                                StudioElevated
+                                                            },
                                                             RoundedCornerShape(8.dp)
                                                         )
                                                         .clickable {
                                                             if (targetId != null) {
-                                                                val updated = baseEngine.updateClipSpeed(clips, targetId, spd)
-                                                                commitChange(newClips = updated)
+                                                                val updated =
+                                                                    baseEngine.updateClipSpeed(
+                                                                        clips,
+                                                                        targetId,
+                                                                        spd
+                                                                    )
+
+                                                                commitChange(
+                                                                    newClips = updated
+                                                                )
                                                             }
                                                         }
-                                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                        .padding(
+                                                            horizontal = 10.dp,
+                                                            vertical = 6.dp
+                                                        )
                                                 ) {
-                                                    Text("${spd}x", color = TextPrimary, fontSize = 12.sp)
+                                                    Text(
+                                                        "${spd}x",
+                                                        color = TextPrimary,
+                                                        fontSize = 12.sp
+                                                    )
                                                 }
                                             }
                                         }
@@ -543,22 +730,42 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(StudioSurface)
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(vertical = 10.dp, horizontal = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(18.dp)
+                                    .horizontalScroll(
+                                        rememberScrollState()
+                                    )
+                                    .padding(
+                                        vertical = 10.dp,
+                                        horizontal = 10.dp
+                                    ),
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(18.dp)
                             ) {
+
                                 Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    horizontalAlignment =
+                                        Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
-                                        val splitList = baseEngine.splitClipAt(clips, playheadMs)
+
+                                        val splitList =
+                                            baseEngine.splitClipAt(
+                                                clips,
+                                                playheadMs
+                                            )
+
                                         if (splitList.size > clips.size) {
-                                            commitChange(newClips = splitList)
+
+                                            commitChange(
+                                                newClips = splitList
+                                            )
+
                                             Toast.makeText(
                                                 this@MainActivity,
                                                 "Split into ${splitList.size} clips",
                                                 Toast.LENGTH_SHORT
                                             ).show()
+
                                         } else {
+
                                             Toast.makeText(
                                                 this@MainActivity,
                                                 "Move playhead inside clip to split",
@@ -567,61 +774,134 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Default.ContentCut, contentDescription = "Split", tint = TextPrimary)
-                                    Text("Split", color = TextSecondary, fontSize = 11.sp)
+                                    Icon(
+                                        Icons.Default.ContentCut,
+                                        contentDescription = "Split",
+                                        tint = TextPrimary
+                                    )
+
+                                    Text(
+                                        "Split",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp
+                                    )
                                 }
 
                                 Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    horizontalAlignment =
+                                        Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
-                                        activeSubPanel = if (activeSubPanel == "speed") null else "speed"
+                                        activeSubPanel =
+                                            if (activeSubPanel == "speed") {
+                                                null
+                                            } else {
+                                                "speed"
+                                            }
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Speed,
                                         contentDescription = "Speed",
-                                        tint = if (activeSubPanel == "speed") AmethystBright else TextPrimary
+                                        tint = if (activeSubPanel == "speed") {
+                                            AmethystBright
+                                        } else {
+                                            TextPrimary
+                                        }
                                     )
-                                    Text("Speed", color = TextSecondary, fontSize = 11.sp)
+
+                                    Text(
+                                        "Speed",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp
+                                    )
                                 }
 
                                 Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    horizontalAlignment =
+                                        Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
-                                        activeSubPanel = if (activeSubPanel == "color") null else "color"
+                                        activeSubPanel =
+                                            if (activeSubPanel == "color") {
+                                                null
+                                            } else {
+                                                "color"
+                                            }
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.AutoFixHigh,
                                         contentDescription = "Adjust",
-                                        tint = if (activeSubPanel == "color") AmethystBright else TextPrimary
+                                        tint = if (activeSubPanel == "color") {
+                                            AmethystBright
+                                        } else {
+                                            TextPrimary
+                                        }
                                     )
-                                    Text("Adjust", color = TextSecondary, fontSize = 11.sp)
+
+                                    Text(
+                                        "Adjust",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp
+                                    )
                                 }
 
                                 Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    horizontalAlignment =
+                                        Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
-                                        activeSubPanel = if (activeSubPanel == "text") null else "text"
+                                        activeSubPanel =
+                                            if (activeSubPanel == "text") {
+                                                null
+                                            } else {
+                                                "text"
+                                            }
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.TextFields,
                                         contentDescription = "Text/Music",
-                                        tint = if (activeSubPanel == "text") AmethystBright else TextPrimary
+                                        tint = if (activeSubPanel == "text") {
+                                            AmethystBright
+                                        } else {
+                                            TextPrimary
+                                        }
                                     )
-                                    Text("Text/BGM", color = TextSecondary, fontSize = 11.sp)
+
+                                    Text(
+                                        "Text/BGM",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp
+                                    )
                                 }
 
                                 Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    horizontalAlignment =
+                                        Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable {
-                                        val targetId = selectedClipId ?: clips.lastOrNull()?.id
-                                        if (targetId != null && clips.size > 1) {
-                                            val updated = baseEngine.deleteClip(clips, targetId)
-                                            selectedClipId = updated.firstOrNull()?.id
-                                            commitChange(newClips = updated)
+
+                                        val targetId =
+                                            selectedClipId
+                                                ?: clips.lastOrNull()?.id
+
+                                        if (
+                                            targetId != null &&
+                                            clips.size > 1
+                                        ) {
+                                            val updated =
+                                                baseEngine.deleteClip(
+                                                    clips,
+                                                    targetId
+                                                )
+
+                                            selectedClipId =
+                                                updated.firstOrNull()?.id
+
+                                            commitChange(
+                                                newClips = updated
+                                            )
+
                                         } else {
+
                                             Toast.makeText(
                                                 this@MainActivity,
                                                 "At least 1 clip required",
@@ -630,8 +910,17 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFF87171))
-                                    Text("Delete", color = Color(0xFFF87171), fontSize = 11.sp)
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = Color(0xFFF87171)
+                                    )
+
+                                    Text(
+                                        "Delete",
+                                        color = Color(0xFFF87171),
+                                        fontSize = 11.sp
+                                    )
                                 }
                             }
                         }
@@ -642,10 +931,21 @@ class MainActivity : ComponentActivity() {
                                 color = Color.Black.copy(alpha = 0.8f),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(color = RoyalPurple)
-                                        Spacer(modifier = Modifier.height(12.dp))
+                                Box(
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment =
+                                            Alignment.CenterHorizontally
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = RoyalPurple
+                                        )
+
+                                        Spacer(
+                                            modifier = Modifier.height(12.dp)
+                                        )
+
                                         Text(
                                             text = "Exporting Video... $exportProgress%",
                                             color = TextPrimary,
@@ -658,6 +958,30 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    // Razorpay Payment Success Callback
+    override fun onPaymentSuccess(
+        razorpayPaymentID: String?,
+        paymentData: PaymentData?
+    ) {
+        runOnUiThread {
+            RazorpayPaymentManager.onPaymentSuccess(paymentData)
+        }
+    }
+
+    // Razorpay Payment Failure Callback
+    override fun onPaymentError(
+        code: Int,
+        description: String?,
+        paymentData: PaymentData?
+    ) {
+        runOnUiThread {
+            RazorpayPaymentManager.onPaymentError(
+                code,
+                description
+            )
         }
     }
 }
