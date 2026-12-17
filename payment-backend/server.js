@@ -1,11 +1,13 @@
 
 /**
  * Video Master AI by DJ Gyan Singh
- * Version 5.1
+ * Version 5.2
  * Firebase Admin + Razorpay + Replicate Seedance + Jamendo
- * Storage-Free Backend
+ * Render Compatible Backend
  * Node.js 18+
  */
+
+"use strict";
 
 const express = require("express");
 const cors = require("cors");
@@ -17,14 +19,50 @@ require("dotenv").config();
 
 const app = express();
 
-app.use(cors());
-app.use(express.json({ limit: "2mb" }));
+// --------------------------------------------------
+// SERVER CONFIGURATION
+// --------------------------------------------------
 
 const PORT = Number(process.env.PORT || 10000);
+const HOST = "0.0.0.0";
 const MODEL = "bytedance/seedance-1-pro";
 
+app.disable("x-powered-by");
+
+app.use(cors({
+  origin: true,
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
+
+app.use(express.json({ limit: "2mb" }));
+
+app.get("/", (_req, res) => {
+  res.status(200).json({
+    ok: true,
+    service: "Video Master AI by DJ Gyan Singh",
+    version: "5.2",
+    status: "online",
+    storage: "Storage-Free"
+  });
+});
+
+app.get("/health", (_req, res) => {
+  res.status(200).json({
+    ok: true,
+    status: "healthy",
+    service: "Video Master AI",
+    timestamp: new Date().toISOString()
+  });
+});
+
+// --------------------------------------------------
+// OWNER AND CREDIT CONFIGURATION
+// --------------------------------------------------
+
 const OWNER_UID =
-  process.env.OWNER_UID || "1EJ2bv2NlShQFagvjwqKQvKLLKp1";
+  process.env.OWNER_UID ||
+  "1EJ2bv2NlShQFagvjwqKQvKLLKp1";
 
 const AI_CREDIT_COST = Math.max(
   1,
@@ -40,18 +78,14 @@ const PLANS = {
   p_999: { price: 99900, days: 365 }
 };
 
-// --------------------------------------------------
-// HELPERS
-// --------------------------------------------------
-
 function requireEnv(name) {
   const value = process.env[name];
 
-  if (!value || !value.trim()) {
+  if (!value || !String(value).trim()) {
     throw new Error("Missing environment variable: " + name);
   }
 
-  return value.trim();
+  return String(value).trim();
 }
 
 function getError(message, statusCode = 500) {
@@ -144,7 +178,7 @@ const upload = multer({
 
     if (!allowed.includes(file.mimetype)) {
       return cb(
-        new Error("Only JPG, PNG and WEBP images are allowed.")
+        getError("Only JPG, PNG and WEBP images are allowed.", 400)
       );
     }
 
@@ -178,7 +212,9 @@ async function auth(req, res, next) {
     req.isOwner = isOwner(req.user.uid);
 
     next();
-  } catch (_error) {
+  } catch (error) {
+    console.error("AUTH ERROR:", error.message);
+
     return res.status(401).json({
       error: "Invalid Firebase token."
     });
@@ -232,26 +268,7 @@ async function ensureUser(uid) {
 }
 
 // --------------------------------------------------
-// HEALTH
-// --------------------------------------------------
-
-app.get("/", (_req, res) => {
-  res.json({
-    ok: true,
-    service: "Video Master AI by DJ Gyan Singh",
-    version: "5.1",
-    storage: "Storage-Free"
-  });
-});
-
-app.get("/health", (_req, res) => {
-  res.json({
-    ok: true
-  });
-});
-
-// --------------------------------------------------
-// PLANS
+// PLANS API
 // --------------------------------------------------
 
 app.get("/api/plans", (_req, res) => {
@@ -270,7 +287,7 @@ app.get("/api/plans", (_req, res) => {
 });
 
 // --------------------------------------------------
-// CREDITS
+// CREDITS API
 // --------------------------------------------------
 
 app.get("/api/credits", auth, async (req, res) => {
@@ -298,7 +315,9 @@ app.get("/api/credits", auth, async (req, res) => {
 
       aiCreditCost: unlimited ? 0 : AI_CREDIT_COST
     });
-  } catch (_error) {
+  } catch (error) {
+    console.error("CREDITS ERROR:", error);
+
     res.status(500).json({
       error: "Could not load credits."
     });
@@ -340,7 +359,10 @@ app.post("/api/payment/create-order", auth, async (req, res) => {
       currency: order.currency,
       keyId: requireEnv("RAZORPAY_KEY_ID")
     });
+
   } catch (error) {
+    console.error("CREATE ORDER ERROR:", error);
+
     res.status(error.statusCode || 500).json({
       error: error.message || "Could not create payment order."
     });
@@ -387,10 +409,7 @@ app.post("/api/payment/verify", auth, async (req, res) => {
     const expectedBuffer = Buffer.from(expected, "hex");
     const receivedBuffer = Buffer.from(razorpay_signature, "hex");
 
-    if (!crypto.timingSafeEqual(
-      expectedBuffer,
-      receivedBuffer
-    )) {
+    if (!crypto.timingSafeEqual(expectedBuffer, receivedBuffer)) {
       return res.status(400).json({
         error: "Invalid payment signature."
       });
@@ -460,6 +479,7 @@ app.post("/api/payment/verify", auth, async (req, res) => {
           Number(user.credits || 0) + plan.credits;
 
         update.activePlan = planId;
+
       } else {
         update.unlimitedUntilEpochMs =
           Math.max(
@@ -496,7 +516,10 @@ app.post("/api/payment/verify", auth, async (req, res) => {
         ? 0
         : (plan.credits || 0)
     });
+
   } catch (error) {
+    console.error("PAYMENT VERIFY ERROR:", error);
+
     res.status(error.statusCode || 500).json({
       error: error.message || "Payment verification failed."
     });
@@ -558,7 +581,10 @@ app.get("/api/music/tracks", auth, async (req, res) => {
         license: track.license_ccurl
       }))
     });
+
   } catch (error) {
+    console.error("JAMENDO ERROR:", error);
+
     res.status(500).json({
       error: error.message || "Music request failed."
     });
@@ -572,6 +598,10 @@ app.get("/api/music/tracks", auth, async (req, res) => {
 async function reserveCredit(userRef, owner) {
   return db.runTransaction(async tx => {
     const snap = await tx.get(userRef);
+
+    if (!snap.exists) {
+      throw getError("User record not found.", 404);
+    }
 
     const user = snap.data() || {};
 
@@ -636,8 +666,7 @@ app.post(
 
       userRef = await ensureUser(req.user.uid);
 
-      const mode = String(req.body.mode || "text")
-        .toLowerCase();
+      const mode = String(req.body.mode || "text").toLowerCase();
 
       const prompt = String(req.body.prompt || "")
         .trim()
@@ -718,7 +747,6 @@ app.post(
         "https://api.replicate.com/v1/models/" +
           MODEL +
           "/predictions",
-
         {
           method: "POST",
 
@@ -777,8 +805,12 @@ app.post(
       });
 
     } catch (error) {
+      console.error("AI GENERATION ERROR:", error);
+
       if (reserved && userRef) {
-        await releasePending(userRef).catch(() => {});
+        await releasePending(userRef).catch(err => {
+          console.error("RELEASE CREDIT ERROR:", err);
+        });
       }
 
       res.status(error.statusCode || 500).json({
@@ -827,16 +859,17 @@ app.get(
 
       const initialJob = jobSnap.data();
 
-      // Return already settled result without polling Replicate again.
       if (initialJob.settled) {
         return res.json({
           predictionId,
           status: initialJob.status,
           videoUrl: initialJob.outputUrl || null,
           isOwner: req.isOwner,
+
           creditsCharged: initialJob.charged
             ? initialJob.creditCost
             : 0,
+
           error: initialJob.error || null
         });
       }
@@ -844,7 +877,6 @@ app.get(
       const response = await fetch(
         "https://api.replicate.com/v1/predictions/" +
           encodeURIComponent(predictionId),
-
         {
           headers: {
             Authorization: "Bearer " + token
@@ -942,8 +974,7 @@ app.get(
             updateJob.charged = false;
             updateJob.creditCost = 0;
 
-            updateJob.error =
-              prediction.error || null;
+            updateJob.error = prediction.error || null;
           }
 
           tx.update(userRef, updateUser);
@@ -956,12 +987,12 @@ app.get(
         });
       }
 
-      // Read final Firestore state.
       const finalJob = await jobRef.get();
       const finalData = finalJob.data() || {};
 
       res.json({
         predictionId,
+
         status: finalData.status || status,
 
         videoUrl: finalData.outputUrl || null,
@@ -976,6 +1007,8 @@ app.get(
       });
 
     } catch (error) {
+      console.error("AI STATUS ERROR:", error);
+
       res.status(error.statusCode || 500).json({
         error: error.message || "Status lookup failed."
       });
@@ -988,20 +1021,60 @@ app.get(
 // --------------------------------------------------
 
 app.use((error, _req, res, _next) => {
+  console.error("GLOBAL ERROR:", error);
+
+  if (res.headersSent) {
+    return;
+  }
+
   res.status(error.statusCode || 400).json({
     error: error.message || "Request failed."
   });
 });
 
 // --------------------------------------------------
-// START SERVER
+// 404 HANDLER
 // --------------------------------------------------
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(
-    "Video Master AI by DJ Gyan Singh running on port " + PORT
-  );
+app.use((_req, res) => {
+  res.status(404).json({
+    error: "API endpoint not found."
+  });
+});
 
-  console.log("Version: 5.1");
-  console.log("Storage-Free Backend Enabled.");
+// --------------------------------------------------
+// START SERVER - RENDER COMPATIBLE
+// --------------------------------------------------
+
+const server = app.listen(PORT, HOST, () => {
+  const address = server.address();
+
+  console.log("==========================================");
+  console.log("VIDEO MASTER AI BY DJ GYAN SINGH");
+  console.log("Backend Version: 5.2");
+  console.log("Status: RUNNING");
+  console.log("Host: " + HOST);
+  console.log("Port: " + PORT);
+  console.log("Address: " + JSON.stringify(address));
+  console.log("Health: /health");
+  console.log("Storage-Free Backend Enabled");
+  console.log("==========================================");
+});
+
+server.on("error", error => {
+  console.error("SERVER LISTEN ERROR:", error);
+  process.exit(1);
+});
+
+server.on("listening", () => {
+  console.log("RENDER PORT LISTENER ACTIVE");
+});
+
+process.on("unhandledRejection", error => {
+  console.error("UNHANDLED REJECTION:", error);
+});
+
+process.on("uncaughtException", error => {
+  console.error("UNCAUGHT EXCEPTION:", error);
+  process.exit(1);
 });
