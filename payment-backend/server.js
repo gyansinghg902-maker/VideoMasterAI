@@ -1,6 +1,9 @@
-// Video Master AI by DJ Gyan Singh
-// Firebase + Razorpay + Replicate + Jamendo
-// Node.js 18+
+
+/**
+ * Video Master AI by DJ Gyan Singh
+ * Firebase Admin + Razorpay + Replicate + Jamendo
+ * Node.js 18+
+ */
 
 const express = require("express");
 const cors = require("cors");
@@ -8,6 +11,7 @@ const admin = require("firebase-admin");
 const Razorpay = require("razorpay");
 const crypto = require("crypto");
 const multer = require("multer");
+require("dotenv").config();
 
 const app = express();
 
@@ -22,7 +26,7 @@ const OWNER_UID =
 
 const AI_CREDIT_COST = Math.max(
   1,
-  Number(process.env.AI_VIDEO_CREDIT_COST || 1)
+  Math.floor(Number(process.env.AI_VIDEO_CREDIT_COST || 1))
 );
 
 const PLANS = {
@@ -34,19 +38,26 @@ const PLANS = {
   p_999: { price: 99900, days: 365 }
 };
 
-// Environment variables
+// Environment validation
 function requireEnv(name) {
-  if (!process.env[name]) {
+  const value = process.env[name];
+
+  if (!value || !value.trim()) {
     throw new Error("Missing environment variable: " + name);
   }
+
+  return value;
 }
 
-// Owner check
 function isOwner(uid) {
   return uid === OWNER_UID;
 }
 
-// Firebase Admin
+function hasUnlimited(user) {
+  return Number(user.unlimitedUntilEpochMs || 0) > Date.now();
+}
+
+// Firebase initialization
 requireEnv("FIREBASE_SERVICE_ACCOUNT_JSON");
 
 if (!admin.apps.length) {
@@ -55,23 +66,23 @@ if (!admin.apps.length) {
   );
 
   admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount)
+    credential: admin.credential.cert(serviceAccount),
+    ...(process.env.FIREBASE_STORAGE_BUCKET
+      ? { storageBucket: process.env.FIREBASE_STORAGE_BUCKET }
+      : {})
   });
 }
 
 const db = admin.firestore();
 
-// Razorpay - initialize when needed
+// Razorpay
 let razorpayInstance = null;
 
 function getRazorpay() {
-  requireEnv("RAZORPAY_KEY_ID");
-  requireEnv("RAZORPAY_KEY_SECRET");
-
   if (!razorpayInstance) {
     razorpayInstance = new Razorpay({
-      key_id: process.env.RAZORPAY_KEY_ID,
-      key_secret: process.env.RAZORPAY_KEY_SECRET
+      key_id: requireEnv("RAZORPAY_KEY_ID"),
+      key_secret: requireEnv("RAZORPAY_KEY_SECRET")
     });
   }
 
@@ -81,26 +92,38 @@ function getRazorpay() {
 // Image upload
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024 },
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+    files: 1
+  },
   fileFilter: (_req, file, cb) => {
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)) {
-      return cb(new Error("Only JPG, PNG and WEBP images allowed."));
+    const allowed = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (!allowed.includes(file.mimetype)) {
+      return cb(
+        new Error("Only JPG, PNG and WEBP images are allowed.")
+      );
     }
+
     cb(null, true);
   }
 });
 
-// Subscription unlimited check
-function hasUnlimited(user) {
-  return Number(user.unlimitedUntilEpochMs || 0) > Date.now();
-}
-
-// Output URL
+// Helpers
 function getOutputUrl(output) {
   if (typeof output === "string") return output;
 
   if (Array.isArray(output)) {
-    return output.find(x => typeof x === "string") || null;
+    for (const item of output) {
+      if (typeof item === "string") return item;
+      if (item && typeof item.url === "string") {
+        return item.url;
+      }
+    }
   }
 
   if (output && typeof output.url === "string") {
@@ -110,14 +133,24 @@ function getOutputUrl(output) {
   return null;
 }
 
+function getError(message, statusCode = 500) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
 // Firebase authentication
 async function auth(req, res, next) {
   try {
     const header = req.headers.authorization || "";
 
-    const token = header.startsWith("Bearer ")
-      ? header.slice(7)
-      : "";
+    if (!header.startsWith("Bearer ")) {
+      return res.status(401).json({
+        error: "Login required."
+      });
+    }
+
+    const token = header.slice(7);
 
     if (!token) {
       return res.status(401).json({
@@ -126,7 +159,6 @@ async function auth(req, res, next) {
     }
 
     req.user = await admin.auth().verifyIdToken(token);
-
     req.isOwner = isOwner(req.user.uid);
 
     next();
@@ -137,7 +169,7 @@ async function auth(req, res, next) {
   }
 }
 
-// Create or update user
+// Create user if needed
 async function ensureUser(uid) {
   const ref = db.collection("users").doc(uid);
 
@@ -148,29 +180,31 @@ async function ensureUser(uid) {
       tx.set(ref, {
         credits: 5,
         pendingAi: 0,
-        activePlan: uid === OWNER_UID ? "owner" : "free",
+        activePlan: isOwner(uid) ? "owner" : "free",
         welcomeBonusClaimed: true,
         createdAt: admin.firestore.FieldValue.serverTimestamp()
       });
-    } else {
-      const user = snap.data() || {};
-      const patch = {};
 
-      if (typeof user.credits !== "number") {
-        patch.credits = 0;
-      }
+      return;
+    }
 
-      if (typeof user.pendingAi !== "number") {
-        patch.pendingAi = 0;
-      }
+    const user = snap.data() || {};
+    const patch = {};
 
-      if (uid === OWNER_UID && user.activePlan !== "owner") {
-        patch.activePlan = "owner";
-      }
+    if (typeof user.credits !== "number") {
+      patch.credits = 0;
+    }
 
-      if (Object.keys(patch).length) {
-        tx.update(ref, patch);
-      }
+    if (typeof user.pendingAi !== "number") {
+      patch.pendingAi = 0;
+    }
+
+    if (isOwner(uid) && user.activePlan !== "owner") {
+      patch.activePlan = "owner";
+    }
+
+    if (Object.keys(patch).length) {
+      tx.update(ref, patch);
     }
   });
 
@@ -182,8 +216,7 @@ app.get("/", (_req, res) => {
   res.json({
     ok: true,
     service: "Video Master AI by DJ Gyan Singh",
-    version: "4.0",
-    ownerUnlimited: true
+    version: "4.1"
   });
 });
 
@@ -214,19 +247,21 @@ app.get("/api/credits", auth, async (req, res) => {
     const snap = await ref.get();
     const user = snap.data() || {};
 
-    const owner = req.isOwner;
-    const subscriptionUnlimited = hasUnlimited(user);
+    const unlimited =
+      req.isOwner || hasUnlimited(user);
 
     res.json({
       credits: Number(user.credits || 0),
       pendingAi: Number(user.pendingAi || 0),
-      activePlan: owner ? "owner" : (user.activePlan || "free"),
-      isOwner: owner,
-      unlimited: owner || subscriptionUnlimited,
-      unlimitedUntilEpochMs: owner
+      activePlan: req.isOwner
+        ? "owner"
+        : (user.activePlan || "free"),
+      isOwner: req.isOwner,
+      unlimited,
+      unlimitedUntilEpochMs: req.isOwner
         ? null
         : (user.unlimitedUntilEpochMs || null),
-      aiCreditCost: owner ? 0 : AI_CREDIT_COST
+      aiCreditCost: unlimited ? 0 : AI_CREDIT_COST
     });
   } catch (_error) {
     res.status(500).json({
@@ -249,9 +284,7 @@ app.post("/api/payment/create-order", auth, async (req, res) => {
 
     await ensureUser(req.user.uid);
 
-    const razorpay = getRazorpay();
-
-    const order = await razorpay.orders.create({
+    const order = await getRazorpay().orders.create({
       amount: plan.price,
       currency: "INR",
       receipt: "vma_" + crypto.randomUUID().slice(0, 20),
@@ -269,7 +302,7 @@ app.post("/api/payment/create-order", auth, async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({
-      error: error.message
+      error: error.message || "Could not create payment order."
     });
   }
 });
@@ -277,8 +310,6 @@ app.post("/api/payment/create-order", auth, async (req, res) => {
 // Verify Razorpay payment
 app.post("/api/payment/verify", auth, async (req, res) => {
   try {
-    requireEnv("RAZORPAY_KEY_SECRET");
-
     const {
       razorpay_order_id,
       razorpay_payment_id,
@@ -299,20 +330,26 @@ app.post("/api/payment/verify", auth, async (req, res) => {
       });
     }
 
+    if (!/^[a-f0-9]{64}$/i.test(razorpay_signature)) {
+      return res.status(400).json({
+        error: "Invalid payment signature."
+      });
+    }
+
     const expected = crypto
-      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .createHmac("sha256", requireEnv("RAZORPAY_KEY_SECRET"))
       .update(razorpay_order_id + "|" + razorpay_payment_id)
       .digest("hex");
 
-    const a = Buffer.from(expected, "hex");
-    const b = Buffer.from(razorpay_signature, "hex");
+    const expectedBuffer = Buffer.from(expected, "hex");
+    const receivedBuffer = Buffer.from(razorpay_signature, "hex");
 
-    if (
-      a.length !== b.length ||
-      !crypto.timingSafeEqual(a, b)
-    ) {
+    if (!crypto.timingSafeEqual(
+      expectedBuffer,
+      receivedBuffer
+    )) {
       return res.status(400).json({
-        error: "Invalid signature."
+        error: "Invalid payment signature."
       });
     }
 
@@ -329,6 +366,8 @@ app.post("/api/payment/verify", auth, async (req, res) => {
       payment.amount !== plan.price ||
       payment.currency !== "INR" ||
       order.status !== "paid" ||
+      order.amount !== plan.price ||
+      order.currency !== "INR" ||
       order.notes?.uid !== req.user.uid ||
       order.notes?.planId !== planId
     ) {
@@ -350,11 +389,20 @@ app.post("/api/payment/verify", auth, async (req, res) => {
       ]);
 
       if (pSnap.exists) {
+        const existing = pSnap.data();
+
+        if (
+          existing.uid !== req.user.uid ||
+          existing.orderId !== razorpay_order_id ||
+          existing.planId !== planId
+        ) {
+          throw getError("Payment already used.", 409);
+        }
+
         return { alreadyProcessed: true };
       }
 
       const user = uSnap.data() || {};
-
       const update = {
         lastPaymentId: razorpay_payment_id,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
@@ -397,17 +445,15 @@ app.post("/api/payment/verify", auth, async (req, res) => {
         : (plan.credits || 0)
     });
   } catch (error) {
-    res.status(500).json({
-      error: error.message
+    res.status(error.statusCode || 500).json({
+      error: error.message || "Payment verification failed."
     });
   }
 });
 
-// Jamendo music
+// Jamendo Music Library
 app.get("/api/music/tracks", auth, async (req, res) => {
   try {
-    requireEnv("JAMENDO_CLIENT_ID");
-
     const url = new URL(
       "https://api.jamendo.com/v3.0/tracks/"
     );
@@ -418,7 +464,7 @@ app.get("/api/music/tracks", auth, async (req, res) => {
     );
 
     url.search = new URLSearchParams({
-      client_id: process.env.JAMENDO_CLIENT_ID,
+      client_id: requireEnv("JAMENDO_CLIENT_ID"),
       format: "json",
       limit: String(limit),
       audioformat: "mp32",
@@ -426,70 +472,73 @@ app.get("/api/music/tracks", auth, async (req, res) => {
       order: "popularity_total"
     }).toString();
 
-    const q = String(req.query.q || "")
+    const query = String(req.query.q || "")
       .trim()
       .slice(0, 100);
 
-    if (q) {
-      url.searchParams.set("namesearch", q);
+    if (query) {
+      url.searchParams.set("namesearch", query);
     }
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(20000)
+    });
+
     const data = await response.json();
 
-    if (
-      !response.ok ||
-      data.headers?.status === "failed"
-    ) {
+    if (!response.ok || data.headers?.status === "failed") {
       return res.status(502).json({
         error: "Jamendo request failed."
       });
     }
 
     res.json({
-      tracks: (data.results || []).map(t => ({
-        id: t.id,
-        name: t.name,
-        artist: t.artist_name,
-        image: t.album_image || t.image,
-        audio: t.audio,
-        duration: t.duration,
-        license: t.license_ccurl
+      tracks: (data.results || []).map(track => ({
+        id: track.id,
+        name: track.name,
+        artist: track.artist_name,
+        image: track.album_image || track.image,
+        audio: track.audio,
+        duration: track.duration,
+        license: track.license_ccurl
       }))
     });
   } catch (error) {
     res.status(500).json({
-      error: error.message
+      error: error.message || "Music request failed."
     });
   }
 });
 
-// Reserve AI generation
+// Reserve AI credits atomically
 async function reserveCredit(userRef, owner) {
-  await db.runTransaction(async tx => {
+  return db.runTransaction(async tx => {
     const snap = await tx.get(userRef);
     const user = snap.data() || {};
 
-    const unlimited =
-      owner || hasUnlimited(user);
+    const unlimited = owner || hasUnlimited(user);
+    const credits = Number(user.credits || 0);
+    const pending = Number(user.pendingAi || 0);
 
     if (
       !unlimited &&
-      Number(user.credits || 0) -
-      Number(user.pendingAi || 0) < AI_CREDIT_COST
+      credits - pending * AI_CREDIT_COST < AI_CREDIT_COST
     ) {
-      const error = new Error("Not enough credits.");
-      error.statusCode = 402;
-      throw error;
+      throw getError("Not enough credits.", 402);
     }
 
     tx.update(userRef, {
-      pendingAi: Number(user.pendingAi || 0) + 1
+      pendingAi: pending + 1
     });
+
+    return {
+      unlimitedAtReservation: unlimited,
+      creditCost: unlimited ? 0 : AI_CREDIT_COST
+    };
   });
 }
 
-// Release reserved generation
+// Release pending AI reservation
 async function releasePending(userRef) {
   await db.runTransaction(async tx => {
     const snap = await tx.get(userRef);
@@ -507,13 +556,13 @@ async function releasePending(userRef) {
   });
 }
 
-// Generate AI video
+// Generate AI Video
 app.post(
   "/api/ai/generate",
   auth,
   upload.single("image"),
   async (req, res) => {
-    let userRef;
+    let userRef = null;
     let reserved = false;
 
     try {
@@ -521,19 +570,17 @@ app.post(
 
       userRef = await ensureUser(req.user.uid);
 
-      const owner = req.isOwner;
+      const mode = String(req.body.mode || "text").toLowerCase();
 
-      const mode = String(
-        req.body.mode || "text"
-      ).toLowerCase();
+      const prompt = String(req.body.prompt || "")
+        .trim()
+        .slice(0, 2000);
 
-      const prompt = String(
-        req.body.prompt || ""
-      ).trim().slice(0, 2000);
+      const durationNumber = Number(req.body.duration || 5);
 
       const duration = Math.min(
         12,
-        Math.max(2, Number(req.body.duration || 5))
+        Math.max(2, Math.floor(durationNumber))
       );
 
       const resolution = [
@@ -560,7 +607,7 @@ app.post(
 
       if (!["text", "image"].includes(mode)) {
         return res.status(400).json({
-          error: "Invalid mode."
+          error: "Invalid generation mode."
         });
       }
 
@@ -570,7 +617,11 @@ app.post(
         });
       }
 
-      await reserveCredit(userRef, owner);
+      const reservation = await reserveCredit(
+        userRef,
+        req.isOwner
+      );
+
       reserved = true;
 
       const input = {
@@ -598,7 +649,7 @@ app.post(
           method: "POST",
           headers: {
             Authorization:
-              "Bearer " + process.env.REPLICATE_API_TOKEN,
+              "Bearer " + requireEnv("REPLICATE_API_TOKEN"),
             "Content-Type": "application/json",
             Prefer: "wait=1"
           },
@@ -610,10 +661,11 @@ app.post(
       const prediction = await response.json();
 
       if (!response.ok || !prediction.id) {
-        throw new Error(
+        throw getError(
           prediction.detail ||
           prediction.error ||
-          "AI generation failed."
+          "AI generation failed.",
+          502
         );
       }
 
@@ -621,10 +673,12 @@ app.post(
         .doc(prediction.id)
         .set({
           uid: req.user.uid,
-          isOwner: owner,
+          isOwner: req.isOwner,
+          unlimitedAtReservation:
+            reservation.unlimitedAtReservation,
+          creditCost: reservation.creditCost,
           status: prediction.status || "starting",
           settled: false,
-          creditCost: owner ? 0 : AI_CREDIT_COST,
           createdAt:
             admin.firestore.FieldValue.serverTimestamp()
         });
@@ -635,11 +689,9 @@ app.post(
         success: true,
         predictionId: prediction.id,
         status: prediction.status || "starting",
-        isOwner: owner,
+        isOwner: req.isOwner,
         creditsCharged: 0,
-        message: owner
-          ? "Owner unlimited generation enabled."
-          : "AI generation started."
+        message: "AI generation started."
       });
     } catch (error) {
       if (reserved && userRef) {
@@ -647,13 +699,13 @@ app.post(
       }
 
       res.status(error.statusCode || 500).json({
-        error: error.message
+        error: error.message || "AI generation failed."
       });
     }
   }
 );
 
-// AI generation status and credit settlement
+// AI status and credit settlement
 app.get(
   "/api/ai/status/:predictionId",
   auth,
@@ -661,7 +713,7 @@ app.get(
     try {
       requireEnv("REPLICATE_API_TOKEN");
 
-      const predictionId = req.params.predictionId;
+      const predictionId = String(req.params.predictionId || "");
 
       const jobRef = db
         .collection("aiJobs")
@@ -684,7 +736,7 @@ app.get(
         {
           headers: {
             Authorization:
-              "Bearer " + process.env.REPLICATE_API_TOKEN
+              "Bearer " + requireEnv("REPLICATE_API_TOKEN")
           },
           signal: AbortSignal.timeout(20000)
         }
@@ -701,13 +753,19 @@ app.get(
       const status = prediction.status || "starting";
       const outputUrl = getOutputUrl(prediction.output);
 
-      const userRef = db
-        .collection("users")
-        .doc(req.user.uid);
+      if (status === "succeeded" && !outputUrl) {
+        return res.status(502).json({
+          error: "AI completed but output URL is unavailable."
+        });
+      }
 
       if (
         ["succeeded", "failed", "canceled"].includes(status)
       ) {
+        const userRef = db
+          .collection("users")
+          .doc(req.user.uid);
+
         await db.runTransaction(async tx => {
           const [jSnap, uSnap] = await Promise.all([
             tx.get(jobRef),
@@ -718,21 +776,25 @@ app.get(
             return;
           }
 
+          if (!uSnap.exists) {
+            throw new Error("User record not found.");
+          }
+
           const job = jSnap.data();
           const user = uSnap.data() || {};
 
-          const owner =
+          const unlimited =
+            job.unlimitedAtReservation === true ||
             job.isOwner === true ||
             isOwner(job.uid);
-
-          const unlimited =
-            owner || hasUnlimited(user);
 
           const updateUser = {
             pendingAi: Math.max(
               0,
               Number(user.pendingAi || 0) - 1
-            )
+            ),
+            updatedAt:
+              admin.firestore.FieldValue.serverTimestamp()
           };
 
           const updateJob = {
@@ -756,6 +818,9 @@ app.get(
             updateJob.creditCost = unlimited
               ? 0
               : Number(job.creditCost || AI_CREDIT_COST);
+          } else {
+            updateJob.charged = false;
+            updateJob.creditCost = 0;
           }
 
           tx.update(userRef, updateUser);
@@ -766,25 +831,29 @@ app.get(
       }
 
       res.json({
-        predictionId: prediction.id,
+        predictionId,
         status,
-        videoUrl:
-          status === "succeeded" ? outputUrl : null,
+        videoUrl: status === "succeeded" ? outputUrl : null,
         isOwner: req.isOwner,
-        creditsCharged: req.isOwner ? 0 : undefined,
+        creditsCharged:
+          status === "succeeded"
+            ? (req.isOwner ? 0 : undefined)
+            : 0,
         error: prediction.error || null
       });
     } catch (error) {
-      res.status(500).json({
-        error: error.message
+      res.status(error.statusCode || 500).json({
+        error: error.message || "Status lookup failed."
       });
     }
   }
 );
 
-// Error handler
+// Global error handler
 app.use((error, _req, res, _next) => {
-  res.status(400).json({
+  const status = error.statusCode || 400;
+
+  res.status(status).json({
     error: error.message || "Request failed."
   });
 });
@@ -794,5 +863,4 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log(
     "Video Master AI by DJ Gyan Singh running on port " + PORT
   );
-  console.log("Owner unlimited AI generation enabled.");
 });
