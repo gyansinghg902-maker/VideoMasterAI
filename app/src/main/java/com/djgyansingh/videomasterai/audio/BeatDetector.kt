@@ -1,5 +1,7 @@
+
 package com.djgyansingh.videomasterai.audio
 
+import com.djgyansingh.videomasterai.model.BeatMarker
 import com.djgyansingh.videomasterai.model.TimelineState
 import kotlin.math.abs
 import kotlin.math.max
@@ -32,13 +34,16 @@ class BeatDetector {
 
         if (totalFrames <= 0) {
             return BeatAnalysisResult(
-                beatTimestampsMs = emptyList(),
-                estimatedBpm = config.fallbackBpm,
-                energyEnvelope = emptyList()
+                emptyList(),
+                config.fallbackBpm,
+                emptyList()
             )
         }
 
-        val samplesPerWindow = max(1, ((safeSampleRate * config.windowDurationMs) / 1_000L).toInt())
+        val samplesPerWindow = max(
+            1,
+            ((safeSampleRate * config.windowDurationMs) / 1_000L).toInt()
+        )
         val frameStride = max(1, samplesPerWindow * safeChannels)
         val energies = ArrayList<Float>()
 
@@ -48,40 +53,56 @@ class BeatDetector {
             var count = 0
             val end = index + frameStride
             var i = index
+
             while (i < end) {
-                val normalized = pcmSamples[i].toDouble() / Short.MAX_VALUE.toDouble()
+                val normalized =
+                    pcmSamples[i].toDouble() / Short.MAX_VALUE.toDouble()
                 sumSquares += normalized * normalized
                 count++
                 i++
             }
-            val rms = if (count > 0) kotlin.math.sqrt(sumSquares / count).toFloat() else 0f
+
+            val rms = if (count > 0) {
+                kotlin.math.sqrt(sumSquares / count).toFloat()
+            } else {
+                0f
+            }
+
             energies.add(rms)
             index += frameStride
         }
 
         if (energies.isEmpty()) {
             return BeatAnalysisResult(
-                beatTimestampsMs = emptyList(),
-                estimatedBpm = config.fallbackBpm,
-                energyEnvelope = emptyList()
+                emptyList(),
+                config.fallbackBpm,
+                emptyList()
             )
         }
 
         val maxEnergy = energies.maxOrNull() ?: 0f
+
         if (maxEnergy <= 0.002f) {
-            val totalDurationMs = ((totalFrames.toDouble() / safeSampleRate.toDouble()) * 1_000.0).toLong()
+            val totalDurationMs =
+                ((totalFrames.toDouble() / safeSampleRate) * 1_000.0).toLong()
+
             val fallbackBeats = generateTempoGridBeats(
                 durationMs = totalDurationMs,
                 bpm = config.fallbackBpm
             )
+
             return BeatAnalysisResult(
                 beatTimestampsMs = fallbackBeats,
                 estimatedBpm = config.fallbackBpm,
-                energyEnvelope = energies.map { it / max(maxEnergy, 0.0001f) }
+                energyEnvelope = energies.map {
+                    it / max(maxEnergy, 0.0001f)
+                }
             )
         }
 
-        val normalizedEnergies = energies.map { (it / maxEnergy).coerceIn(0f, 1f) }
+        val normalizedEnergies =
+            energies.map { (it / maxEnergy).coerceIn(0f, 1f) }
+
         val localHistorySize = 8
         val minInterval = config.minBeatIntervalMs.coerceAtLeast(100L)
         val beats = mutableListOf<Long>()
@@ -89,32 +110,51 @@ class BeatDetector {
         for (i in normalizedEnergies.indices) {
             val startIdx = max(0, i - localHistorySize)
             val endIdx = min(normalizedEnergies.lastIndex, i + localHistorySize)
+
             var localAvg = 0f
             var windowCount = 0
+
             for (j in startIdx..endIdx) {
                 localAvg += normalizedEnergies[j]
                 windowCount++
             }
-            localAvg = if (windowCount > 0) localAvg / windowCount else 0f
+
+            localAvg = if (windowCount > 0) {
+                localAvg / windowCount
+            } else {
+                0f
+            }
 
             val currentEnergy = normalizedEnergies[i]
-            val isLocalPeak = (i == 0 || currentEnergy >= normalizedEnergies[i - 1]) &&
-                (i == normalizedEnergies.lastIndex || currentEnergy >= normalizedEnergies[i + 1])
+
+            val isLocalPeak =
+                (i == 0 || currentEnergy >= normalizedEnergies[i - 1]) &&
+                (i == normalizedEnergies.lastIndex ||
+                    currentEnergy >= normalizedEnergies[i + 1])
 
             val threshold = max(0.18f, localAvg * config.sensitivity)
+
             if (isLocalPeak && currentEnergy >= threshold) {
-                val timestampMs = ((i.toLong() * samplesPerWindow.toLong()) * 1_000L) / safeSampleRate.toLong()
+                val timestampMs =
+                    (i.toLong() * samplesPerWindow * 1_000L) /
+                        safeSampleRate.toLong()
+
                 val lastBeat = beats.lastOrNull()
-                if (lastBeat == null || (timestampMs - lastBeat) >= minInterval) {
+
+                if (lastBeat == null ||
+                    timestampMs - lastBeat >= minInterval
+                ) {
                     beats.add(timestampMs)
                 }
             }
         }
 
-        val estimatedBpm = estimateBpmFromBeats(beats, config.fallbackBpm)
         return BeatAnalysisResult(
             beatTimestampsMs = beats,
-            estimatedBpm = estimatedBpm,
+            estimatedBpm = estimateBpmFromBeats(
+                beats,
+                config.fallbackBpm
+            ),
             energyEnvelope = normalizedEnergies
         )
     }
@@ -126,16 +166,18 @@ class BeatDetector {
     ): List<Long> {
         val safeDuration = max(0L, durationMs)
         val safeBpm = bpm.coerceIn(50, 240)
+
         if (safeDuration <= 0L) return emptyList()
 
-        val intervalMs = max(150L, 60_000L / safeBpm.toLong())
-        val start = max(0L, offsetMs)
+        val intervalMs = max(150L, 60_000L / safeBpm)
         val result = mutableListOf<Long>()
-        var current = start
+        var current = max(0L, offsetMs)
+
         while (current <= safeDuration) {
             result.add(current)
             current += intervalMs
         }
+
         return result
     }
 
@@ -143,21 +185,32 @@ class BeatDetector {
         beatTimestampsMs: List<Long>,
         fallbackBpm: Int = 120
     ): Int {
-        if (beatTimestampsMs.size < 2) return fallbackBpm.coerceIn(50, 240)
+        if (beatTimestampsMs.size < 2) {
+            return fallbackBpm.coerceIn(50, 240)
+        }
 
         val intervals = mutableListOf<Long>()
+
         for (i in 1 until beatTimestampsMs.size) {
             val diff = beatTimestampsMs[i] - beatTimestampsMs[i - 1]
+
             if (diff in 220L..2_000L) {
                 intervals.add(diff)
             }
         }
-        if (intervals.isEmpty()) return fallbackBpm.coerceIn(50, 240)
+
+        if (intervals.isEmpty()) {
+            return fallbackBpm.coerceIn(50, 240)
+        }
 
         val avgIntervalMs = intervals.average()
-        if (avgIntervalMs <= 0.0) return fallbackBpm.coerceIn(50, 240)
+
+        if (avgIntervalMs <= 0.0) {
+            return fallbackBpm.coerceIn(50, 240)
+        }
 
         var rawBpm = 60_000.0 / avgIntervalMs
+
         while (rawBpm < 70.0) rawBpm *= 2.0
         while (rawBpm > 180.0) rawBpm /= 2.0
 
@@ -172,9 +225,23 @@ class BeatDetector {
         val merged = if (replaceExisting) {
             beatTimestampsMs.distinct().sorted()
         } else {
-            (timelineState.beatMarkersMs + beatTimestampsMs).distinct().sorted()
+            (
+                timelineState.beatMarkers.map { it.timeMs } +
+                    beatTimestampsMs
+                ).distinct().sorted()
         }
-        return timelineState.copy(beatMarkersMs = merged)
+
+        val markers = merged.map { timestamp ->
+            BeatMarker(
+                timeMs = timestamp,
+                label = "Beat",
+                isManual = false
+            )
+        }
+
+        return timelineState.copy(
+            beatMarkers = markers
+        )
     }
 
     fun nearestBeatMs(
@@ -183,7 +250,15 @@ class BeatDetector {
         snapThresholdMs: Long = 120L
     ): Long? {
         if (beatTimestampsMs.isEmpty()) return null
-        val closest = beatTimestampsMs.minByOrNull { abs(it - playheadMs) } ?: return null
-        return if (abs(closest - playheadMs) <= snapThresholdMs) closest else null
+
+        val closest = beatTimestampsMs.minByOrNull {
+            abs(it - playheadMs)
+        } ?: return null
+
+        return if (abs(closest - playheadMs) <= snapThresholdMs) {
+            closest
+        } else {
+            null
+        }
     }
 }
