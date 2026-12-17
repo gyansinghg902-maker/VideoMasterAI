@@ -1,9 +1,13 @@
+
 package com.djgyansingh.videomasterai.ai
 
 import com.djgyansingh.videomasterai.billing.BillingActionResult
 import com.djgyansingh.videomasterai.billing.BillingManager
 import com.djgyansingh.videomasterai.model.Clip
+import com.djgyansingh.videomasterai.model.LayerType
+import com.djgyansingh.videomasterai.model.MediaSourceType
 import com.djgyansingh.videomasterai.model.TimelineState
+import com.djgyansingh.videomasterai.model.TimelineTrack
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -44,7 +48,8 @@ class SmartCutAndAutoCaptionEngine(
         minSegmentDurationMs: Long = 1_200L,
         maxSegmentDurationMs: Long = 4_500L
     ): List<SmartCutSegment> {
-        val clipDuration = max(0L, clip.durationMs)
+        val clipDuration = clip.durationMs.coerceAtLeast(0L)
+
         if (clipDuration <= minSegmentDurationMs) {
             return if (clipDuration > 0L) {
                 listOf(
@@ -65,7 +70,7 @@ class SmartCutAndAutoCaptionEngine(
 
         val validBeats = beatTimestampsMs
             .map { it.coerceIn(0L, clipDuration) }
-            .filter { it >= safeMin && it <= (clipDuration - safeMin) }
+            .filter { it >= safeMin && it <= clipDuration - safeMin }
             .distinct()
             .sorted()
 
@@ -74,15 +79,18 @@ class SmartCutAndAutoCaptionEngine(
 
         for (beat in validBeats) {
             val delta = beat - currentStart
-            if (delta >= safeMin && delta <= safeMax) {
+
+            if (delta in safeMin..safeMax) {
                 cutPoints.add(beat)
                 currentStart = beat
             } else if (delta > safeMax) {
                 var cursor = currentStart + safeMax
+
                 while (cursor < beat - safeMin) {
                     cutPoints.add(cursor)
                     cursor += safeMax
                 }
+
                 if (beat - cutPoints.last() >= safeMin) {
                     cutPoints.add(beat)
                     currentStart = beat
@@ -93,25 +101,36 @@ class SmartCutAndAutoCaptionEngine(
         while (clipDuration - cutPoints.last() > safeMax) {
             cutPoints.add(cutPoints.last() + safeMax)
         }
+
         cutPoints.add(clipDuration)
 
         val distinctPoints = cutPoints.distinct().sorted()
         val segments = mutableListOf<SmartCutSegment>()
-        val transitions = listOf("GLITCH", "ZOOM_IN", "PURPLE_FLASH", "SLIDE_LEFT")
+        val transitions = listOf(
+            "GLITCH",
+            "ZOOM_IN",
+            "PURPLE_FLASH",
+            "SLIDE_LEFT"
+        )
 
         for (i in 0 until distinctPoints.lastIndex) {
             val start = distinctPoints[i]
             val end = distinctPoints[i + 1]
+
             if (end - start < 250L && segments.isNotEmpty()) {
-                val prev = segments.removeAt(segments.lastIndex)
-                segments.add(prev.copy(endMs = end))
+                val previous = segments.removeAt(segments.lastIndex)
+                segments.add(previous.copy(endMs = end))
             } else {
                 segments.add(
                     SmartCutSegment(
                         startMs = start,
                         endMs = end,
                         suggestedTransition = transitions[i % transitions.size],
-                        reason = if (validBeats.contains(end)) "Beat sync cut" else "Pacing split"
+                        reason = if (validBeats.contains(end)) {
+                            "Beat sync cut"
+                        } else {
+                            "Pacing split"
+                        }
                     )
                 )
             }
@@ -126,10 +145,14 @@ class SmartCutAndAutoCaptionEngine(
         maxWordsPerCaption: Int = 5
     ): List<AutoCaptionSegment> {
         val cleanText = transcript.trim()
-        val safeDuration = max(1_000L, totalDurationMs)
+        val safeDuration = totalDurationMs.coerceAtLeast(1_000L)
+
         if (cleanText.isEmpty()) return emptyList()
 
-        val words = cleanText.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val words = cleanText
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+
         if (words.isEmpty()) return emptyList()
 
         val chunkSize = maxWordsPerCaption.coerceIn(2, 10)
@@ -137,12 +160,20 @@ class SmartCutAndAutoCaptionEngine(
         val slotDuration = max(700L, safeDuration / chunks.size)
 
         return chunks.mapIndexed { index, chunkWords ->
-            val start = min(safeDuration - 300L, index * slotDuration)
+            val start = min(
+                safeDuration - 300L,
+                index * slotDuration
+            ).coerceAtLeast(0L)
+
             val end = if (index == chunks.lastIndex) {
                 safeDuration
             } else {
-                min(safeDuration, max(start + 500L, (index + 1) * slotDuration))
+                min(
+                    safeDuration,
+                    max(start + 500L, (index + 1) * slotDuration)
+                )
             }
+
             val captionText = chunkWords.joinToString(" ")
             val longestWord = chunkWords.maxByOrNull { it.length }
 
@@ -162,19 +193,37 @@ class SmartCutAndAutoCaptionEngine(
     ): TimelineState {
         if (captions.isEmpty()) return state
 
-        val captionClips = captions.map { seg ->
-            val start = max(0L, baseStartOffsetMs + seg.startTimeMs)
-            val end = max(start + 300L, baseStartOffsetMs + seg.endTimeMs)
+        val existingTextTrack = state.tracks.firstOrNull {
+            it.layerType == LayerType.TEXT &&
+                it.title.equals("Auto Captions", ignoreCase = true)
+        }
+
+        val targetTrackId = existingTextTrack?.id
+            ?: "track_captions_${UUID.randomUUID()}"
+
+        val captionClips = captions.map { segment ->
+            val start = max(
+                0L,
+                baseStartOffsetMs + segment.startTimeMs
+            )
+
+            val end = max(
+                start + 300L,
+                baseStartOffsetMs + segment.endTimeMs
+            )
+
             Clip(
-                id = "cap_${seg.id}",
-                label = seg.text,
+                id = "cap_${segment.id}",
+                trackId = targetTrackId,
+                layerType = LayerType.TEXT,
+                sourceType = MediaSourceType.GENERATED_AI,
+                sourceUri = "",
+                label = segment.text,
                 startTimeMs = start,
-                endTimeMs = end,
                 durationMs = end - start
             )
         }
 
-        val existingTextTrack = state.tracks.firstOrNull { it.label.equals("Auto Captions", ignoreCase = true) }
         val updatedTracks = if (existingTextTrack != null) {
             state.tracks.map { track ->
                 if (track.id == existingTextTrack.id) {
@@ -184,14 +233,24 @@ class SmartCutAndAutoCaptionEngine(
                 }
             }
         } else {
-            state.tracks + state.tracks.first().copy(
-                id = "track_captions_${UUID.randomUUID()}",
-                label = "Auto Captions",
+            state.tracks + TimelineTrack(
+                id = targetTrackId,
+                layerType = LayerType.TEXT,
+                index = state.tracks.size,
+                title = "Auto Captions",
                 clips = captionClips
             )
         }
 
-        return state.copy(tracks = updatedTracks)
+        val newTotalDuration = max(
+            state.totalDurationMs,
+            captionClips.maxOfOrNull { it.endTimeMs } ?: 0L
+        )
+
+        return state.copy(
+            tracks = updatedTracks,
+            totalDurationMs = newTotalDuration
+        )
     }
 
     fun runSmartCutAndCaption(
@@ -201,7 +260,10 @@ class SmartCutAndAutoCaptionEngine(
         creditCost: Int = 1
     ): SmartCutAndCaptionResult {
         val safeCost = creditCost.coerceAtLeast(0)
-        val actualCreditsUsed = when (val billingResult = billingManager.consumeCredits(safeCost)) {
+
+        val actualCreditsUsed = when (
+            val billingResult = billingManager.consumeCredits(safeCost)
+        ) {
             is BillingActionResult.InsufficientCredits -> {
                 return SmartCutAndCaptionResult(
                     errorMessage = "Insufficient credits: required ${billingResult.requiredCredits}, available ${billingResult.currentCredits}"
@@ -209,14 +271,23 @@ class SmartCutAndAutoCaptionEngine(
             }
 
             is BillingActionResult.Failure -> {
-                return SmartCutAndCaptionResult(errorMessage = billingResult.message)
+                return SmartCutAndCaptionResult(
+                    errorMessage = billingResult.message
+                )
             }
 
-            is BillingActionResult.Granted -> if (billingResult.isUnlimited) 0 else safeCost
+            is BillingActionResult.Granted -> {
+                if (billingResult.isUnlimited) 0 else safeCost
+            }
+
             is BillingActionResult.PurchaseSuccess -> safeCost
         }
 
-        val cuts = generateSmartCuts(clip = clip, beatTimestampsMs = beatTimestampsMs)
+        val cuts = generateSmartCuts(
+            clip = clip,
+            beatTimestampsMs = beatTimestampsMs
+        )
+
         val captions = generateAutoCaptions(
             transcript = transcript,
             totalDurationMs = clip.durationMs.coerceAtLeast(1_000L)
@@ -225,8 +296,7 @@ class SmartCutAndAutoCaptionEngine(
         return SmartCutAndCaptionResult(
             cutSegments = cuts,
             captionSegments = captions,
-            creditsUsed = actualCreditsUsed,
-            errorMessage = null
+            creditsUsed = actualCreditsUsed
         )
     }
 }
