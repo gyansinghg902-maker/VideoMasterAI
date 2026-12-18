@@ -1,476 +1,423 @@
-
 package com.djgyansingh.videomasterai
 
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.djgyansingh.videomasterai.auth.FirebaseAuthService
-import com.djgyansingh.videomasterai.ui.components.BrandHeader
-import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
+import com.djgyansingh.videomasterai.ui.BrandHeader
+import com.djgyansingh.videomasterai.ui.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
+import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import kotlinx.coroutines.delay
-import org.json.JSONObject
 
-private data class PaymentPlan(
-    val id: String,
-    val name: String,
-    val price: String,
-    val benefit: String
-)
-
-private val paymentPlans = listOf(
-    PaymentPlan("p_20", "Starter", "₹20", "5 Credits"),
-    PaymentPlan("p_50", "Basic", "₹50", "15 Credits"),
-    PaymentPlan("p_100", "Pro", "₹100", "30 Credits"),
-    PaymentPlan("p_150", "Premium", "₹150", "60 Credits"),
-    PaymentPlan("p_200", "Monthly", "₹200", "30 Days Unlimited"),
-    PaymentPlan("p_999", "Yearly", "₹999", "365 Days Unlimited")
-)
+private val Purple = Color(0xFF8B5CF6)
+private val DarkBackground = Color(0xFF100B1D)
+private val PanelBackground = Color(0xFF211832)
 
 @Composable
 fun VideoMasterRoot(
     vm: EditorViewModel = viewModel()
 ) {
-    val context = LocalContext.current
     val state by vm.uiState.collectAsState()
 
     var showSplash by remember { mutableStateOf(true) }
-
     var authenticated by remember {
         mutableStateOf(FirebaseAuthService.isLoggedIn())
     }
 
     var credits by remember { mutableIntStateOf(5) }
     var activePlan by remember { mutableStateOf("free") }
-    var isOwner by remember { mutableStateOf(false) }
-    var unlimited by remember { mutableStateOf(false) }
-    var creditMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        vm.attachContextAndLoadPersistedDrafts(context)
         delay(1200)
         showSplash = false
     }
 
-    fun refreshCredits() {
-        BackendApi.getCredits { response ->
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    val json = JSONObject(response)
-
-                    if (json.has("credits")) {
-                        credits = json.optInt("credits", 0)
-                        activePlan = json.optString("activePlan", "free")
-                        isOwner = json.optBoolean("isOwner", false)
-                        unlimited = json.optBoolean("unlimited", false)
-                        creditMessage = ""
-                    } else {
-                        creditMessage = json.optString(
-                            "error",
-                            response
-                        )
-                    }
-                } catch (_: Exception) {
-                    creditMessage = response.ifBlank {
-                        "Credits response error"
-                    }
-                }
-            }
-        }
-    }
-
     LaunchedEffect(authenticated) {
         if (authenticated) {
-            refreshCredits()
-        } else {
-            credits = 5
-            activePlan = "free"
-            isOwner = false
-            unlimited = false
-            creditMessage = ""
+            FirebaseAuthService.getUserCredits { result, _ ->
+                credits = result
+            }
         }
     }
 
-    if (showSplash) {
-        StudioSplashOverlay()
-        return
-    }
+    when {
+        showSplash -> {
+            StudioSplashOverlay()
+        }
 
-    if (!authenticated) {
-        FirebaseLoginScreen(
-            onLoginSuccess = {
-                authenticated = true
-            }
-        )
-        return
-    }
+        !authenticated -> {
+            FirebaseLoginScreen(
+                onLoginSuccess = {
+                    authenticated = true
+                }
+            )
+        }
 
-    Scaffold(
-        topBar = {
-            Column {
-                BrandHeader(
-                    credits = credits,
-                    activePlan = activePlan,
-                    isOnline = true
-                )
+        else -> {
+            Scaffold(
+                containerColor = DarkBackground,
+                topBar = {
+                    BrandHeader(
+                        credits = credits,
+                        activePlan = activePlan,
+                        isOnline = true
+                    )
+                }
+            ) { padding ->
 
-                if (isOwner && unlimited) {
-                    Card(
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(DarkBackground)
+                        .padding(padding)
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp)
+                        TextButton(
+                            onClick = {
+                                FirebaseAuthService.signOut()
+                                authenticated = false
+                                credits = 5
+                                activePlan = "free"
+                            }
                         ) {
                             Text(
-                                text = "DJ GYAN SINGH",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-
-                            Text(
-                                text = "OWNER ACCESS",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-
-                            Text(
-                                text = "Lifetime Free • Unlimited AI Access",
-                                style = MaterialTheme.typography.bodyMedium
+                                text = "Logout",
+                                color = Color.White
                             )
                         }
                     }
-                }
 
-                if (creditMessage.isNotBlank()) {
-                    Text(
-                        text = creditMessage,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(12.dp)
+                    EditorScreen(
+                        state = state,
+                        vm = vm,
+                        onBack = {},
+                        onExport = {}
                     )
-                }
-
-                if (!isOwner) {
-                    Text(
-                        text = "BUY CREDITS & PLANS",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(
-                            start = 16.dp,
-                            top = 8.dp,
-                            bottom = 6.dp
-                        )
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 190.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        paymentPlans.forEach { plan ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = plan.name,
-                                            style = MaterialTheme.typography.titleSmall
-                                        )
-
-                                        Text(
-                                            text = "${plan.price} • ${plan.benefit}",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-
-                                    Text(
-                                        text = "PAYMENT SETUP PENDING",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = {
-                            FirebaseAuthService.signOut()
-                            authenticated = false
-                        }
-                    ) {
-                        Icon(
-                            Icons.Default.Logout,
-                            contentDescription = "Logout"
-                        )
-
-                        Spacer(Modifier.width(5.dp))
-                        Text("Logout")
-                    }
                 }
             }
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            EditorScreen(
-                onBack = {},
-                onExport = {
-                    vm.exportToMp4(
-                        context = context,
-                        resolution = state.settings.defaultResolution
-                    )
-                }
-            )
         }
     }
 }
 
 @Composable
-fun FirebaseLoginScreen(
+private fun FirebaseLoginScreen(
     onLoginSuccess: () -> Unit
 ) {
-    var isSignup by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf(false) }
 
-    Column(
+    var isSignUp by remember { mutableStateOf(false) }
+    var isForgotPassword by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+
+    var message by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .background(DarkBackground),
+        contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(
-                id = R.drawable.dj_gyan_singh_logo
-            ),
-            contentDescription = "DJ Gyan Singh Original Logo",
-            modifier = Modifier.size(120.dp)
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            "VIDEO MASTER AI",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        Text(
-            "by DJ Gyan Singh",
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(Modifier.height(28.dp))
-
-        Text(
-            if (isSignup) "Create Your Account" else "Welcome Back",
-            style = MaterialTheme.typography.headlineSmall
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        if (isSignup) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Full Name") },
-                leadingIcon = {
-                    Icon(Icons.Default.Person, contentDescription = null)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(12.dp))
-        }
-
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email Address") },
-            leadingIcon = {
-                Icon(Icons.Default.Email, contentDescription = null)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password") },
-            leadingIcon = {
-                Icon(Icons.Default.Lock, contentDescription = null)
-            },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        if (message.isNotBlank()) {
-            Text(
-                text = message,
-                color = if (errorMessage) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                }
-            )
-
-            Spacer(Modifier.height(12.dp))
-        }
-
-        Button(
-            onClick = {
-                if (loading) return@Button
-
-                loading = true
-                message = ""
-
-                if (isSignup) {
-                    FirebaseAuthService.signUp(
-                        name = name,
-                        email = email,
-                        password = password
-                    ) { success, result ->
-                        loading = false
-                        message = result
-                        errorMessage = !success
-
-                        if (success) {
-                            onLoginSuccess()
-                        }
-                    }
-                } else {
-                    FirebaseAuthService.signIn(
-                        email = email,
-                        password = password
-                    ) { success, result ->
-                        loading = false
-                        message = result
-                        errorMessage = !success
-
-                        if (success) {
-                            onLoginSuccess()
-                        }
-                    }
-                }
-            },
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
-            enabled = !loading
+                .padding(22.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Text(
-                    if (isSignup) "CREATE ACCOUNT" else "LOGIN"
-                )
-            }
-        }
 
-        Spacer(Modifier.height(12.dp))
-
-        TextButton(
-            onClick = {
-                isSignup = !isSignup
-                message = ""
-                errorMessage = false
-            }
-        ) {
-            Text(
-                if (isSignup) {
-                    "Already have an account? Login"
-                } else {
-                    "New user? Create Account"
-                }
+            Image(
+                painter = painterResource(
+                    id = R.drawable.dj_gyan_singh_logo
+                ),
+                contentDescription = "DJ Gyan Singh Logo",
+                modifier = Modifier.size(125.dp)
             )
-        }
 
-        if (!isSignup) {
-            TextButton(
-                onClick = {
-                    if (email.isBlank()) {
-                        message = "Enter your email first"
-                        errorMessage = true
-                    } else {
-                        loading = true
+            Spacer(modifier = Modifier.height(14.dp))
 
-                        FirebaseAuthService.resetPassword(email) {
-                            success, result ->
-                            loading = false
-                            message = result
-                            errorMessage = !success
+            Text(
+                text = "Video Master AI",
+                color = Color.White,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                text = "Video Editor and AI Studio by DJ Gyan Singh",
+                color = Color.LightGray,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Spacer(modifier = Modifier.height(25.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = PanelBackground
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+
+                    Text(
+                        text = when {
+                            isForgotPassword -> "Reset Password"
+                            isSignUp -> "Create Account"
+                            else -> "Welcome Back"
+                        },
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    if (isSignUp && !isForgotPassword) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Full Name") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Person, null)
+                            },
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Email Address") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Email, null)
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email
+                        ),
+                        singleLine = true
+                    )
+
+                    if (!isForgotPassword) {
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Password") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Lock, null)
+                            },
+                            visualTransformation =
+                                PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password
+                            ),
+                            singleLine = true
+                        )
+                    }
+
+                    if (!isSignUp && !isForgotPassword) {
+                        TextButton(
+                            onClick = {
+                                isForgotPassword = true
+                                message = ""
+                            },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text(
+                                "Forgot Password?",
+                                color = Purple
+                            )
                         }
                     }
-                },
-                enabled = !loading
-            ) {
-                Text("Forgot Password?")
+
+                    if (message.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = message,
+                            color = if (isError) {
+                                Color(0xFFFF7777)
+                            } else {
+                                Color(0xFF8BE9A5)
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Button(
+                        onClick = {
+                            if (email.isBlank()) {
+                                message = "Email भरें"
+                                isError = true
+                                return@Button
+                            }
+
+                            if (!isForgotPassword && password.isBlank()) {
+                                message = "Password भरें"
+                                isError = true
+                                return@Button
+                            }
+
+                            if (isSignUp && name.isBlank()) {
+                                message = "Name भरें"
+                                isError = true
+                                return@Button
+                            }
+
+                            loading = true
+                            message = ""
+
+                            when {
+                                isForgotPassword -> {
+                                    FirebaseAuthService.resetPassword(email) {
+                                            success, result ->
+                                        loading = false
+                                        isError = !success
+                                        message = result.toString()
+                                        if (success) {
+                                            isForgotPassword = false
+                                        }
+                                    }
+                                }
+
+                                isSignUp -> {
+                                    FirebaseAuthService.signUp(
+                                        name,
+                                        email,
+                                        password
+                                    ) { success, result ->
+                                        loading = false
+                                        isError = !success
+                                        message = result.toString()
+
+                                        if (success) {
+                                            onLoginSuccess()
+                                        }
+                                    }
+                                }
+
+                                else -> {
+                                    FirebaseAuthService.signIn(
+                                        email,
+                                        password
+                                    ) { success, result ->
+                                        loading = false
+                                        isError = !success
+                                        message = result.toString()
+
+                                        if (success) {
+                                            onLoginSuccess()
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        enabled = !loading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Purple
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = when {
+                                    isForgotPassword -> "Send Reset Link"
+                                    isSignUp -> "Create Account"
+                                    else -> "Login"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    TextButton(
+                        onClick = {
+                            when {
+                                isForgotPassword -> {
+                                    isForgotPassword = false
+                                }
+
+                                else -> {
+                                    isSignUp = !isSignUp
+                                }
+                            }
+                            message = ""
+                        }
+                    ) {
+                        Text(
+                            text = when {
+                                isForgotPassword ->
+                                    "Back to Login"
+
+                                isSignUp ->
+                                    "Already have an account? Login"
+
+                                else ->
+                                    "New user? Create Account"
+                            },
+                            color = Purple
+                        )
+                    }
+                }
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "© DJ Gyan Singh",
+                color = Color.Gray,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
-
-        Spacer(Modifier.height(20.dp))
-
-        Text(
-            "New accounts receive 5 free credits.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }
