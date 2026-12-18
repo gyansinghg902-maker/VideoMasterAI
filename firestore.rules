@@ -1,0 +1,76 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Owner Firebase UID
+    function isOwner() {
+      return request.auth != null
+        && request.auth.uid == "1EJ2bv2NlShQFagvjwqKQvKLLKp1";
+    }
+
+    // Logged-in user
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // User can access only own profile
+    match /users/{userId} {
+
+      allow read: if isSignedIn()
+        && (request.auth.uid == userId || isOwner());
+
+      // New users get only basic free profile.
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.role == "user"
+        && request.resource.data.activePlan == "free"
+        && request.resource.data.credits == 5;
+
+      // Users cannot change credits, plans, roles or UID.
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.credits == resource.data.credits
+        && request.resource.data.activePlan == resource.data.activePlan
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly(["name", "photoUrl", "updatedAt"]);
+
+      // No client-side profile deletion.
+      allow delete: if false;
+    }
+
+    // All payment records are backend-controlled.
+    match /payments/{paymentId} {
+      allow read: if isSignedIn()
+        && (resource.data.uid == request.auth.uid || isOwner());
+
+      allow write: if false;
+    }
+
+    // Subscription records are backend-controlled.
+    match /subscriptions/{subscriptionId} {
+      allow read: if isSignedIn()
+        && (resource.data.uid == request.auth.uid || isOwner());
+
+      allow write: if false;
+    }
+
+    // AI credit transactions are backend-controlled.
+    match /credit_transactions/{transactionId} {
+      allow read: if isSignedIn()
+        && (resource.data.uid == request.auth.uid || isOwner());
+
+      allow write: if false;
+    }
+
+    // Default deny for all other collections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
