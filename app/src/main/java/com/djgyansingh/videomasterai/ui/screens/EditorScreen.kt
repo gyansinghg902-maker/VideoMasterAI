@@ -20,7 +20,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.Density
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
 import com.djgyansingh.videomasterai.ui.LivePreviewBox
@@ -52,7 +51,6 @@ fun EditorScreen(
         editorViewModel.attachContextAndLoadPersistedDrafts(context)
     }
 
-    // Selected video बदलने पर Preview reset
     LaunchedEffect(selectedClip?.id) {
         isPlaying = false
         previewPositionMs = selectedClip?.trimStartMs ?: 0L
@@ -93,14 +91,16 @@ fun EditorScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Video Master AI",
+                    text = "Video Master AI",
                     style = MaterialTheme.typography.titleLarge
                 )
 
-                TextButton(onClick = {
-                    isPlaying = false
-                    onBack()
-                }) {
+                TextButton(
+                    onClick = {
+                        isPlaying = false
+                        onBack()
+                    }
+                ) {
                     Text("Back")
                 }
             }
@@ -119,7 +119,7 @@ fun EditorScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // REAL-TIME VIDEO PREVIEW
+            // VIDEO PREVIEW
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -173,7 +173,10 @@ fun EditorScreen(
                         isPlaying = !isPlaying
                     }
                 ) {
-                    Text(if (isPlaying) "❚❚ Pause" else "▶ Play")
+                    Text(
+                        if (isPlaying) "❚❚ Pause"
+                        else "▶ Play"
+                    )
                 }
 
                 TextButton(
@@ -190,8 +193,7 @@ fun EditorScreen(
 
             // TIME DISPLAY
             Text(
-                text = "${formatTime(previewPositionMs)} / " +
-                    formatTime(previewDurationMs),
+                text = "${formatTime(previewPositionMs)} / ${formatTime(previewDurationMs)}",
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 style = MaterialTheme.typography.labelMedium
             )
@@ -252,9 +254,7 @@ fun EditorScreen(
                                         dragDistance += dragAmount.y
                                     },
                                     onDragEnd = {
-                                        val rowHeightPx =
-                                            76.dp.toPx()
-
+                                        val rowHeightPx = 76.dp.toPx()
                                         val steps = (
                                             dragDistance / rowHeightPx
                                         ).roundToInt()
@@ -313,8 +313,7 @@ fun EditorScreen(
                                 )
 
                                 Text(
-                                    "${formatTime(clip.trimStartMs)} - " +
-                                        formatTime(clip.trimEndMs),
+                                    "${formatTime(clip.trimStartMs)} - ${formatTime(clip.trimEndMs)}",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -445,16 +444,10 @@ fun EditorScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // EXPORT
+            // EXPORT - actual export is handled by VideoMasterRoot
             Button(
                 onClick = {
                     isPlaying = false
-
-                    editorViewModel.exportToMp4(
-                        context = context,
-                        resolution = state.settings.defaultResolution
-                    )
-
                     onExport()
                 },
                 enabled = state.clips.isNotEmpty() && !state.exporting,
@@ -463,10 +456,8 @@ fun EditorScreen(
                     .height(50.dp)
             ) {
                 Text(
-                    if (state.exporting)
-                        "Exporting..."
-                    else
-                        "Export Video"
+                    if (state.exporting) "Exporting..."
+                    else "Export Video"
                 )
             }
 
