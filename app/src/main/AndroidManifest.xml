@@ -2,6 +2,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Internet -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -14,18 +15,18 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 
-    <!-- Recording and Camera -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Camera and Recording -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:allowBackup="true"
-        android:label="Video Master AI"
         android:icon="@drawable/dj_gyan_singh_logo"
         android:roundIcon="@drawable/dj_gyan_singh_logo"
+        android:label="Video Master AI"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="false"
-        android:theme="@style/Theme.VideoMasterAI">
+        android:theme="@style/Theme.VideoMasterAI"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
@@ -49,7 +50,6 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
-
         </provider>
 
     </application>
