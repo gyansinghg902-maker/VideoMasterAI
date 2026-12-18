@@ -9,11 +9,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 object FirebaseAuthService {
 
-    private const val OWNER_UID =
-        "1EJ2bv2NlShQFagvjwqKQvKLLKp1"
+    private const val OWNER_EMAIL = "gyansinghg902@gmail.com"
 
-    private const val FREE_STARTER_CREDITS = 5
-    private const val OWNER_UNLIMITED_CREDITS = Int.MAX_VALUE
+    private const val DEFAULT_USER_CREDITS = 5
 
     private val auth: FirebaseAuth by lazy {
         FirebaseAuth.getInstance()
@@ -27,12 +25,27 @@ object FirebaseAuthService {
 
     fun isLoggedIn(): Boolean = auth.currentUser != null
 
+    // Owner verification
     fun isOwner(): Boolean {
-        return auth.currentUser?.uid == OWNER_UID
+        val user = auth.currentUser ?: return false
+
+        return user.isEmailVerified &&
+            user.email?.equals(
+                OWNER_EMAIL,
+                ignoreCase = true
+            ) == true
     }
 
-    fun getActivePlan(): String {
-        return if (isOwner()) "owner_unlimited" else "free"
+    // Owner gets unlimited credits
+    fun getEffectiveCredits(
+        onResult: (Int?, String?) -> Unit
+    ) {
+        if (isOwner()) {
+            onResult(Int.MAX_VALUE, null)
+            return
+        }
+
+        getUserCredits(onResult)
     }
 
     fun signUp(
@@ -79,16 +92,17 @@ object FirebaseAuthService {
                 return@addOnCompleteListener
             }
 
-            val owner = user.uid == OWNER_UID
+            val owner = safeEmail.equals(
+                OWNER_EMAIL,
+                ignoreCase = true
+            )
 
             val profile = hashMapOf<String, Any>(
                 "uid" to user.uid,
                 "name" to safeName,
                 "email" to safeEmail,
-                "role" to if (owner) "owner" else "user",
-                "credits" to if (owner) OWNER_UNLIMITED_CREDITS
-                    else FREE_STARTER_CREDITS,
-                "activePlan" to if (owner) "owner_unlimited" else "free",
+                "credits" to if (owner) 0 else DEFAULT_USER_CREDITS,
+                "activePlan" to if (owner) "owner" else "free",
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
@@ -96,11 +110,14 @@ object FirebaseAuthService {
                 .document(user.uid)
                 .set(profile)
                 .addOnSuccessListener {
-                    onResult(
-                        true,
-                        if (owner) "Owner account ready. Unlimited access."
-                        else "Account successfully create ho gaya."
-                    )
+
+                    user.sendEmailVerification()
+                        .addOnCompleteListener {
+                            onResult(
+                                true,
+                                "Account created. Email verification link bhej diya gaya hai."
+                            )
+                        }
                 }
                 .addOnFailureListener { error ->
                     onResult(
@@ -130,19 +147,30 @@ object FirebaseAuthService {
             password
         ).addOnCompleteListener { task ->
 
-            if (task.isSuccessful) {
-                onResult(
-                    true,
-                    if (isOwner())
-                        "Owner Login Successful. Unlimited Access."
-                    else
-                        "Login successful."
-                )
-            } else {
+            if (!task.isSuccessful) {
                 onResult(
                     false,
                     task.exception?.localizedMessage ?: "Login failed."
                 )
+                return@addOnCompleteListener
+            }
+
+            val user = auth.currentUser
+
+            if (user == null) {
+                onResult(false, "User nahi mila.")
+                return@addOnCompleteListener
+            }
+
+            user.reload().addOnCompleteListener {
+                if (isOwner() && !user.isEmailVerified) {
+                    onResult(
+                        false,
+                        "Owner account ke liye email verification zaroori hai."
+                    )
+                } else {
+                    onResult(true, "Login successful.")
+                }
             }
         }
     }
@@ -160,17 +188,36 @@ object FirebaseAuthService {
 
         auth.sendPasswordResetEmail(safeEmail)
             .addOnCompleteListener { task ->
-
                 if (task.isSuccessful) {
+                    onResult(true, "Password reset email bhej diya gaya hai.")
+                } else {
                     onResult(
-                        true,
-                        "Password reset email bhej diya gaya hai."
+                        false,
+                        task.exception?.localizedMessage ?: "Reset failed."
                     )
+                }
+            }
+    }
+
+    fun sendEmailVerification(
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val user = auth.currentUser
+
+        if (user == null) {
+            onResult(false, "User login nahi hai.")
+            return
+        }
+
+        user.sendEmailVerification()
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    onResult(true, "Verification email bhej diya gaya hai.")
                 } else {
                     onResult(
                         false,
                         task.exception?.localizedMessage
-                            ?: "Password reset failed."
+                            ?: "Verification failed."
                     )
                 }
             }
@@ -191,7 +238,7 @@ object FirebaseAuthService {
         }
 
         if (isOwner()) {
-            onResult(OWNER_UNLIMITED_CREDITS, null)
+            onResult(Int.MAX_VALUE, null)
             return
         }
 
@@ -209,10 +256,7 @@ object FirebaseAuthService {
 
                 onResult(
                     credits,
-                    if (credits == null)
-                        "Credits data nahi mila."
-                    else
-                        null
+                    if (credits == null) "Credits data nahi mila." else null
                 )
             }
             .addOnFailureListener { error ->
