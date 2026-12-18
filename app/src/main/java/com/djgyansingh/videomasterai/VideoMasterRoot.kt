@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -59,59 +62,33 @@ fun VideoMasterRoot(
     var activePlan by remember { mutableStateOf("free") }
     var isOwner by remember { mutableStateOf(false) }
     var unlimited by remember { mutableStateOf(false) }
-
     var creditMessage by remember { mutableStateOf("") }
 
-    LaunchedEffect(context) {
-        vm.attachContextAndLoadPersistedDrafts(context)
-    }
-
-    // Splash
     LaunchedEffect(Unit) {
+        vm.attachContextAndLoadPersistedDrafts(context)
         delay(1200)
         showSplash = false
     }
 
-    // Credits and Owner verification
     fun refreshCredits() {
         BackendApi.getCredits { response ->
-
             Handler(Looper.getMainLooper()).post {
-
                 try {
                     val json = JSONObject(response)
 
                     if (json.has("credits")) {
-
                         credits = json.optInt("credits", 0)
-
-                        activePlan = json.optString(
-                            "activePlan",
-                            "free"
-                        )
-
-                        isOwner = json.optBoolean(
-                            "isOwner",
-                            false
-                        )
-
-                        unlimited = json.optBoolean(
-                            "unlimited",
-                            false
-                        )
-
+                        activePlan = json.optString("activePlan", "free")
+                        isOwner = json.optBoolean("isOwner", false)
+                        unlimited = json.optBoolean("unlimited", false)
                         creditMessage = ""
-
                     } else {
-
                         creditMessage = json.optString(
                             "error",
                             response
                         )
                     }
-
                 } catch (_: Exception) {
-
                     creditMessage = response.ifBlank {
                         "Credits response error"
                     }
@@ -128,6 +105,7 @@ fun VideoMasterRoot(
             activePlan = "free"
             isOwner = false
             unlimited = false
+            creditMessage = ""
         }
     }
 
@@ -148,22 +126,19 @@ fun VideoMasterRoot(
     Scaffold(
         topBar = {
             Column {
-
                 BrandHeader(
                     credits = credits,
                     activePlan = activePlan,
                     isOnline = true
                 )
 
-                // Owner Access
                 if (isOwner && unlimited) {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor =
-                                MaterialTheme.colorScheme.primaryContainer
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
                         )
                     ) {
                         Column(
@@ -187,7 +162,6 @@ fun VideoMasterRoot(
                     }
                 }
 
-                // Normal user credits
                 if (creditMessage.isNotBlank()) {
                     Text(
                         text = creditMessage,
@@ -196,9 +170,7 @@ fun VideoMasterRoot(
                     )
                 }
 
-                // Payment plans only for normal users
                 if (!isOwner) {
-
                     Text(
                         text = "BUY CREDITS & PLANS",
                         style = MaterialTheme.typography.titleMedium,
@@ -213,16 +185,11 @@ fun VideoMasterRoot(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 190.dp)
-                            .verticalScroll(
-                                rememberScrollState()
-                            )
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 12.dp),
-                        verticalArrangement =
-                            Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-
                         paymentPlans.forEach { plan ->
-
                             Card(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -230,34 +197,27 @@ fun VideoMasterRoot(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(12.dp),
-                                    verticalAlignment =
-                                        Alignment.CenterVertically,
-                                    horizontalArrangement =
-                                        Arrangement.SpaceBetween
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-
                                     Column(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
-                                            plan.name,
-                                            style = MaterialTheme
-                                                .typography.titleSmall
+                                            text = plan.name,
+                                            style = MaterialTheme.typography.titleSmall
                                         )
 
                                         Text(
-                                            "${plan.price} • ${plan.benefit}",
-                                            style = MaterialTheme
-                                                .typography.bodySmall
+                                            text = "${plan.price} • ${plan.benefit}",
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
 
                                     Text(
                                         text = "PAYMENT SETUP PENDING",
-                                        style = MaterialTheme
-                                            .typography.labelSmall,
-                                        color = MaterialTheme.colorScheme
-                                            .secondary
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                             }
@@ -265,7 +225,6 @@ fun VideoMasterRoot(
                     }
                 }
 
-                // Logout
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -276,11 +235,6 @@ fun VideoMasterRoot(
                         onClick = {
                             FirebaseAuthService.signOut()
                             authenticated = false
-                            credits = 5
-                            activePlan = "free"
-                            isOwner = false
-                            unlimited = false
-                            creditMessage = ""
                         }
                     ) {
                         Icon(
@@ -289,24 +243,19 @@ fun VideoMasterRoot(
                         )
 
                         Spacer(Modifier.width(5.dp))
-
                         Text("Logout")
                     }
                 }
             }
         }
     ) { padding ->
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-
             EditorScreen(
-                onBack = {
-                    // Main editor back action
-                },
+                onBack = {},
                 onExport = {
                     vm.exportToMp4(
                         context = context,
@@ -322,34 +271,13 @@ fun VideoMasterRoot(
 fun FirebaseLoginScreen(
     onLoginSuccess: () -> Unit
 ) {
-
-    var isSignup by remember {
-        mutableStateOf(false)
-    }
-
-    var name by remember {
-        mutableStateOf("")
-    }
-
-    var email by remember {
-        mutableStateOf("")
-    }
-
-    var password by remember {
-        mutableStateOf("")
-    }
-
-    var loading by remember {
-        mutableStateOf(false)
-    }
-
-    var message by remember {
-        mutableStateOf("")
-    }
-
-    var errorMessage by remember {
-        mutableStateOf(false)
-    }
+    var isSignup by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -359,7 +287,6 @@ fun FirebaseLoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-
         Image(
             painter = painterResource(
                 id = R.drawable.dj_gyan_singh_logo
@@ -383,21 +310,19 @@ fun FirebaseLoginScreen(
         Spacer(Modifier.height(28.dp))
 
         Text(
-            if (isSignup) "Create Your Account"
-            else "Welcome Back",
+            if (isSignup) "Create Your Account" else "Welcome Back",
             style = MaterialTheme.typography.headlineSmall
         )
 
         Spacer(Modifier.height(20.dp))
 
         if (isSignup) {
-
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Full Name") },
                 leadingIcon = {
-                    Icon(Icons.Default.Person, null)
+                    Icon(Icons.Default.Person, contentDescription = null)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
@@ -411,7 +336,7 @@ fun FirebaseLoginScreen(
             onValueChange = { email = it },
             label = { Text("Email Address") },
             leadingIcon = {
-                Icon(Icons.Default.Email, null)
+                Icon(Icons.Default.Email, contentDescription = null)
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
@@ -424,10 +349,9 @@ fun FirebaseLoginScreen(
             onValueChange = { password = it },
             label = { Text("Password") },
             leadingIcon = {
-                Icon(Icons.Default.Lock, null)
+                Icon(Icons.Default.Lock, contentDescription = null)
             },
-            visualTransformation =
-                PasswordVisualTransformation(),
+            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -435,13 +359,13 @@ fun FirebaseLoginScreen(
         Spacer(Modifier.height(18.dp))
 
         if (message.isNotBlank()) {
-
             Text(
-                message,
-                color = if (errorMessage)
+                text = message,
+                color = if (errorMessage) {
                     MaterialTheme.colorScheme.error
-                else
+                } else {
                     MaterialTheme.colorScheme.primary
+                }
             )
 
             Spacer(Modifier.height(12.dp))
@@ -449,20 +373,17 @@ fun FirebaseLoginScreen(
 
         Button(
             onClick = {
-
                 if (loading) return@Button
 
                 loading = true
                 message = ""
 
                 if (isSignup) {
-
                     FirebaseAuthService.signUp(
                         name = name,
                         email = email,
                         password = password
                     ) { success, result ->
-
                         loading = false
                         message = result
                         errorMessage = !success
@@ -471,14 +392,11 @@ fun FirebaseLoginScreen(
                             onLoginSuccess()
                         }
                     }
-
                 } else {
-
                     FirebaseAuthService.signIn(
                         email = email,
                         password = password
                     ) { success, result ->
-
                         loading = false
                         message = result
                         errorMessage = !success
@@ -494,19 +412,14 @@ fun FirebaseLoginScreen(
                 .height(52.dp),
             enabled = !loading
         ) {
-
             if (loading) {
-
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     strokeWidth = 2.dp
                 )
-
             } else {
-
                 Text(
-                    if (isSignup) "CREATE ACCOUNT"
-                    else "LOGIN"
+                    if (isSignup) "CREATE ACCOUNT" else "LOGIN"
                 )
             }
         }
@@ -521,30 +434,25 @@ fun FirebaseLoginScreen(
             }
         ) {
             Text(
-                if (isSignup)
+                if (isSignup) {
                     "Already have an account? Login"
-                else
+                } else {
                     "New user? Create Account"
+                }
             )
         }
 
         if (!isSignup) {
-
             TextButton(
                 onClick = {
-
                     if (email.isBlank()) {
-
                         message = "Enter your email first"
                         errorMessage = true
-
                     } else {
-
                         loading = true
 
                         FirebaseAuthService.resetPassword(email) {
                             success, result ->
-
                             loading = false
                             message = result
                             errorMessage = !success
