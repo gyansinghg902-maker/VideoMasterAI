@@ -37,11 +37,14 @@ data class Clip(
     val sourceEndMs: Long = 0L,
     val durationMs: Long = 0L,
 
-    // Playback
+    // Playback settings
     val speed: Float = 1f,
     val volume: Float = 1f,
     val isMuted: Boolean = false,
-    val isReversed: Boolean = false
+    val isReversed: Boolean = false,
+
+    // Applied video effects
+    val appliedEffects: List<EffectItem> = emptyList()
 ) {
     val timelineDurationMs: Long
         get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
@@ -57,7 +60,11 @@ data class Clip(
         get() = sourceStartMs
 
     val trimEndMs: Long
-        get() = sourceEndMs
+        get() = if (sourceEndMs > sourceStartMs) {
+            sourceEndMs
+        } else {
+            durationMs.coerceAtLeast(0L)
+        }
 
     val sourceUri: String
         get() = uri.toString()
@@ -73,5 +80,6 @@ data class Clip(
             durationMs >= 0L &&
             speed.isFinite() &&
             speed > 0f &&
-            volume.isFinite()
+            volume.isFinite() &&
+            volume >= 0f
 }
