@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.model
 
 enum class BlendMode {
@@ -6,7 +5,9 @@ enum class BlendMode {
     MULTIPLY,
     SCREEN,
     OVERLAY,
+    ADD,
     DARKEN,
     LIGHTEN,
-    ADD
+    SOFT_LIGHT,
+    HARD_LIGHT
 }
