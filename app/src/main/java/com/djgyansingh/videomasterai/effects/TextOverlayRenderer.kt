@@ -37,52 +37,38 @@ class TextOverlayRenderer(
     ): TextOverlayStyle {
 
         val labelText = clip.label.ifBlank { "Text Layer" }
+        val safeTime = clipLocalTimeMs.coerceAtLeast(0L)
 
-        val pip = clip.pipTransform
-
-        val baseX = (
-            pip?.offsetX?.let { (it + 1f) * 0.5f }
-                ?: clip.posX
-            ).safeFloat(0.5f).coerceIn(0f, 1f)
-
-        val baseY = (
-            pip?.offsetY?.let { (it + 1f) * 0.5f }
-                ?: clip.posY
-            ).safeFloat(0.78f).coerceIn(0f, 1f)
-
-        val baseScale = (
-            pip?.scale ?: clip.scale
-            ).safeFloat(1f).coerceIn(0.25f, 3f)
-
-        val baseAlpha = (
-            pip?.alpha ?: clip.opacity
-            ).safeFloat(1f).coerceIn(0f, 1f)
+        val baseX = 0.5f
+        val baseY = 0.78f
+        val baseScale = 1f
+        val baseAlpha = 1f
 
         val evaluatedX = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.POS_X,
-            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
+            clipLocalTimeMs = safeTime,
             defaultValue = baseX
         ).safeFloat(baseX)
 
         val evaluatedY = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.POS_Y,
-            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
+            clipLocalTimeMs = safeTime,
             defaultValue = baseY
         ).safeFloat(baseY)
 
         val evaluatedScale = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.SCALE,
-            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
+            clipLocalTimeMs = safeTime,
             defaultValue = baseScale
         ).safeFloat(baseScale).coerceIn(0.25f, 3f)
 
         val evaluatedAlpha = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.OPACITY,
-            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
+            clipLocalTimeMs = safeTime,
             defaultValue = baseAlpha
         ).safeFloat(baseAlpha).coerceIn(0f, 1f)
 
@@ -204,7 +190,6 @@ class TextOverlayRenderer(
         try {
             canvas.translate(left, top)
 
-            // Draw outline first, then fill text.
             if (safeStrokeWidth > 0f) {
                 val strokeLayout = StaticLayout.Builder.obtain(
                     style.text,
