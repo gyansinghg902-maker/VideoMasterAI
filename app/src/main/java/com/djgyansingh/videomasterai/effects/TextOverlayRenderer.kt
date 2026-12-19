@@ -1,8 +1,10 @@
+
 package com.djgyansingh.videomasterai.effects
 
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -21,7 +23,7 @@ data class TextOverlayStyle(
     val textSizePx: Float = 56f,
     val xRatio: Float = 0.5f,
     val yRatio: Float = 0.78f,
-    val alpha: Float = 1.0f,
+    val alpha: Float = 1f,
     val isBold: Boolean = true
 )
 
@@ -33,36 +35,56 @@ class TextOverlayRenderer(
         clip: Clip,
         clipLocalTimeMs: Long = 0L
     ): TextOverlayStyle {
+
         val labelText = clip.label.ifBlank { "Text Layer" }
-        val baseX = clip.pipTransform?.offsetX?.let { ((it + 1f) * 0.5f) } ?: clip.posX
-        val baseY = clip.pipTransform?.offsetY?.let { ((it + 1f) * 0.5f) } ?: clip.posY
-        val baseScale = clip.pipTransform?.scale ?: clip.scale
-        val baseAlpha = clip.pipTransform?.alpha ?: clip.opacity
+
+        val pip = clip.pipTransform
+
+        val baseX = (
+            pip?.offsetX?.let { (it + 1f) * 0.5f }
+                ?: clip.posX
+            ).safeFloat(0.5f).coerceIn(0f, 1f)
+
+        val baseY = (
+            pip?.offsetY?.let { (it + 1f) * 0.5f }
+                ?: clip.posY
+            ).safeFloat(0.78f).coerceIn(0f, 1f)
+
+        val baseScale = (
+            pip?.scale ?: clip.scale
+            ).safeFloat(1f).coerceIn(0.25f, 3f)
+
+        val baseAlpha = (
+            pip?.alpha ?: clip.opacity
+            ).safeFloat(1f).coerceIn(0f, 1f)
 
         val evaluatedX = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.POS_X,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
             defaultValue = baseX
-        )
+        ).safeFloat(baseX)
+
         val evaluatedY = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.POS_Y,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
             defaultValue = baseY
-        )
+        ).safeFloat(baseY)
+
         val evaluatedScale = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.SCALE,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
             defaultValue = baseScale
-        ).coerceIn(0.25f, 3.0f)
+        ).safeFloat(baseScale).coerceIn(0.25f, 3f)
+
         val evaluatedAlpha = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.OPACITY,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = clipLocalTimeMs.coerceAtLeast(0L),
             defaultValue = baseAlpha
-        ).coerceIn(0f, 1f)
+        ).safeFloat(baseAlpha).coerceIn(0f, 1f)
 
         return TextOverlayStyle(
             text = labelText,
@@ -84,31 +106,49 @@ class TextOverlayRenderer(
         frameHeight: Int,
         style: TextOverlayStyle
     ) {
-        if (style.text.isBlank() || frameWidth <= 0 || frameHeight <= 0) return
+        if (
+            style.text.isBlank() ||
+            frameWidth <= 0 ||
+            frameHeight <= 0
+        ) return
 
-        val safeAlpha = style.alpha.coerceIn(0f, 1f)
+        val safeAlpha = style.alpha.safeFloat(1f).coerceIn(0f, 1f)
         if (safeAlpha <= 0f) return
 
-        val maxWidth = max(120, (frameWidth * 0.86f).toInt())
+        val maxWidth = max(1, (frameWidth * 0.86f).toInt())
+
+        val safeTextSize = style.textSizePx
+            .safeFloat(56f)
+            .coerceIn(18f, 180f)
+
+        val safeStrokeWidth = style.strokeWidthPx
+            .safeFloat(4f)
+            .coerceIn(0f, 20f)
+
         val typeface = Typeface.create(
             Typeface.SANS_SERIF,
             if (style.isBold) Typeface.BOLD else Typeface.NORMAL
         )
 
+        val alphaValue = (255f * safeAlpha)
+            .toInt()
+            .coerceIn(0, 255)
+
         val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
-            textSize = style.textSizePx
+            textSize = safeTextSize
             color = style.textColor
-            alpha = (255 * safeAlpha).toInt().coerceIn(0, 255)
+            alpha = alphaValue
         }
 
         val strokePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
-            textSize = style.textSizePx
+            textSize = safeTextSize
             color = style.strokeColor
             this.style = Paint.Style.STROKE
-            strokeWidth = style.strokeWidthPx
-            alpha = (255 * safeAlpha).toInt().coerceIn(0, 255)
+            strokeWidth = safeStrokeWidth
+            strokeJoin = Paint.Join.ROUND
+            alpha = alphaValue
         }
 
         val layout = StaticLayout.Builder.obtain(
@@ -123,47 +163,72 @@ class TextOverlayRenderer(
             .setIncludePad(false)
             .build()
 
-        val centerX = frameWidth * style.xRatio.coerceIn(0.05f, 0.95f)
-        val centerY = frameHeight * style.yRatio.coerceIn(0.05f, 0.95f)
+        if (layout.height <= 0 || layout.width <= 0) return
+
+        val centerX = frameWidth *
+            style.xRatio.safeFloat(0.5f).coerceIn(0.05f, 0.95f)
+
+        val centerY = frameHeight *
+            style.yRatio.safeFloat(0.78f).coerceIn(0.05f, 0.95f)
+
         val left = centerX - layout.width / 2f
         val top = centerY - layout.height / 2f
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paddingH = 18f
+        val paddingV = 10f
+        val cornerRadius = 16f
+
+        val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = style.backgroundColor
-            alpha = ((Color.alpha(style.backgroundColor) / 255f) * 255f * safeAlpha)
-                .toInt()
-                .coerceIn(0, 255)
+            alpha = (
+                Color.alpha(style.backgroundColor) * safeAlpha
+            ).toInt().coerceIn(0, 255)
         }
 
-        val padH = 18f
-        val padV = 10f
+        val backgroundRect = RectF(
+            left - paddingH,
+            top - paddingV,
+            left + layout.width + paddingH,
+            top + layout.height + paddingV
+        )
+
         canvas.drawRoundRect(
-            left - padH,
-            top - padV,
-            left + layout.width + padH,
-            top + layout.height + padV,
-            16f,
-            16f,
-            bgPaint
+            backgroundRect,
+            cornerRadius,
+            cornerRadius,
+            backgroundPaint
         )
 
-        canvas.save()
-        canvas.translate(left, top)
+        val saveCount = canvas.save()
 
-        val strokeLayout = StaticLayout.Builder.obtain(
-            style.text,
-            0,
-            style.text.length,
-            strokePaint,
-            maxWidth
-        )
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, 1.15f)
-            .setIncludePad(false)
-            .build()
+        try {
+            canvas.translate(left, top)
 
-        strokeLayout.draw(canvas)
-        layout.draw(canvas)
-        canvas.restore()
+            // Draw outline first, then fill text.
+            if (safeStrokeWidth > 0f) {
+                val strokeLayout = StaticLayout.Builder.obtain(
+                    style.text,
+                    0,
+                    style.text.length,
+                    strokePaint,
+                    maxWidth
+                )
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setLineSpacing(0f, 1.15f)
+                    .setIncludePad(false)
+                    .build()
+
+                strokeLayout.draw(canvas)
+            }
+
+            layout.draw(canvas)
+
+        } finally {
+            canvas.restoreToCount(saveCount)
+        }
+    }
+
+    private fun Float.safeFloat(fallback: Float): Float {
+        return if (isFinite()) this else fallback
     }
 }
