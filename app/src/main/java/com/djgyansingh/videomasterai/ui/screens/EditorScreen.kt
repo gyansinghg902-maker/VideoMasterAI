@@ -20,20 +20,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
 import com.djgyansingh.videomasterai.ui.LivePreviewBox
+import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlin.math.roundToInt
 
 @Composable
 fun EditorScreen(
+    state: EditorUiState,
+    vm: EditorViewModel,
     onBack: () -> Unit = {},
-    onExport: () -> Unit = {},
-    editorViewModel: EditorViewModel = viewModel()
+    onExport: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val state by editorViewModel.uiState.collectAsState()
 
     var isPlaying by remember { mutableStateOf(false) }
     var previewPositionMs by remember { mutableLongStateOf(0L) }
@@ -48,7 +48,7 @@ fun EditorScreen(
     }
 
     LaunchedEffect(context) {
-        editorViewModel.attachContextAndLoadPersistedDrafts(context)
+        vm.attachContextAndLoadPersistedDrafts(context)
     }
 
     LaunchedEffect(selectedClip?.id) {
@@ -61,8 +61,8 @@ fun EditorScreen(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
         uris.forEachIndexed { index, uri ->
-            editorViewModel.persistUriPermission(context, uri)
-            editorViewModel.importClip(
+            vm.persistUriPermission(context, uri)
+            vm.importClip(
                 context,
                 uri,
                 "Video ${index + 1}"
@@ -107,7 +107,7 @@ fun EditorScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // IMPORT VIDEOS
+            // IMPORT VIDEO
             Button(
                 onClick = {
                     videoPicker.launch(arrayOf("video/*"))
@@ -135,6 +135,8 @@ fun EditorScreen(
                     seekToMs = previewPositionMs,
                     colorAdjust = colorAdjust,
                     overlayText = "",
+                    textPosX = 0.5f,
+                    textPosY = 0.5f,
                     onPositionChanged = { position ->
                         previewPositionMs = position.coerceIn(
                             startMs,
@@ -213,9 +215,9 @@ fun EditorScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // TIMELINE
+            // VIDEO TIMELINE
             Text(
-                "VIDEO TIMELINE (${state.clips.size} clips)",
+                text = "VIDEO TIMELINE (${state.clips.size} clips)",
                 style = MaterialTheme.typography.titleMedium
             )
 
@@ -255,6 +257,7 @@ fun EditorScreen(
                                     },
                                     onDragEnd = {
                                         val rowHeightPx = 76.dp.toPx()
+
                                         val steps = (
                                             dragDistance / rowHeightPx
                                         ).roundToInt()
@@ -269,7 +272,7 @@ fun EditorScreen(
                                             clipIndex >= 0 &&
                                             targetIndex != clipIndex
                                         ) {
-                                            editorViewModel.moveClip(
+                                            vm.moveClip(
                                                 clipIndex,
                                                 targetIndex
                                             )
@@ -284,7 +287,7 @@ fun EditorScreen(
                             },
                         onClick = {
                             isPlaying = false
-                            editorViewModel.selectClip(clip.id)
+                            vm.selectClip(clip.id)
                         },
                         colors = CardDefaults.cardColors(
                             containerColor =
@@ -308,12 +311,12 @@ fun EditorScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    clip.title,
+                                    text = clip.title,
                                     style = MaterialTheme.typography.titleSmall
                                 )
 
                                 Text(
-                                    "${formatTime(clip.trimStartMs)} - ${formatTime(clip.trimEndMs)}",
+                                    text = "${formatTime(clip.trimStartMs)} - ${formatTime(clip.trimEndMs)}",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -331,7 +334,7 @@ fun EditorScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // TRACK OVERVIEW
+            // PROJECT TRACKS
             Text(
                 "Project Tracks",
                 style = MaterialTheme.typography.titleMedium
@@ -367,20 +370,28 @@ fun EditorScreen(
                     enabled = selectedClip != null,
                     onClick = {
                         selectedClip?.let {
-                            editorViewModel.trimSelectedClip(
+                            val current = previewPositionMs.coerceIn(
                                 it.trimStartMs,
                                 it.trimEndMs
                             )
+
+                            if (current > it.trimStartMs + 300L) {
+                                vm.trimSelectedClip(
+                                    current,
+                                    it.trimEndMs
+                                )
+                                previewPositionMs = current
+                            }
                         }
                     }
                 ) {
-                    Text("Trim")
+                    Text("Trim Start")
                 }
 
                 OutlinedButton(
                     enabled = selectedClip != null,
                     onClick = {
-                        editorViewModel.setSelectedSpeed(2f)
+                        vm.setSelectedSpeed(2f)
                     }
                 ) {
                     Text("2x Speed")
@@ -389,7 +400,7 @@ fun EditorScreen(
                 OutlinedButton(
                     enabled = selectedClip != null,
                     onClick = {
-                        editorViewModel.setSelectedClipVolume(0f)
+                        vm.setSelectedClipVolume(0f)
                     }
                 ) {
                     Text("Mute")
@@ -398,7 +409,7 @@ fun EditorScreen(
                 OutlinedButton(
                     enabled = selectedClip != null,
                     onClick = {
-                        editorViewModel.setSelectedClipVolume(1f)
+                        vm.setSelectedClipVolume(1f)
                     }
                 ) {
                     Text("Unmute")
@@ -407,7 +418,7 @@ fun EditorScreen(
                 OutlinedButton(
                     enabled = selectedClip != null,
                     onClick = {
-                        editorViewModel.duplicateSelectedClip()
+                        vm.duplicateSelectedClip()
                     }
                 ) {
                     Text("Duplicate")
@@ -417,7 +428,7 @@ fun EditorScreen(
                     enabled = selectedClip != null,
                     onClick = {
                         isPlaying = false
-                        editorViewModel.cutDeleteSelectedClip()
+                        vm.cutDeleteSelectedClip()
                     }
                 ) {
                     Text("Delete")
@@ -426,7 +437,7 @@ fun EditorScreen(
                 OutlinedButton(
                     enabled = state.canUndo,
                     onClick = {
-                        editorViewModel.undo()
+                        vm.undo()
                     }
                 ) {
                     Text("Undo")
@@ -435,7 +446,7 @@ fun EditorScreen(
                 OutlinedButton(
                     enabled = state.canRedo,
                     onClick = {
-                        editorViewModel.redo()
+                        vm.redo()
                     }
                 ) {
                     Text("Redo")
@@ -444,7 +455,7 @@ fun EditorScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // EXPORT - actual export is handled by VideoMasterRoot
+            // EXPORT
             Button(
                 onClick = {
                     isPlaying = false
@@ -485,7 +496,7 @@ private fun TrackLabel(
         color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         Text(
-            "$name ($count)",
+            text = "$name ($count)",
             modifier = Modifier.padding(
                 horizontal = 12.dp,
                 vertical = 8.dp
