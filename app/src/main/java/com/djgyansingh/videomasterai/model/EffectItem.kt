@@ -1,6 +1,8 @@
 
 package com.djgyansingh.videomasterai.model
 
+import java.util.UUID
+
 enum class EffectCategory {
     CINEMATIC,
     RETRO_VHS,
@@ -18,13 +20,20 @@ enum class EffectCategory {
 }
 
 data class EffectItem(
-    val id: String,
+    val id: String = UUID.randomUUID().toString(),
     val name: String,
     val category: EffectCategory,
     val shaderKey: String,
     val defaultIntensity: Float = 1f,
     val isPremium: Boolean = false
-)
+) {
+    val isValid: Boolean
+        get() = id.isNotBlank() &&
+            name.isNotBlank() &&
+            shaderKey.isNotBlank() &&
+            defaultIntensity.isFinite() &&
+            defaultIntensity in 0f..1f
+}
 
 enum class StickerCategory {
     CAPTIONS_BADGES,
@@ -39,12 +48,17 @@ enum class StickerCategory {
 }
 
 data class StickerItem(
-    val id: String,
+    val id: String = UUID.randomUUID().toString(),
     val name: String,
     val category: StickerCategory,
     val assetPath: String,
     val isPremium: Boolean = false
-)
+) {
+    val isValid: Boolean
+        get() = id.isNotBlank() &&
+            name.isNotBlank() &&
+            assetPath.isNotBlank()
+}
 
 enum class BlendMode {
     NORMAL,
@@ -59,7 +73,7 @@ enum class BlendMode {
 }
 
 data class StickerPlacement(
-    val id: String,
+    val id: String = UUID.randomUUID().toString(),
     val stickerId: String,
     val startTimeOffsetMs: Long = 0L,
     val durationMs: Long = 2500L,
@@ -69,4 +83,18 @@ data class StickerPlacement(
     val rotationDegrees: Float = 0f,
     val opacity: Float = 1f,
     val blendMode: BlendMode = BlendMode.NORMAL
-)
+) {
+    val isValid: Boolean
+        get() = stickerId.isNotBlank() &&
+            startTimeOffsetMs >= 0L &&
+            durationMs >= 200L &&
+            posX.isFinite() &&
+            posX in 0f..1f &&
+            posY.isFinite() &&
+            posY in 0f..1f &&
+            scale.isFinite() &&
+            scale in 0.1f..5f &&
+            rotationDegrees.isFinite() &&
+            opacity.isFinite() &&
+            opacity in 0f..1f
+}
