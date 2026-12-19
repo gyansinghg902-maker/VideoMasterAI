@@ -1,19 +1,38 @@
+
 package com.djgyansingh.videomasterai.model
 
 import java.util.UUID
 
-enum class AiGenerationMode {
-    TEXT_TO_VIDEO,
-    IMAGE_TO_VIDEO
+enum class AiGenerationStatus {
+    IDLE,
+    QUEUED,
+    PROCESSING,
+    RENDERING,
+    COMPLETED,
+    FAILED,
+    CANCELLED
 }
 
-
-
-enum class AiStylePreset(val label: String, val promptSuffix: String) {
-    CINEMATIC("Cinematic", "cinematic lighting, 4k, smooth camera motion"),
-    REALISTIC("Realistic", "photorealistic, natural lighting, high detail"),
-    REELS_VIRAL("Reels / Shorts", "dynamic vertical framing, punchy motion, high energy"),
-    ANIME("Anime", "vibrant anime art style, expressive lighting, fluid motion")
+enum class AiStylePreset(
+    val label: String,
+    val promptSuffix: String
+) {
+    CINEMATIC(
+        "Cinematic",
+        "cinematic lighting, 4k, smooth camera motion"
+    ),
+    REALISTIC(
+        "Realistic",
+        "photorealistic, natural lighting, high detail"
+    ),
+    REELS_VIRAL(
+        "Reels / Shorts",
+        "dynamic vertical framing, punchy motion, high energy"
+    ),
+    ANIME(
+        "Anime",
+        "vibrant anime art style, expressive lighting, fluid motion"
+    )
 }
 
 data class AiCreditTier(
