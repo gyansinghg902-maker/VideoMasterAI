@@ -11,14 +11,18 @@ enum class LayerType {
     TEXT,
     STICKER,
     OVERLAY,
-    PIP
+    PIP,
+    VOICEOVER,
+    SFX
 }
 
 enum class MediaSourceType {
     LOCAL,
     GENERATED_AI,
     ONLINE,
-    IMPORTED
+    IMPORTED,
+    IMAGE,
+    FREEZE_FRAME
 }
 
 data class Clip(
@@ -29,11 +33,16 @@ data class Clip(
     val uri: Uri = Uri.EMPTY,
     val title: String = "Clip",
 
+    val sourceUri: String = uri.toString(),
+    val label: String = title,
+
     val startTimeMs: Long = 0L,
     val endTimeMs: Long = 0L,
 
     val sourceStartMs: Long = 0L,
     val sourceEndMs: Long = 0L,
+    val sourceStartOffsetMs: Long = sourceStartMs,
+    val sourceEndOffsetMs: Long = sourceEndMs,
     val durationMs: Long = 0L,
 
     val speed: Float = 1f,
@@ -49,41 +58,29 @@ data class Clip(
         get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
 
     val sourceDurationMs: Long
-        get() = if (sourceEndMs > sourceStartMs) {
-            sourceEndMs - sourceStartMs
+        get() = if (sourceEndOffsetMs > sourceStartOffsetMs) {
+            sourceEndOffsetMs - sourceStartOffsetMs
         } else {
             durationMs.coerceAtLeast(0L)
         }
 
     val trimStartMs: Long
-        get() = sourceStartMs
+        get() = sourceStartOffsetMs
 
     val trimEndMs: Long
-        get() = if (sourceEndMs > sourceStartMs) {
-            sourceEndMs
+        get() = if (sourceEndOffsetMs > sourceStartOffsetMs) {
+            sourceEndOffsetMs
         } else {
             durationMs.coerceAtLeast(0L)
         }
-
-    val sourceUri: String
-        get() = uri.toString()
-
-    val label: String
-        get() = title
-
-    val sourceStartOffsetMs: Long
-        get() = sourceStartMs
-
-    val sourceEndOffsetMs: Long
-        get() = sourceEndMs
 
     val isValid: Boolean
         get() = id.isNotBlank() &&
             trackId.isNotBlank() &&
             startTimeMs >= 0L &&
             endTimeMs >= startTimeMs &&
-            sourceStartMs >= 0L &&
-            sourceEndMs >= sourceStartMs &&
+            sourceStartOffsetMs >= 0L &&
+            sourceEndOffsetMs >= sourceStartOffsetMs &&
             durationMs >= 0L &&
             speed.isFinite() &&
             speed > 0f &&
