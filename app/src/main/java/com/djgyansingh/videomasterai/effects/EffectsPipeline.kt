@@ -5,9 +5,12 @@ import android.graphics.ColorMatrix
 import com.djgyansingh.videomasterai.engine.KeyframeEngine
 import com.djgyansingh.videomasterai.model.AnimatableProperty
 import com.djgyansingh.videomasterai.model.BlendMode
+import com.djgyansingh.videomasterai.model.ChromaKeyConfig
 import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.ColorGradingParams
 import com.djgyansingh.videomasterai.model.EffectItem
+import com.djgyansingh.videomasterai.model.MaskConfig
+import com.djgyansingh.videomasterai.model.PipTransform
 
 data class EvaluatedFrameStyle(
     val clipId: String,
@@ -60,60 +63,56 @@ class EffectsPipeline(
             else -> ActiveTransitionState()
         }
 
+        val transform = clip.pipTransform ?: PipTransform()
+
         val basePosX = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.POS_X,
             clipLocalTimeMs = clampedTime,
-            defaultValue = clip.posX
+            defaultValue = transform.offsetX
         )
 
         val basePosY = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.POS_Y,
             clipLocalTimeMs = clampedTime,
-            defaultValue = clip.posY
+            defaultValue = transform.offsetY
         )
 
         val baseScale = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.SCALE,
             clipLocalTimeMs = clampedTime,
-            defaultValue = clip.scale
+            defaultValue = transform.scale
         )
 
         val baseRotation = keyframeEngine.evaluateValue(
             clip = clip,
-            property = AnimatableProperty.ROTATION_DEGREES,
+            property = AnimatableProperty.ROTATION,
             clipLocalTimeMs = clampedTime,
-            defaultValue = clip.rotationDeg
+            defaultValue = transform.rotationDegrees
         )
 
         val baseOpacity = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.OPACITY,
             clipLocalTimeMs = clampedTime,
-            defaultValue = clip.opacity
+            defaultValue = transform.alpha
         )
 
         val finalPosX = basePosX + transition.translationXRatio
         val finalPosY = basePosY + transition.translationYRatio
+        val finalScale = (baseScale * transition.scale).coerceIn(0.05f, 8f)
+        val finalOpacity = (baseOpacity * transition.alpha).coerceIn(0f, 1f)
 
-        val finalScale = (baseScale * transition.scale)
-            .coerceIn(0.05f, 8f)
-
-        val finalOpacity = (baseOpacity * transition.alpha)
-            .coerceIn(0f, 1f)
-
-        val matrix = colorGradingEngine.buildColorMatrix(
-            colorGradingParams
-        )
+        val matrix = colorGradingEngine.buildColorMatrix(colorGradingParams)
 
         val maskUniforms = maskAndChromaRenderer.toMaskUniforms(
-            clip.maskConfig
+            MaskConfig()
         )
 
         val chromaUniforms = maskAndChromaRenderer.toChromaKeyUniforms(
-            clip.chromaKeyConfig
+            ChromaKeyConfig()
         )
 
         return EvaluatedFrameStyle(
@@ -124,7 +123,7 @@ class EffectsPipeline(
             scale = finalScale,
             rotationDeg = baseRotation,
             opacity = finalOpacity,
-            blendMode = clip.blendMode,
+            blendMode = BlendMode.NORMAL,
             colorMatrix = matrix,
             maskUniforms = maskUniforms,
             chromaUniforms = chromaUniforms,
