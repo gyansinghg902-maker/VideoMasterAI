@@ -27,25 +27,30 @@ data class Clip(
     val sourceType: MediaSourceType = MediaSourceType.LOCAL,
     val uri: Uri = Uri.EMPTY,
     val title: String = "Clip",
+
+    // Timeline position
     val startTimeMs: Long = 0L,
     val endTimeMs: Long = 0L,
+
+    // Source trim
     val sourceStartMs: Long = 0L,
     val sourceEndMs: Long = 0L,
     val durationMs: Long = 0L,
+
+    // Playback
     val speed: Float = 1f,
     val volume: Float = 1f,
     val isMuted: Boolean = false,
     val isReversed: Boolean = false
 ) {
     val timelineDurationMs: Long
-        get() = (endTimeMs - startTimeMs)
-            .coerceAtLeast(0L)
+        get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
 
     val sourceDurationMs: Long
         get() = if (sourceEndMs > sourceStartMs) {
             sourceEndMs - sourceStartMs
         } else {
-            durationMs
+            durationMs.coerceAtLeast(0L)
         }
 
     val trimStartMs: Long
@@ -59,4 +64,14 @@ data class Clip(
 
     val label: String
         get() = title
+
+    val isValid: Boolean
+        get() = startTimeMs >= 0L &&
+            endTimeMs >= startTimeMs &&
+            sourceStartMs >= 0L &&
+            sourceEndMs >= sourceStartMs &&
+            durationMs >= 0L &&
+            speed.isFinite() &&
+            speed > 0f &&
+            volume.isFinite()
 }
