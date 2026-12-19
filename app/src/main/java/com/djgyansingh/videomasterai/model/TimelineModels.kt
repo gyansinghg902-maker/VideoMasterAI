@@ -22,7 +22,8 @@ data class TimelineState(
     val playheadPositionMs: Long = 0L,
     val zoomLevel: Float = 1f,
     val snapToBeats: Boolean = true,
-    val beatMarkers: List<TimelineMarker> = emptyList()
+    val beatMarkers: List<BeatMarker> = emptyList(),
+    val stickerPlacements: List<StickerPlacement> = emptyList()
 )
 
 data class TimelineMarker(
