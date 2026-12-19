@@ -1,10 +1,21 @@
 
 package com.djgyansingh.videomasterai.model
 
-enum class ExportResolution(val label: String, val width: Int, val height: Int) {
-    RES_720P("720p HD", 1280, 720),
-    RES_1080P("1080p Full HD", 1920, 1080),
-    RES_4K("4K Ultra HD", 3840, 2160)
+enum class ExportResolution(
+    val label: String,
+    val width: Int,
+    val height: Int,
+    val bitrate: Int
+) {
+    RES_720P("720p HD", 1280, 720, 5_000_000),
+    RES_1080P("1080p Full HD", 1920, 1080, 10_000_000),
+    RES_4K("4K Ultra HD", 3840, 2160, 35_000_000),
+
+    SD_480("480p SD", 480, 854, 2_000_000),
+    HD_720("720p HD", 720, 1280, 5_000_000),
+    FHD_1080("1080p Full HD", 1080, 1920, 10_000_000),
+    QHD_1440("2K QHD", 1440, 2560, 20_000_000),
+    UHD_4K("4K UHD", 2160, 3840, 35_000_000)
 }
 
 enum class ExportFrameRate(val fps: Int, val label: String) {
@@ -13,7 +24,11 @@ enum class ExportFrameRate(val fps: Int, val label: String) {
     FPS_60(60, "60 FPS")
 }
 
-enum class ExportAspectPreset(val label: String, val widthRatio: Int, val heightRatio: Int) {
+enum class ExportAspectPreset(
+    val label: String,
+    val widthRatio: Int,
+    val heightRatio: Int
+) {
     ORIGINAL("Original", 0, 0),
     REELS_9_16("Reels / Shorts (9:16)", 9, 16),
     YOUTUBE_16_9("YouTube (16:9)", 16, 9),
@@ -40,7 +55,6 @@ data class ExportConfig(
     val outputFileName: String = "VideoMasterAI_Export",
     val removeWatermark: Boolean = true,
     val saveToGallery: Boolean = true,
-
     val preset: ExportPreset = ExportPreset.CUSTOM,
     val fps: Int = frameRate.fps,
     val bitrateMbps: Int = videoBitrateMbps,
@@ -49,6 +63,7 @@ data class ExportConfig(
 )
 
 sealed interface ExportProgressState {
+
     data object Idle : ExportProgressState
 
     data class InProgress(
@@ -62,7 +77,9 @@ sealed interface ExportProgressState {
         val durationMs: Long
     ) : ExportProgressState
 
-    data class Failed(val errorMessage: String) : ExportProgressState
+    data class Failed(
+        val errorMessage: String
+    ) : ExportProgressState
 
     data object Cancelled : ExportProgressState
 }
