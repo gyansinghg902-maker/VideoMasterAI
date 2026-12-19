@@ -66,18 +66,6 @@ data class StickerItem(
             assetPath.isNotBlank()
 }
 
-enum class BlendMode {
-    NORMAL,
-    MULTIPLY,
-    SCREEN,
-    OVERLAY,
-    ADD,
-    DARKEN,
-    LIGHTEN,
-    SOFT_LIGHT,
-    HARD_LIGHT
-}
-
 data class StickerPlacement(
     val id: String = UUID.randomUUID().toString(),
     val stickerId: String,
