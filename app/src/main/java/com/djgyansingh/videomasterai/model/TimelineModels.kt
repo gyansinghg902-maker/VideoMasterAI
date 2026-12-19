@@ -3,35 +3,6 @@ package com.djgyansingh.videomasterai.model
 
 import java.util.UUID
 
-enum class LayerType {
-    VIDEO,
-    AUDIO,
-    IMAGE,
-    TEXT,
-    STICKER,
-    OVERLAY,
-    PIP
-}
-
-data class Clip(
-    val id: String = UUID.randomUUID().toString(),
-    val trackId: String = "",
-    val layerType: LayerType = LayerType.VIDEO,
-    val sourceType: MediaSourceType = MediaSourceType.LOCAL,
-    val sourceUri: String = "",
-    val label: String = "Clip",
-    val startTimeMs: Long = 0L,
-    val durationMs: Long = 0L,
-    val sourceStartOffsetMs: Long = 0L,
-    val sourceEndOffsetMs: Long = durationMs,
-    val speed: Float = 1f,
-    val volume: Float = 1f,
-    val isMuted: Boolean = false
-) {
-    val endTimeMs: Long
-        get() = startTimeMs + durationMs.coerceAtLeast(0L)
-}
-
 data class TimelineTrack(
     val id: String = UUID.randomUUID().toString(),
     val layerType: LayerType = LayerType.VIDEO,
