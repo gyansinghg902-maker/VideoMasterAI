@@ -7,15 +7,7 @@ enum class AiGenerationMode {
     IMAGE_TO_VIDEO
 }
 
-enum class AiGenerationStatus {
-    IDLE,
-    QUEUED,
-    PROCESSING,
-    RENDERING,
-    COMPLETED,
-    FAILED,
-    CANCELLED
-}
+
 
 enum class AiStylePreset(val label: String, val promptSuffix: String) {
     CINEMATIC("Cinematic", "cinematic lighting, 4k, smooth camera motion"),
