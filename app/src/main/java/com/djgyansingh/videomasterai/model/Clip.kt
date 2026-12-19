@@ -10,6 +10,7 @@ enum class LayerType {
     IMAGE,
     TEXT,
     STICKER,
+    OVERLAY,
     PIP
 }
 
@@ -28,31 +29,22 @@ data class Clip(
     val uri: Uri = Uri.EMPTY,
     val title: String = "Clip",
 
-    // Timeline position
     val startTimeMs: Long = 0L,
     val endTimeMs: Long = 0L,
 
-    // Source trim
     val sourceStartMs: Long = 0L,
     val sourceEndMs: Long = 0L,
     val durationMs: Long = 0L,
 
-    // Playback settings
     val speed: Float = 1f,
     val volume: Float = 1f,
     val isMuted: Boolean = false,
     val isReversed: Boolean = false,
 
-    // Applied video effects
     val appliedEffects: List<EffectItem> = emptyList(),
-
-    // PIP transform
     val pipTransform: PipTransform? = null,
-
-    // Animation keyframes
     val keyframes: List<Keyframe> = emptyList()
 ) {
-
     val timelineDurationMs: Long
         get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
 
@@ -79,8 +71,16 @@ data class Clip(
     val label: String
         get() = title
 
+    val sourceStartOffsetMs: Long
+        get() = sourceStartMs
+
+    val sourceEndOffsetMs: Long
+        get() = sourceEndMs
+
     val isValid: Boolean
-        get() = startTimeMs >= 0L &&
+        get() = id.isNotBlank() &&
+            trackId.isNotBlank() &&
+            startTimeMs >= 0L &&
             endTimeMs >= startTimeMs &&
             sourceStartMs >= 0L &&
             sourceEndMs >= sourceStartMs &&
@@ -90,8 +90,6 @@ data class Clip(
             volume.isFinite() &&
             volume >= 0f &&
             (pipTransform == null || pipTransform.isValid) &&
-            keyframes.all {
-                it.timeOffsetMs >= 0L &&
-                    it.value.isFinite()
-            }
+            appliedEffects.all { it.isValid } &&
+            keyframes.all { it.isValid }
 }
