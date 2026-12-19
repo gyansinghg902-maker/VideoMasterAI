@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
@@ -32,19 +33,23 @@ data class TimelineClip(
                 .takeIf { it.isFinite() && it > 0f }
                 ?: 1f
 
-            val sourceDuration = (endMs - startMs)
-                .coerceAtLeast(0L)
-
-            return (sourceDuration / safeSpeed).toLong()
+            return (
+                (endMs - startMs).coerceAtLeast(0L) /
+                    safeSpeed
+                ).toLong()
         }
 
     val sourceDurationMs: Long
-        get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
+        get() = (trimEndMs - trimStartMs)
+            .coerceAtLeast(0L)
 
     val isValid: Boolean
         get() = endMs > startMs &&
-                trimEndMs >= trimStartMs &&
-                durationMs >= 0L &&
-                speed.isFinite() &&
-                speed > 0f
+            trimStartMs >= 0L &&
+            trimEndMs >= trimStartMs &&
+            durationMs >= 0L &&
+            speed.isFinite() &&
+            speed > 0f &&
+            volume.isFinite() &&
+            rotation.isFinite()
 }
