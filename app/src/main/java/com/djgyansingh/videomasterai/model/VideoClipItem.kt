@@ -35,7 +35,7 @@ data class VideoClipItem(
 
     val isMuted: Boolean = false,
 
-    val transition: TransitionType = TransitionType.NONE,
+    val transition: ClipTransitionType = ClipTransitionType.NONE
     val transitionDurationMs: Long = 0L,
 
     val speedCurve: SpeedCurvePreset = SpeedCurvePreset.NORMAL,
