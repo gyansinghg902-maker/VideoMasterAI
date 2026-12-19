@@ -21,6 +21,8 @@ class KeyframeEngine {
         snapToleranceMs: Long = 35L
     ): TimelineState {
 
+        if (!value.isFinite()) return state
+
         val updatedTracks = state.tracks.map { track ->
 
             if (track.isLocked) return@map track
@@ -35,16 +37,17 @@ class KeyframeEngine {
                         clip.durationMs.coerceAtLeast(0L)
                     )
 
-                    val existingNear = clip.keyframes.firstOrNull {
+                    val tolerance = snapToleranceMs.coerceAtLeast(0L)
+
+                    val existing = clip.keyframes.firstOrNull {
                         it.property == property &&
-                            abs(it.timeOffsetMs - clampedOffset) <=
-                            snapToleranceMs.coerceAtLeast(0L)
+                            abs(it.timeOffsetMs - clampedOffset) <= tolerance
                     }
 
-                    val updatedKeyframes = if (existingNear != null) {
+                    val updated = if (existing != null) {
 
                         clip.keyframes.map { keyframe ->
-                            if (keyframe.id == existingNear.id) {
+                            if (keyframe.id == existing.id) {
                                 keyframe.copy(
                                     timeOffsetMs = clampedOffset,
                                     value = value,
@@ -67,7 +70,7 @@ class KeyframeEngine {
                     }
 
                     clip.copy(
-                        keyframes = updatedKeyframes.sortedBy {
+                        keyframes = updated.sortedBy {
                             it.timeOffsetMs
                         }
                     )
@@ -142,8 +145,12 @@ class KeyframeEngine {
     ): List<Keyframe> {
 
         return clip.keyframes
-            .filter { it.property == property }
-            .sortedBy { it.timeOffsetMs }
+            .filter {
+                it.property == property && it.value.isFinite()
+            }
+            .sortedBy {
+                it.timeOffsetMs
+            }
     }
 
     fun evaluateValue(
@@ -153,54 +160,51 @@ class KeyframeEngine {
         defaultValue: Float
     ): Float {
 
-        val propFrames = keyframesForProperty(
-            clip,
-            property
-        )
+        if (!defaultValue.isFinite()) return 0f
 
-        if (propFrames.isEmpty()) {
-            return defaultValue
+        val frames = keyframesForProperty(clip, property)
+
+        if (frames.isEmpty()) return defaultValue
+
+        val time = clipLocalTimeMs.coerceAtLeast(0L)
+
+        if (time <= frames.first().timeOffsetMs) {
+            return frames.first().value
         }
 
-        if (clipLocalTimeMs <= propFrames.first().timeOffsetMs) {
-            return propFrames.first().value
+        if (time >= frames.last().timeOffsetMs) {
+            return frames.last().value
         }
 
-        if (clipLocalTimeMs >= propFrames.last().timeOffsetMs) {
-            return propFrames.last().value
-        }
+        for (i in 0 until frames.size - 1) {
 
-        var previous = propFrames.first()
-        var next = propFrames.last()
+            val previous = frames[i]
+            val next = frames[i + 1]
 
-        for (i in 0 until propFrames.size - 1) {
+            if (time >= previous.timeOffsetMs &&
+                time <= next.timeOffsetMs
+            ) {
 
-            val a = propFrames[i]
-            val b = propFrames[i + 1]
+                val span = (
+                    next.timeOffsetMs - previous.timeOffsetMs
+                ).coerceAtLeast(1L)
 
-            if (clipLocalTimeMs in a.timeOffsetMs..b.timeOffsetMs) {
-                previous = a
-                next = b
-                break
+                val rawT = (
+                    (time - previous.timeOffsetMs).toFloat() /
+                        span.toFloat()
+                ).coerceIn(0f, 1f)
+
+                val easedT = applyEasing(
+                    rawT,
+                    previous.interpolation
+                )
+
+                return previous.value +
+                    (next.value - previous.value) * easedT
             }
         }
 
-        val span = (
-            next.timeOffsetMs - previous.timeOffsetMs
-        ).coerceAtLeast(1L)
-
-        val rawT = (
-            (clipLocalTimeMs - previous.timeOffsetMs).toFloat() /
-                span.toFloat()
-        ).coerceIn(0f, 1f)
-
-        val easedT = applyEasing(
-            rawT,
-            previous.interpolation
-        )
-
-        return previous.value +
-            (next.value - previous.value) * easedT
+        return defaultValue
     }
 
     private fun applyEasing(
@@ -208,23 +212,26 @@ class KeyframeEngine {
         type: InterpolationType
     ): Float {
 
+        val safeT = t.coerceIn(0f, 1f)
+
         return when (type) {
 
-            InterpolationType.LINEAR -> t
+            InterpolationType.LINEAR -> safeT
 
-            InterpolationType.EASE_IN -> t * t
+            InterpolationType.EASE_IN ->
+                safeT * safeT
 
             InterpolationType.EASE_OUT ->
-                1f - (1f - t) * (1f - t)
+                1f - (1f - safeT) * (1f - safeT)
 
-            InterpolationType.EASE_IN_OUT -> {
-                if (t < 0.5f) {
-                    2f * t * t
+            InterpolationType.EASE_IN_OUT ->
+                if (safeT < 0.5f) {
+                    2f * safeT * safeT
                 } else {
-                    1f - ((-2f * t + 2f) *
-                        (-2f * t + 2f)) / 2f
+                    1f - ((-2f * safeT + 2f).let {
+                        it * it
+                    }) / 2f
                 }
-            }
         }
     }
 }
