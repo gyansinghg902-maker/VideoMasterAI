@@ -78,14 +78,23 @@ class PipTransformEngine(
         transform: EvaluatedPipTransform
     ): EvaluatedPipTransform {
 
-        val safeX = transform.offsetX.takeIf { it.isFinite() } ?: 0f
-        val safeY = transform.offsetY.takeIf { it.isFinite() } ?: 0f
-        val safeScale = transform.scale.takeIf { it.isFinite() } ?: 1f
-        val safeRotation =
-            transform.rotationDegrees.takeIf { it.isFinite() } ?: 0f
-        val safeAlpha = transform.alpha.takeIf { it.isFinite() } ?: 1f
-        val safeCornerRadius =
-            transform.cornerRadiusPx.takeIf { it.isFinite() } ?: 0f
+        val safeX = transform.offsetX
+            .takeIf { it.isFinite() } ?: 0f
+
+        val safeY = transform.offsetY
+            .takeIf { it.isFinite() } ?: 0f
+
+        val safeScale = transform.scale
+            .takeIf { it.isFinite() } ?: 1f
+
+        val safeRotation = transform.rotationDegrees
+            .takeIf { it.isFinite() } ?: 0f
+
+        val safeAlpha = transform.alpha
+            .takeIf { it.isFinite() } ?: 1f
+
+        val safeCornerRadius = transform.cornerRadiusPx
+            .takeIf { it.isFinite() } ?: 0f
 
         return transform.copy(
             offsetX = safeX.coerceIn(-1f, 1f),
@@ -98,8 +107,7 @@ class PipTransformEngine(
     }
 
     private fun normalizeRotation(rotation: Float): Float {
-        val normalized = ((rotation % 360f) + 360f) % 360f
-        return if (normalized == 360f) 0f else normalized
+        return ((rotation % 360f) + 360f) % 360f
     }
 
     fun applyPresetCorner(
@@ -113,7 +121,8 @@ class PipTransformEngine(
             ?.coerceIn(0.1f, 0.9f)
             ?: 0.72f
 
-        return when (corner) {
+        val updated = when (corner) {
+
             PipCornerPreset.TOP_LEFT ->
                 current.copy(
                     offsetX = -safeMargin,
@@ -144,6 +153,11 @@ class PipTransformEngine(
                     offsetY = 0f
                 )
         }
+
+        return updated.copy(
+            offsetX = updated.offsetX.coerceIn(-1f, 1f),
+            offsetY = updated.offsetY.coerceIn(-1f, 1f)
+        )
     }
 }
 
