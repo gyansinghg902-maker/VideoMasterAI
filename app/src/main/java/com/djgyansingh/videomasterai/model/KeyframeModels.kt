@@ -8,15 +8,12 @@ enum class AnimatableProperty {
     POSITION_Y,
     POS_X,
     POS_Y,
-
     SCALE,
     SCALE_X,
     SCALE_Y,
-
     ROTATION_DEGREES,
     OPACITY,
     VOLUME,
-
     PIP_X,
     PIP_Y,
     PIP_SCALE,
@@ -39,7 +36,9 @@ data class Keyframe(
         InterpolationType.EASE_IN_OUT
 ) {
     val isValid: Boolean
-        get() = timeOffsetMs >= 0L && value.isFinite()
+        get() = id.isNotBlank() &&
+            timeOffsetMs >= 0L &&
+            value.isFinite()
 }
 
 data class KeyframeTrack(
