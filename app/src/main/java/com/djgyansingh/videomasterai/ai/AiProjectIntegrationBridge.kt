@@ -5,11 +5,9 @@ import android.net.Uri
 import com.djgyansingh.videomasterai.model.AiGenerationMode
 import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.LayerType
-import com.djgyansingh.videomasterai.model.MediaSourceType
 import com.djgyansingh.videomasterai.model.TimelineState
 import com.djgyansingh.videomasterai.model.TimelineTrack
 import java.util.UUID
-import kotlin.math.max
 
 data class AiClipInsertResult(
     val success: Boolean,
@@ -36,13 +34,21 @@ class AiProjectIntegrationBridge {
             )
         }
 
-        val safeDuration = max(500L, durationMs)
+        if (durationMs <= 0L) {
+            return AiClipInsertResult(
+                success = false,
+                updatedTimeline = timeline,
+                errorMessage = "Invalid video duration"
+            )
+        }
 
+        val safeDuration = durationMs.coerceAtLeast(500L)
         val clipId = "ai_clip_${UUID.randomUUID().toString().take(8)}"
 
         val targetIndex = if (!targetTrackId.isNullOrBlank()) {
             timeline.tracks.indexOfFirst {
-                it.id == targetTrackId
+                it.id == targetTrackId &&
+                    it.layerType == LayerType.VIDEO
             }
         } else {
             timeline.tracks.indexOfFirst {
@@ -63,21 +69,20 @@ class AiProjectIntegrationBridge {
         }
 
         val startTime = clipTrack.clips.maxOfOrNull {
-            it.startTimeMs + it.durationMs
+            it.endTimeMs
         } ?: 0L
 
         val newClip = Clip(
             id = clipId,
-            trackId = clipTrack.id,
-            layerType = LayerType.VIDEO,
-            sourceType = MediaSourceType.GENERATED_AI,
             uri = Uri.parse(generatedVideoUri),
             title = clipLabel,
             startTimeMs = startTime,
             endTimeMs = startTime + safeDuration,
             sourceStartMs = 0L,
             sourceEndMs = safeDuration,
-            durationMs = safeDuration
+            durationMs = safeDuration,
+            trackId = clipTrack.id,
+            layerType = LayerType.VIDEO
         )
 
         val updatedTrack = clipTrack.copy(
@@ -96,7 +101,7 @@ class AiProjectIntegrationBridge {
             success = true,
             updatedTimeline = timeline.copy(
                 tracks = updatedTracks,
-                totalDurationMs = max(
+                totalDurationMs = maxOf(
                     timeline.totalDurationMs,
                     startTime + safeDuration
                 )
@@ -109,11 +114,9 @@ class AiProjectIntegrationBridge {
         mode: AiGenerationMode,
         languageCode: String = "hi"
     ): String {
-
         return when (mode) {
-
             AiGenerationMode.TEXT_TO_VIDEO -> {
-                if (languageCode.equals("hi", true)) {
+                if (languageCode.equals("hi", ignoreCase = true)) {
                     "शानदार सिनेमाई दृश्य, स्पष्ट कैमरा मूवमेंट, जीवंत रंग"
                 } else {
                     "Cinematic scene with smooth camera motion and vivid colors"
@@ -121,7 +124,7 @@ class AiProjectIntegrationBridge {
             }
 
             AiGenerationMode.IMAGE_TO_VIDEO -> {
-                if (languageCode.equals("hi", true)) {
+                if (languageCode.equals("hi", ignoreCase = true)) {
                     "इस फोटो को प्राकृतिक और सुचारू गति के साथ एनिमेट करें"
                 } else {
                     "Animate this image naturally with smooth motion"
