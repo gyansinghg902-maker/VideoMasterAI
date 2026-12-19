@@ -38,7 +38,7 @@ class ClipEditEngine {
                     val leftClip = clip.copy(
                         durationMs = leftDuration,
                         sourceEndOffsetMs = clip.sourceStartOffsetMs + leftDuration,
-                        outgoingTransition = null
+                        
                     )
 
                     val rightId = UUID.randomUUID().toString()
