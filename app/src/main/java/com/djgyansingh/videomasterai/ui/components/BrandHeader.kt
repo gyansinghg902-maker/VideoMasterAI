@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.statusBarsPadding
 import com.djgyansingh.videomasterai.R
 import com.djgyansingh.videomasterai.ui.theme.*
 
@@ -28,6 +29,9 @@ fun BrandHeader(
     activePlan: String,
     isOnline: Boolean = true
 ) {
+    val isFreePlan = activePlan.equals("free", ignoreCase = true) ||
+            activePlan.isBlank()
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -37,7 +41,10 @@ fun BrandHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
             Image(
                 painter = painterResource(
                     id = R.drawable.dj_gyan_singh_logo
@@ -72,6 +79,8 @@ fun BrandHeader(
                 )
             }
         }
+
+        Spacer(Modifier.width(8.dp))
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -109,9 +118,7 @@ fun BrandHeader(
                 )
             ) {
                 Text(
-                    text = if (activePlan == "free")
-                        "$credits Cr"
-                    else "PRO",
+                    text = if (isFreePlan) "$credits Cr" else "PRO",
                     color = DjGyanGold,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
@@ -145,6 +152,7 @@ fun StudioSplashOverlay() {
                 modifier = Modifier
                     .size(200.dp)
                     .clip(RoundedCornerShape(24.dp))
+                    .background(StudioObsidian)
                     .border(
                         2.dp,
                         DjGyanGold,
