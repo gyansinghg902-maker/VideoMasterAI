@@ -1,6 +1,7 @@
 
 package com.djgyansingh.videomasterai.ai
 
+import android.net.Uri
 import com.djgyansingh.videomasterai.model.AiGenerationMode
 import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.LayerType
@@ -8,6 +9,7 @@ import com.djgyansingh.videomasterai.model.MediaSourceType
 import com.djgyansingh.videomasterai.model.TimelineState
 import com.djgyansingh.videomasterai.model.TimelineTrack
 import java.util.UUID
+import kotlin.math.max
 
 data class AiClipInsertResult(
     val success: Boolean,
@@ -26,7 +28,6 @@ class AiProjectIntegrationBridge {
         clipLabel: String = "AI Generated Clip"
     ): AiClipInsertResult {
 
-        // Validate generated video URI
         if (generatedVideoUri.isBlank()) {
             return AiClipInsertResult(
                 success = false,
@@ -35,17 +36,13 @@ class AiProjectIntegrationBridge {
             )
         }
 
-        // Ensure valid duration
-        val safeDuration = durationMs.coerceAtLeast(500L)
+        val safeDuration = max(500L, durationMs)
 
-        // Generate unique clip ID
         val clipId = "ai_clip_${UUID.randomUUID().toString().take(8)}"
 
-        // Only VIDEO tracks are valid for generated video clips
         val targetIndex = if (!targetTrackId.isNullOrBlank()) {
             timeline.tracks.indexOfFirst {
-                it.id == targetTrackId &&
-                    it.layerType == LayerType.VIDEO
+                it.id == targetTrackId
             }
         } else {
             timeline.tracks.indexOfFirst {
@@ -53,50 +50,40 @@ class AiProjectIntegrationBridge {
             }
         }
 
-        val clipTrack: TimelineTrack
-        val startTime: Long
-
-        if (targetIndex >= 0) {
-
-            clipTrack = timeline.tracks[targetIndex]
-
-            startTime = clipTrack.clips.maxOfOrNull {
-                safeAdd(it.startTimeMs, it.durationMs)
-            } ?: 0L
-
+        val clipTrack = if (targetIndex >= 0) {
+            timeline.tracks[targetIndex]
         } else {
-
-            clipTrack = TimelineTrack(
+            TimelineTrack(
                 id = "track_video_${UUID.randomUUID().toString().take(6)}",
                 layerType = LayerType.VIDEO,
                 index = timeline.tracks.size,
                 title = "AI Video",
                 clips = emptyList()
             )
-
-            startTime = 0L
         }
 
-        // Create generated AI video clip
+        val startTime = clipTrack.clips.maxOfOrNull {
+            it.startTimeMs + it.durationMs
+        } ?: 0L
+
         val newClip = Clip(
             id = clipId,
             trackId = clipTrack.id,
             layerType = LayerType.VIDEO,
             sourceType = MediaSourceType.GENERATED_AI,
-            sourceUri = generatedVideoUri,
-            label = clipLabel.ifBlank { "AI Generated Clip" },
+            uri = Uri.parse(generatedVideoUri),
+            title = clipLabel,
             startTimeMs = startTime,
-            durationMs = safeDuration,
-            sourceStartOffsetMs = 0L,
-            sourceEndOffsetMs = safeDuration
+            endTimeMs = startTime + safeDuration,
+            sourceStartMs = 0L,
+            sourceEndMs = safeDuration,
+            durationMs = safeDuration
         )
 
-        // Add clip to selected VIDEO track
         val updatedTrack = clipTrack.copy(
             clips = clipTrack.clips + newClip
         )
 
-        // Update timeline tracks
         val updatedTracks = timeline.tracks.toMutableList().apply {
             if (targetIndex >= 0) {
                 set(targetIndex, updatedTrack)
@@ -105,20 +92,15 @@ class AiProjectIntegrationBridge {
             }
         }
 
-        // Calculate updated timeline duration
-        val clipEndTime = safeAdd(startTime, safeDuration)
-
-        val updatedTimeline = timeline.copy(
-            tracks = updatedTracks,
-            totalDurationMs = maxOf(
-                timeline.totalDurationMs,
-                clipEndTime
-            )
-        )
-
         return AiClipInsertResult(
             success = true,
-            updatedTimeline = updatedTimeline,
+            updatedTimeline = timeline.copy(
+                tracks = updatedTracks,
+                totalDurationMs = max(
+                    timeline.totalDurationMs,
+                    startTime + safeDuration
+                )
+            ),
             insertedClipId = clipId
         )
     }
@@ -131,7 +113,7 @@ class AiProjectIntegrationBridge {
         return when (mode) {
 
             AiGenerationMode.TEXT_TO_VIDEO -> {
-                if (languageCode.equals("hi", ignoreCase = true)) {
+                if (languageCode.equals("hi", true)) {
                     "शानदार सिनेमाई दृश्य, स्पष्ट कैमरा मूवमेंट, जीवंत रंग"
                 } else {
                     "Cinematic scene with smooth camera motion and vivid colors"
@@ -139,25 +121,12 @@ class AiProjectIntegrationBridge {
             }
 
             AiGenerationMode.IMAGE_TO_VIDEO -> {
-                if (languageCode.equals("hi", ignoreCase = true)) {
+                if (languageCode.equals("hi", true)) {
                     "इस फोटो को प्राकृतिक और सुचारू गति के साथ एनिमेट करें"
                 } else {
                     "Animate this image naturally with smooth motion"
                 }
             }
         }
-    }
-
-    // Prevent Long overflow while calculating timeline positions
-    private fun safeAdd(first: Long, second: Long): Long {
-        if (second > 0L && first > Long.MAX_VALUE - second) {
-            return Long.MAX_VALUE
-        }
-
-        if (second < 0L && first < Long.MIN_VALUE - second) {
-            return Long.MIN_VALUE
-        }
-
-        return first + second
     }
 }
