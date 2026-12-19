@@ -23,30 +23,36 @@ data class Clip(
     val durationMs: Long = 0L,
 
     val speed: Float = 1f,
+    val speedCurveType: SpeedCurveType = SpeedCurveType.NORMAL,
+    val customSpeedFactor: Float = 1f,
     val volume: Float = 1f,
     val isMuted: Boolean = false,
     val isReversed: Boolean = false,
 
-    val incomingTransition: TransitionConfig? = null,
-    val outgoingTransition: TransitionConfig? = null,
-
-    val cropRect: CropRect = CropRect(),
-    val colorGrading: ColorGradingParams = ColorGradingParams(),
-
-    val maskConfig: MaskConfig = MaskConfig(),
-    val chromaKeyConfig: ChromaKeyConfig = ChromaKeyConfig(),
-
+    // Position and transform
     val posX: Float = 0.5f,
     val posY: Float = 0.5f,
     val scale: Float = 1f,
     val rotationDeg: Float = 0f,
     val opacity: Float = 1f,
+
+    // Crop and blend
+    val cropRect: CropRect = CropRect(),
     val blendMode: BlendMode = BlendMode.NORMAL,
 
-    val speedCurveType: SpeedCurveType = SpeedCurveType.NORMAL,
-    val customSpeedFactor: Float = 1f,
-
+    // Effects and color
     val appliedEffects: List<EffectItem> = emptyList(),
+    val colorGrading: ColorGradingParams = ColorGradingParams(),
+
+    // Mask and chroma key
+    val maskConfig: MaskConfig = MaskConfig(),
+    val chromaKeyConfig: ChromaKeyConfig = ChromaKeyConfig(),
+
+    // Transitions
+    val incomingTransition: TransitionConfig? = null,
+    val outgoingTransition: TransitionConfig? = null,
+
+    // Picture in picture and animation
     val pipTransform: PipTransform? = null,
     val keyframes: List<Keyframe> = emptyList()
 ) {
@@ -80,6 +86,8 @@ data class Clip(
             durationMs >= 0L &&
             speed.isFinite() &&
             speed > 0f &&
+            customSpeedFactor.isFinite() &&
+            customSpeedFactor > 0f &&
             volume.isFinite() &&
             volume >= 0f &&
             posX.isFinite() &&
@@ -89,8 +97,9 @@ data class Clip(
             rotationDeg.isFinite() &&
             opacity.isFinite() &&
             opacity in 0f..1f &&
-            customSpeedFactor.isFinite() &&
             (pipTransform == null || pipTransform.isValid) &&
+            maskConfig.isValid &&
+            chromaKeyConfig.isValid &&
             appliedEffects.all { it.isValid } &&
             keyframes.all { it.isValid }
 }
