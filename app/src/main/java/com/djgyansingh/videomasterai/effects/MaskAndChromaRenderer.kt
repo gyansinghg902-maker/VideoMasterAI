@@ -36,10 +36,7 @@ data class ChromaKeyUniforms(
 class MaskAndChromaRenderer {
 
     fun toMaskUniforms(config: MaskConfig): MaskUniforms {
-
-        val active =
-            config.enabled &&
-            config.shape != MaskShapeType.NONE
+        val active = config.enabled && config.shape != MaskShapeType.NONE
 
         val shapeIndex = when (config.shape) {
             MaskShapeType.NONE -> 0
@@ -48,73 +45,36 @@ class MaskAndChromaRenderer {
             MaskShapeType.RECTANGLE -> 3
         }
 
-        val safeRotation = config.rotationDeg
-            .takeIf { it.isFinite() } ?: 0f
+        val rotation = config.rotationDeg.takeIf { it.isFinite() } ?: 0f
 
         return MaskUniforms(
             enabled = active,
             shapeTypeIndex = shapeIndex,
-
-            centerX = config.centerX
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0f, 1f) ?: 0.5f,
-
-            centerY = config.centerY
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0f, 1f) ?: 0.5f,
-
-            width = config.width
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0.05f, 1f) ?: 1f,
-
-            height = config.height
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0.05f, 1f) ?: 1f,
-
-            rotationRad = (
-                safeRotation * (PI / 180.0)
-            ).toFloat(),
-
-            feather = config.feather
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0f, 1f) ?: 0f,
-
+            centerX = config.centerX.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f,
+            centerY = config.centerY.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f,
+            width = config.width.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
+            height = config.height.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
+            rotationRad = (rotation * (PI / 180.0)).toFloat(),
+            feather = config.feather.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
             invert = config.invert
         )
     }
 
-    fun toChromaKeyUniforms(
-        config: ChromaKeyConfig
-    ): ChromaKeyUniforms {
-
+    fun toChromaKeyUniforms(config: ChromaKeyConfig): ChromaKeyUniforms {
         val argb = config.keyColorArgb
-
         return ChromaKeyUniforms(
             enabled = config.enabled,
-
             keyRed = Color.red(argb) / 255f,
             keyGreen = Color.green(argb) / 255f,
             keyBlue = Color.blue(argb) / 255f,
-
-            similarity = config.similarity
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0f, 1f) ?: 0.3f,
-
-            smoothness = config.smoothness
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0f, 1f) ?: 0.1f,
-
-            spillSuppression = config.spillSuppression
-                .takeIf { it.isFinite() }
-                ?.coerceIn(0f, 1f) ?: 0.5f
+            similarity = config.similarity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.3f,
+            smoothness = config.smoothness.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.1f,
+            spillSuppression = config.spillSuppression.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
         )
     }
 
-    fun toPorterDuffMode(
-        blendMode: BlendMode
-    ): PorterDuff.Mode {
-
-        return when (blendMode) {
+    fun toPorterDuffMode(blendMode: BlendMode): PorterDuff.Mode =
+        when (blendMode) {
             BlendMode.NORMAL -> PorterDuff.Mode.SRC_OVER
             BlendMode.MULTIPLY -> PorterDuff.Mode.MULTIPLY
             BlendMode.SCREEN -> PorterDuff.Mode.SCREEN
@@ -122,35 +82,21 @@ class MaskAndChromaRenderer {
             BlendMode.DARKEN -> PorterDuff.Mode.DARKEN
             BlendMode.LIGHTEN -> PorterDuff.Mode.LIGHTEN
             BlendMode.ADD -> PorterDuff.Mode.ADD
+            BlendMode.SOFT_LIGHT -> PorterDuff.Mode.SRC_OVER
+            BlendMode.HARD_LIGHT -> PorterDuff.Mode.OVERLAY
         }
-    }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    fun toPlatformBlendMode(
-        blendMode: BlendMode
-    ): android.graphics.BlendMode {
-
-        return when (blendMode) {
-            BlendMode.NORMAL ->
-                android.graphics.BlendMode.SRC_OVER
-
-            BlendMode.MULTIPLY ->
-                android.graphics.BlendMode.MULTIPLY
-
-            BlendMode.SCREEN ->
-                android.graphics.BlendMode.SCREEN
-
-            BlendMode.OVERLAY ->
-                android.graphics.BlendMode.OVERLAY
-
-            BlendMode.DARKEN ->
-                android.graphics.BlendMode.DARKEN
-
-            BlendMode.LIGHTEN ->
-                android.graphics.BlendMode.LIGHTEN
-
-            BlendMode.ADD ->
-                android.graphics.BlendMode.PLUS
+    fun toPlatformBlendMode(blendMode: BlendMode): android.graphics.BlendMode =
+        when (blendMode) {
+            BlendMode.NORMAL -> android.graphics.BlendMode.SRC_OVER
+            BlendMode.MULTIPLY -> android.graphics.BlendMode.MULTIPLY
+            BlendMode.SCREEN -> android.graphics.BlendMode.SCREEN
+            BlendMode.OVERLAY -> android.graphics.BlendMode.OVERLAY
+            BlendMode.DARKEN -> android.graphics.BlendMode.DARKEN
+            BlendMode.LIGHTEN -> android.graphics.BlendMode.LIGHTEN
+            BlendMode.ADD -> android.graphics.BlendMode.PLUS
+            BlendMode.SOFT_LIGHT -> android.graphics.BlendMode.SOFT_LIGHT
+            BlendMode.HARD_LIGHT -> android.graphics.BlendMode.HARD_LIGHT
         }
-    }
 }
