@@ -60,9 +60,7 @@ fun VideoMasterRoot(
     }
 
     when {
-        showSplash -> {
-            StudioSplashOverlay()
-        }
+        showSplash -> StudioSplashOverlay()
 
         !authenticated -> {
             FirebaseLoginScreen(
@@ -105,15 +103,15 @@ fun VideoMasterRoot(
                                 activePlan = "free"
                             }
                         ) {
-                            Text(
-                                text = "Logout",
-                                color = Color.White
-                            )
+                            Text("Logout", color = Color.White)
                         }
                     }
 
+                    val editorState by vm.uiState.collectAsState()
+
                     EditorScreen(
-                        editorViewModel = vm,
+                        state = editorState,
+                        vm = vm,
                         onBack = {},
                         onExport = {}
                     )
@@ -151,7 +149,6 @@ private fun FirebaseLoginScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             Image(
                 painter = painterResource(
                     id = R.drawable.dj_gyan_singh_logo
@@ -160,7 +157,7 @@ private fun FirebaseLoginScreen(
                 modifier = Modifier.size(125.dp)
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(Modifier.height(14.dp))
 
             Text(
                 text = "Video Master AI",
@@ -175,7 +172,7 @@ private fun FirebaseLoginScreen(
                 style = MaterialTheme.typography.bodySmall
             )
 
-            Spacer(modifier = Modifier.height(25.dp))
+            Spacer(Modifier.height(25.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -188,7 +185,6 @@ private fun FirebaseLoginScreen(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-
                     Text(
                         text = when {
                             isForgotPassword -> "Reset Password"
@@ -200,7 +196,7 @@ private fun FirebaseLoginScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(Modifier.height(20.dp))
 
                     if (isSignUp && !isForgotPassword) {
                         OutlinedTextField(
@@ -213,8 +209,7 @@ private fun FirebaseLoginScreen(
                             },
                             singleLine = true
                         )
-
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(Modifier.height(12.dp))
                     }
 
                     OutlinedTextField(
@@ -232,7 +227,7 @@ private fun FirebaseLoginScreen(
                     )
 
                     if (!isForgotPassword) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(Modifier.height(12.dp))
 
                         OutlinedTextField(
                             value = password,
@@ -259,16 +254,12 @@ private fun FirebaseLoginScreen(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text(
-                                "Forgot Password?",
-                                color = Purple
-                            )
+                            Text("Forgot Password?", color = Purple)
                         }
                     }
 
                     if (message.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             text = message,
                             color = if (isError) {
@@ -279,7 +270,7 @@ private fun FirebaseLoginScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     Button(
                         onClick = {
@@ -328,9 +319,7 @@ private fun FirebaseLoginScreen(
                                         isError = !success
                                         message = result.toString()
 
-                                        if (success) {
-                                            onLoginSuccess()
-                                        }
+                                        if (success) onLoginSuccess()
                                     }
                                 }
 
@@ -343,9 +332,7 @@ private fun FirebaseLoginScreen(
                                         isError = !success
                                         message = result.toString()
 
-                                        if (success) {
-                                            onLoginSuccess()
-                                        }
+                                        if (success) onLoginSuccess()
                                     }
                                 }
                             }
@@ -377,32 +364,23 @@ private fun FirebaseLoginScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     TextButton(
                         onClick = {
-                            when {
-                                isForgotPassword -> {
-                                    isForgotPassword = false
-                                }
-
-                                else -> {
-                                    isSignUp = !isSignUp
-                                }
+                            if (isForgotPassword) {
+                                isForgotPassword = false
+                            } else {
+                                isSignUp = !isSignUp
                             }
                             message = ""
                         }
                     ) {
                         Text(
                             text = when {
-                                isForgotPassword ->
-                                    "Back to Login"
-
-                                isSignUp ->
-                                    "Already have an account? Login"
-
-                                else ->
-                                    "New user? Create Account"
+                                isForgotPassword -> "Back to Login"
+                                isSignUp -> "Already have an account? Login"
+                                else -> "New user? Create Account"
                             },
                             color = Purple
                         )
@@ -410,7 +388,7 @@ private fun FirebaseLoginScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
             Text(
                 text = "© DJ Gyan Singh",
