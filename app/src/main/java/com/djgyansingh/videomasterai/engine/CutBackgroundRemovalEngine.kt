@@ -1,5 +1,7 @@
 package com.djgyansingh.videomasterai.engine
 
+import com.djgyansingh.videomasterai.model.TimelineClip
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
