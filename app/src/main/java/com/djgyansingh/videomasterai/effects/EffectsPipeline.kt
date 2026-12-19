@@ -44,17 +44,15 @@ class EffectsPipeline(
             clip.durationMs.coerceAtLeast(0L)
         )
 
-        val incoming =
-            transitionEngine.evaluateIncomingTransition(
-                clip,
-                clampedTime
-            )
+        val incoming = transitionEngine.evaluateIncomingTransition(
+            clip,
+            clampedTime
+        )
 
-        val outgoing =
-            transitionEngine.evaluateOutgoingTransition(
-                clip,
-                clampedTime
-            )
+        val outgoing = transitionEngine.evaluateOutgoingTransition(
+            clip,
+            clampedTime
+        )
 
         val transition = when {
             incoming.progress > 0f -> incoming
@@ -85,7 +83,7 @@ class EffectsPipeline(
 
         val baseRotation = keyframeEngine.evaluateValue(
             clip = clip,
-            property = AnimatableProperty.ROTATION,
+            property = AnimatableProperty.ROTATION_DEGREES,
             clipLocalTimeMs = clampedTime,
             defaultValue = clip.rotationDeg
         )
@@ -97,28 +95,26 @@ class EffectsPipeline(
             defaultValue = clip.opacity
         )
 
-        val finalPosX =
-            basePosX + transition.translationXRatio
+        val finalPosX = basePosX + transition.translationXRatio
+        val finalPosY = basePosY + transition.translationYRatio
 
-        val finalPosY =
-            basePosY + transition.translationYRatio
+        val finalScale = (baseScale * transition.scale)
+            .coerceIn(0.05f, 8f)
 
-        val finalScale =
-            (baseScale * transition.scale).coerceIn(0.05f, 8f)
+        val finalOpacity = (baseOpacity * transition.alpha)
+            .coerceIn(0f, 1f)
 
-        val finalOpacity =
-            (baseOpacity * transition.alpha).coerceIn(0f, 1f)
+        val matrix = colorGradingEngine.buildColorMatrix(
+            colorGradingParams
+        )
 
-        val matrix =
-            colorGradingEngine.buildColorMatrix(colorGradingParams)
+        val maskUniforms = maskAndChromaRenderer.toMaskUniforms(
+            clip.maskConfig
+        )
 
-        val maskUniforms =
-            maskAndChromaRenderer.toMaskUniforms(clip.maskConfig)
-
-        val chromaUniforms =
-            maskAndChromaRenderer.toChromaKeyUniforms(
-                clip.chromaKeyConfig
-            )
+        val chromaUniforms = maskAndChromaRenderer.toChromaKeyUniforms(
+            clip.chromaKeyConfig
+        )
 
         return EvaluatedFrameStyle(
             clipId = clip.id,
