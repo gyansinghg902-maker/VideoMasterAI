@@ -47,12 +47,14 @@ data class Clip(
     val appliedEffects: List<EffectItem> = emptyList(),
 
     // PIP transform
-    val pipTransform: PipTransform? = null
+    val pipTransform: PipTransform? = null,
+
+    // Animation keyframes
+    val keyframes: List<Keyframe> = emptyList()
 ) {
 
     val timelineDurationMs: Long
-        get() = (endTimeMs - startTimeMs)
-            .coerceAtLeast(0L)
+        get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
 
     val sourceDurationMs: Long
         get() = if (sourceEndMs > sourceStartMs) {
@@ -86,5 +88,10 @@ data class Clip(
             speed.isFinite() &&
             speed > 0f &&
             volume.isFinite() &&
-            volume >= 0f
+            volume >= 0f &&
+            (pipTransform == null || pipTransform.isValid) &&
+            keyframes.all {
+                it.timeOffsetMs >= 0L &&
+                    it.value.isFinite()
+            }
 }
