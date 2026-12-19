@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
@@ -35,7 +36,7 @@ data class VideoClipItem(
 
     val isMuted: Boolean = false,
 
-    val transition: ClipTransitionType = ClipTransitionType.NONE
+    val transition: ClipTransitionType = ClipTransitionType.NONE,
     val transitionDurationMs: Long = 0L,
 
     val speedCurve: SpeedCurvePreset = SpeedCurvePreset.NORMAL,
@@ -48,8 +49,7 @@ data class VideoClipItem(
 ) {
     val timelineDurationMs: Long
         get() = (
-            (trimEndMs - trimStartMs)
-                .coerceAtLeast(0L) /
+            (trimEndMs - trimStartMs).coerceAtLeast(0L) /
                 speed.coerceAtLeast(0.01f)
             ).toLong()
 }
