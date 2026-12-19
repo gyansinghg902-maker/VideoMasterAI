@@ -13,8 +13,18 @@ enum class LayerType {
     PIP
 }
 
+enum class MediaSourceType {
+    LOCAL,
+    GENERATED_AI,
+    ONLINE,
+    IMPORTED
+}
+
 data class Clip(
     val id: String = UUID.randomUUID().toString(),
+    val trackId: String = "video_0",
+    val layerType: LayerType = LayerType.VIDEO,
+    val sourceType: MediaSourceType = MediaSourceType.LOCAL,
     val uri: Uri = Uri.EMPTY,
     val title: String = "Clip",
     val startTimeMs: Long = 0L,
@@ -22,16 +32,31 @@ data class Clip(
     val sourceStartMs: Long = 0L,
     val sourceEndMs: Long = 0L,
     val durationMs: Long = 0L,
-    val trackId: String = "video_0",
-    val layerType: LayerType = LayerType.VIDEO,
     val speed: Float = 1f,
     val volume: Float = 1f,
     val isMuted: Boolean = false,
     val isReversed: Boolean = false
 ) {
     val timelineDurationMs: Long
-        get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
+        get() = (endTimeMs - startTimeMs)
+            .coerceAtLeast(0L)
 
     val sourceDurationMs: Long
-        get() = (sourceEndMs - sourceStartMs).coerceAtLeast(0L)
+        get() = if (sourceEndMs > sourceStartMs) {
+            sourceEndMs - sourceStartMs
+        } else {
+            durationMs
+        }
+
+    val trimStartMs: Long
+        get() = sourceStartMs
+
+    val trimEndMs: Long
+        get() = sourceEndMs
+
+    val sourceUri: String
+        get() = uri.toString()
+
+    val label: String
+        get() = title
 }
