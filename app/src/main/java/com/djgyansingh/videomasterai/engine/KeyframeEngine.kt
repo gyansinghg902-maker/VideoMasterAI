@@ -1,237 +1,97 @@
 
-package com.djgyansingh.videomasterai.engine
+package com.djgyansingh.videomasterai.model
 
-import com.djgyansingh.videomasterai.model.AnimatableProperty
-import com.djgyansingh.videomasterai.model.Clip
-import com.djgyansingh.videomasterai.model.InterpolationType
-import com.djgyansingh.videomasterai.model.Keyframe
-import com.djgyansingh.videomasterai.model.TimelineState
+import android.net.Uri
 import java.util.UUID
-import kotlin.math.abs
 
-class KeyframeEngine {
+enum class LayerType {
+    VIDEO,
+    AUDIO,
+    IMAGE,
+    TEXT,
+    STICKER,
+    PIP
+}
 
-    fun upsertKeyframe(
-        state: TimelineState,
-        clipId: String,
-        property: AnimatableProperty,
-        timeOffsetMs: Long,
-        value: Float,
-        interpolation: InterpolationType = InterpolationType.EASE_IN_OUT,
-        snapToleranceMs: Long = 35L
-    ): TimelineState {
+enum class MediaSourceType {
+    LOCAL,
+    GENERATED_AI,
+    ONLINE,
+    IMPORTED
+}
 
-        if (!value.isFinite()) return state
+data class Clip(
+    val id: String = UUID.randomUUID().toString(),
+    val trackId: String = "video_0",
+    val layerType: LayerType = LayerType.VIDEO,
+    val sourceType: MediaSourceType = MediaSourceType.LOCAL,
+    val uri: Uri = Uri.EMPTY,
+    val title: String = "Clip",
 
-        val updatedTracks = state.tracks.map { track ->
+    // Timeline position
+    val startTimeMs: Long = 0L,
+    val endTimeMs: Long = 0L,
 
-            if (track.isLocked) return@map track
+    // Source trim
+    val sourceStartMs: Long = 0L,
+    val sourceEndMs: Long = 0L,
+    val durationMs: Long = 0L,
 
-            track.copy(
-                clips = track.clips.map clipLoop@{ clip ->
+    // Playback settings
+    val speed: Float = 1f,
+    val volume: Float = 1f,
+    val isMuted: Boolean = false,
+    val isReversed: Boolean = false,
 
-                    if (clip.id != clipId) return@clipLoop clip
+    // Applied video effects
+    val appliedEffects: List<EffectItem> = emptyList(),
 
-                    val clampedOffset = timeOffsetMs.coerceIn(
-                        0L,
-                        clip.durationMs.coerceAtLeast(0L)
-                    )
+    // PIP transform
+    val pipTransform: PipTransform? = null,
 
-                    val tolerance = snapToleranceMs.coerceAtLeast(0L)
+    // Animation keyframes
+    val keyframes: List<Keyframe> = emptyList()
+) {
 
-                    val existing = clip.keyframes.firstOrNull {
-                        it.property == property &&
-                            abs(it.timeOffsetMs - clampedOffset) <= tolerance
-                    }
+    val timelineDurationMs: Long
+        get() = (endTimeMs - startTimeMs)
+            .coerceAtLeast(0L)
 
-                    val updated = if (existing != null) {
-
-                        clip.keyframes.map { keyframe ->
-                            if (keyframe.id == existing.id) {
-                                keyframe.copy(
-                                    timeOffsetMs = clampedOffset,
-                                    value = value,
-                                    interpolation = interpolation
-                                )
-                            } else {
-                                keyframe
-                            }
-                        }
-
-                    } else {
-
-                        clip.keyframes + Keyframe(
-                            id = UUID.randomUUID().toString(),
-                            property = property,
-                            timeOffsetMs = clampedOffset,
-                            value = value,
-                            interpolation = interpolation
-                        )
-                    }
-
-                    clip.copy(
-                        keyframes = updated.sortedBy {
-                            it.timeOffsetMs
-                        }
-                    )
-                }
-            )
+    val sourceDurationMs: Long
+        get() = if (sourceEndMs > sourceStartMs) {
+            sourceEndMs - sourceStartMs
+        } else {
+            durationMs.coerceAtLeast(0L)
         }
 
-        return state.copy(tracks = updatedTracks)
-    }
+    val trimStartMs: Long
+        get() = sourceStartMs
 
-    fun removeKeyframe(
-        state: TimelineState,
-        clipId: String,
-        keyframeId: String
-    ): TimelineState {
-
-        val updatedTracks = state.tracks.map { track ->
-
-            if (track.isLocked) return@map track
-
-            track.copy(
-                clips = track.clips.map { clip ->
-
-                    if (clip.id != clipId) {
-                        clip
-                    } else {
-                        clip.copy(
-                            keyframes = clip.keyframes.filterNot {
-                                it.id == keyframeId
-                            }
-                        )
-                    }
-                }
-            )
+    val trimEndMs: Long
+        get() = if (sourceEndMs > sourceStartMs) {
+            sourceEndMs
+        } else {
+            durationMs.coerceAtLeast(0L)
         }
 
-        return state.copy(tracks = updatedTracks)
-    }
+    val sourceUri: String
+        get() = uri.toString()
 
-    fun clearKeyframesForProperty(
-        state: TimelineState,
-        clipId: String,
-        property: AnimatableProperty
-    ): TimelineState {
+    val label: String
+        get() = title
 
-        val updatedTracks = state.tracks.map { track ->
-
-            if (track.isLocked) return@map track
-
-            track.copy(
-                clips = track.clips.map { clip ->
-
-                    if (clip.id != clipId) {
-                        clip
-                    } else {
-                        clip.copy(
-                            keyframes = clip.keyframes.filterNot {
-                                it.property == property
-                            }
-                        )
-                    }
-                }
-            )
-        }
-
-        return state.copy(tracks = updatedTracks)
-    }
-
-    fun keyframesForProperty(
-        clip: Clip,
-        property: AnimatableProperty
-    ): List<Keyframe> {
-
-        return clip.keyframes
-            .filter {
-                it.property == property && it.value.isFinite()
+    val isValid: Boolean
+        get() = startTimeMs >= 0L &&
+            endTimeMs >= startTimeMs &&
+            sourceStartMs >= 0L &&
+            sourceEndMs >= sourceStartMs &&
+            durationMs >= 0L &&
+            speed.isFinite() &&
+            speed > 0f &&
+            volume.isFinite() &&
+            volume >= 0f &&
+            (pipTransform == null || pipTransform.isValid) &&
+            keyframes.all {
+                it.timeOffsetMs >= 0L && it.value.isFinite()
             }
-            .sortedBy {
-                it.timeOffsetMs
-            }
-    }
-
-    fun evaluateValue(
-        clip: Clip,
-        property: AnimatableProperty,
-        clipLocalTimeMs: Long,
-        defaultValue: Float
-    ): Float {
-
-        if (!defaultValue.isFinite()) return 0f
-
-        val frames = keyframesForProperty(clip, property)
-
-        if (frames.isEmpty()) return defaultValue
-
-        val time = clipLocalTimeMs.coerceAtLeast(0L)
-
-        if (time <= frames.first().timeOffsetMs) {
-            return frames.first().value
-        }
-
-        if (time >= frames.last().timeOffsetMs) {
-            return frames.last().value
-        }
-
-        for (i in 0 until frames.size - 1) {
-
-            val previous = frames[i]
-            val next = frames[i + 1]
-
-            if (time >= previous.timeOffsetMs &&
-                time <= next.timeOffsetMs
-            ) {
-
-                val span = (
-                    next.timeOffsetMs - previous.timeOffsetMs
-                ).coerceAtLeast(1L)
-
-                val rawT = (
-                    (time - previous.timeOffsetMs).toFloat() /
-                        span.toFloat()
-                ).coerceIn(0f, 1f)
-
-                val easedT = applyEasing(
-                    rawT,
-                    previous.interpolation
-                )
-
-                return previous.value +
-                    (next.value - previous.value) * easedT
-            }
-        }
-
-        return defaultValue
-    }
-
-    private fun applyEasing(
-        t: Float,
-        type: InterpolationType
-    ): Float {
-
-        val safeT = t.coerceIn(0f, 1f)
-
-        return when (type) {
-
-            InterpolationType.LINEAR -> safeT
-
-            InterpolationType.EASE_IN ->
-                safeT * safeT
-
-            InterpolationType.EASE_OUT ->
-                1f - (1f - safeT) * (1f - safeT)
-
-            InterpolationType.EASE_IN_OUT ->
-                if (safeT < 0.5f) {
-                    2f * safeT * safeT
-                } else {
-                    1f - ((-2f * safeT + 2f).let {
-                        it * it
-                    }) / 2f
-                }
-        }
-    }
 }
