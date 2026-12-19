@@ -1,11 +1,10 @@
+
 package com.djgyansingh.videomasterai.effects
 
+import com.djgyansingh.videomasterai.engine.KeyframeEngine
 import com.djgyansingh.videomasterai.model.AnimatableProperty
 import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.PipTransform
-import com.djgyansingh.videomasterai.engine.KeyframeEngine
-import kotlin.math.max
-import kotlin.math.min
 
 data class EvaluatedPipTransform(
     val offsetX: Float = 0f,
@@ -24,40 +23,42 @@ class PipTransformEngine(
         clip: Clip,
         clipLocalTimeMs: Long
     ): EvaluatedPipTransform {
-        val base: PipTransform = clip.pipTransform ?: PipTransform()
+
+        val base = clip.pipTransform ?: PipTransform()
+        val safeTime = clipLocalTimeMs.coerceAtLeast(0L)
 
         val evaluatedX = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.PIP_X,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = safeTime,
             defaultValue = base.offsetX
         )
 
         val evaluatedY = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.PIP_Y,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = safeTime,
             defaultValue = base.offsetY
         )
 
         val evaluatedScale = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.PIP_SCALE,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = safeTime,
             defaultValue = base.scale
         )
 
         val evaluatedRotation = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.PIP_ROTATION,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = safeTime,
             defaultValue = base.rotationDegrees
         )
 
         val evaluatedAlpha = keyframeEngine.evaluateValue(
             clip = clip,
             property = AnimatableProperty.OPACITY,
-            clipLocalTimeMs = clipLocalTimeMs,
+            clipLocalTimeMs = safeTime,
             defaultValue = base.alpha
         )
 
@@ -73,15 +74,32 @@ class PipTransformEngine(
         )
     }
 
-    fun normalizeTransform(transform: EvaluatedPipTransform): EvaluatedPipTransform {
+    fun normalizeTransform(
+        transform: EvaluatedPipTransform
+    ): EvaluatedPipTransform {
+
+        val safeX = transform.offsetX.takeIf { it.isFinite() } ?: 0f
+        val safeY = transform.offsetY.takeIf { it.isFinite() } ?: 0f
+        val safeScale = transform.scale.takeIf { it.isFinite() } ?: 1f
+        val safeRotation =
+            transform.rotationDegrees.takeIf { it.isFinite() } ?: 0f
+        val safeAlpha = transform.alpha.takeIf { it.isFinite() } ?: 1f
+        val safeCornerRadius =
+            transform.cornerRadiusPx.takeIf { it.isFinite() } ?: 0f
+
         return transform.copy(
-            offsetX = max(-1f, min(1f, transform.offsetX)),
-            offsetY = max(-1f, min(1f, transform.offsetY)),
-            scale = transform.scale.coerceIn(0.05f, 5.0f),
-            rotationDegrees = ((transform.rotationDegrees % 360f) + 360f) % 360f,
-            alpha = transform.alpha.coerceIn(0f, 1f),
-            cornerRadiusPx = max(0f, transform.cornerRadiusPx)
+            offsetX = safeX.coerceIn(-1f, 1f),
+            offsetY = safeY.coerceIn(-1f, 1f),
+            scale = safeScale.coerceIn(0.05f, 5f),
+            rotationDegrees = normalizeRotation(safeRotation),
+            alpha = safeAlpha.coerceIn(0f, 1f),
+            cornerRadiusPx = safeCornerRadius.coerceAtLeast(0f)
         )
+    }
+
+    private fun normalizeRotation(rotation: Float): Float {
+        val normalized = ((rotation % 360f) + 360f) % 360f
+        return if (normalized == 360f) 0f else normalized
     }
 
     fun applyPresetCorner(
@@ -89,13 +107,42 @@ class PipTransformEngine(
         corner: PipCornerPreset,
         margin: Float = 0.72f
     ): PipTransform {
-        val m = margin.coerceIn(0.1f, 0.9f)
+
+        val safeMargin = margin
+            .takeIf { it.isFinite() }
+            ?.coerceIn(0.1f, 0.9f)
+            ?: 0.72f
+
         return when (corner) {
-            PipCornerPreset.TOP_LEFT -> current.copy(offsetX = -m, offsetY = -m)
-            PipCornerPreset.TOP_RIGHT -> current.copy(offsetX = m, offsetY = -m)
-            PipCornerPreset.BOTTOM_LEFT -> current.copy(offsetX = -m, offsetY = m)
-            PipCornerPreset.BOTTOM_RIGHT -> current.copy(offsetX = m, offsetY = m)
-            PipCornerPreset.CENTER -> current.copy(offsetX = 0f, offsetY = 0f)
+            PipCornerPreset.TOP_LEFT ->
+                current.copy(
+                    offsetX = -safeMargin,
+                    offsetY = -safeMargin
+                )
+
+            PipCornerPreset.TOP_RIGHT ->
+                current.copy(
+                    offsetX = safeMargin,
+                    offsetY = -safeMargin
+                )
+
+            PipCornerPreset.BOTTOM_LEFT ->
+                current.copy(
+                    offsetX = -safeMargin,
+                    offsetY = safeMargin
+                )
+
+            PipCornerPreset.BOTTOM_RIGHT ->
+                current.copy(
+                    offsetX = safeMargin,
+                    offsetY = safeMargin
+                )
+
+            PipCornerPreset.CENTER ->
+                current.copy(
+                    offsetX = 0f,
+                    offsetY = 0f
+                )
         }
     }
 }
