@@ -22,8 +22,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.djgyansingh.videomasterai.ui.BrandHeader
-import com.djgyansingh.videomasterai.ui.StudioSplashOverlay
+import com.djgyansingh.videomasterai.ui.components.BrandHeader
+import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
@@ -37,8 +37,6 @@ private val PanelBackground = Color(0xFF211832)
 fun VideoMasterRoot(
     vm: EditorViewModel = viewModel()
 ) {
-    val state by vm.uiState.collectAsState()
-
     var showSplash by remember { mutableStateOf(true) }
     var authenticated by remember {
         mutableStateOf(FirebaseAuthService.isLoggedIn())
@@ -55,7 +53,7 @@ fun VideoMasterRoot(
     LaunchedEffect(authenticated) {
         if (authenticated) {
             FirebaseAuthService.getUserCredits { result, _ ->
-                credits = result
+                credits = result ?: 5
             }
         }
     }
@@ -114,8 +112,7 @@ fun VideoMasterRoot(
                     }
 
                     EditorScreen(
-                        state = state,
-                        vm = vm,
+                        editorViewModel = vm,
                         onBack = {},
                         onExport = {}
                     )
