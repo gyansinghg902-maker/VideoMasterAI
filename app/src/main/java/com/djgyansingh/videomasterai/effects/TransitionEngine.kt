@@ -1,8 +1,13 @@
+
 package com.djgyansingh.videomasterai.effects
 
 import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.TransitionConfig
 import com.djgyansingh.videomasterai.model.TransitionType
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class ActiveTransitionState(
     val type: TransitionType = TransitionType.CUT,
@@ -19,26 +24,22 @@ class TransitionEngine {
     fun defaultDurationMs(type: TransitionType): Long {
         return when (type) {
             TransitionType.CUT -> 0L
-            TransitionType.DISSOLVE,
-            TransitionType.CROSS_DISSOLVE,
-            TransitionType.DIP_TO_COLOR,
-            TransitionType.FADE_BLACK,
-            TransitionType.FADE_WHITE -> 400L
+            TransitionType.FADE,
+            TransitionType.DISSOLVE -> 400L
+
             TransitionType.ZOOM_IN,
-            TransitionType.ZOOM_OUT,
-            TransitionType.WARP_ZOOM -> 350L
+            TransitionType.ZOOM_OUT -> 350L
+
             TransitionType.SLIDE_LEFT,
             TransitionType.SLIDE_RIGHT,
             TransitionType.SLIDE_UP,
             TransitionType.SLIDE_DOWN,
             TransitionType.WIPE_LEFT,
             TransitionType.WIPE_RIGHT -> 300L
+
             TransitionType.GLITCH,
-            TransitionType.RGB_SPLIT,
-            TransitionType.DIGITAL_NOISE,
-            TransitionType.FLASH_IN,
-            TransitionType.PURPLE_FLASH,
-            TransitionType.STROBE_FLASH -> 250L
+            TransitionType.FLASH -> 250L
+
             else -> type.defaultDurationMs
         }
     }
@@ -50,10 +51,10 @@ class TransitionEngine {
         snapToBeat: Boolean = false
     ): TransitionConfig? {
         if (type == TransitionType.CUT) return null
-        val safeDuration = (durationMs ?: defaultDurationMs(type)).coerceIn(80L, 2_000L)
+
         return TransitionConfig(
             type = type,
-            durationMs = safeDuration,
+            durationMs = (durationMs ?: defaultDurationMs(type)).coerceAtLeast(0L),
             intensity = intensity.coerceIn(0f, 2f),
             snapToBeat = snapToBeat
         )
@@ -61,141 +62,141 @@ class TransitionEngine {
 
     fun evaluateIncomingTransition(
         clip: Clip,
-        clipLocalTimeMs: Long
+        elapsedMs: Long
     ): ActiveTransitionState {
-        val config = clip.incomingTransition ?: return ActiveTransitionState()
+        val config = clip.incomingTransition
+            ?: return ActiveTransitionState()
+
         if (config.type == TransitionType.CUT || config.durationMs <= 0L) {
             return ActiveTransitionState()
         }
-        if (clipLocalTimeMs < 0L || clipLocalTimeMs > config.durationMs) {
-            return ActiveTransitionState()
-        }
 
-        val progress = (clipLocalTimeMs.toFloat() / config.durationMs.toFloat()).coerceIn(0f, 1f)
+        val progress = (elapsedMs.toFloat() / config.durationMs)
+            .coerceIn(0f, 1f)
+
         return computeStateForProgress(
             type = config.type,
             progress = progress,
-            isIncoming = true,
-            intensity = config.intensity.coerceIn(0f, 2f)
+            intensity = config.intensity,
+            incoming = true
         )
     }
 
     fun evaluateOutgoingTransition(
         clip: Clip,
-        clipLocalTimeMs: Long
+        elapsedMs: Long
     ): ActiveTransitionState {
-        val config = clip.outgoingTransition ?: return ActiveTransitionState()
+        val config = clip.outgoingTransition
+            ?: return ActiveTransitionState()
+
         if (config.type == TransitionType.CUT || config.durationMs <= 0L) {
             return ActiveTransitionState()
         }
-        val startOffset = (clip.durationMs - config.durationMs).coerceAtLeast(0L)
-        if (clipLocalTimeMs < startOffset || clipLocalTimeMs > clip.durationMs) {
-            return ActiveTransitionState()
-        }
 
-        val progress = ((clipLocalTimeMs - startOffset).toFloat() / config.durationMs.toFloat())
+        val remainingMs = (clip.durationMs - elapsedMs).coerceAtLeast(0L)
+        val progress = (1f - remainingMs.toFloat() / config.durationMs)
             .coerceIn(0f, 1f)
+
         return computeStateForProgress(
             type = config.type,
             progress = progress,
-            isIncoming = false,
-            intensity = config.intensity.coerceIn(0f, 2f)
+            intensity = config.intensity,
+            incoming = false
         )
     }
 
-    private fun computeStateForProgress(
+    fun computeStateForProgress(
         type: TransitionType,
         progress: Float,
-        isIncoming: Boolean,
-        intensity: Float
+        intensity: Float = 1f,
+        incoming: Boolean = true
     ): ActiveTransitionState {
         val p = progress.coerceIn(0f, 1f)
-        val peak = 1f - kotlin.math.abs(2f * p - 1f)
+        val amount = intensity.coerceIn(0f, 2f)
+
+        val eased = (1f - cos(p * PI.toFloat())) / 2f
+        val direction = if (incoming) 1f else -1f
 
         return when (type) {
-            TransitionType.CUT -> ActiveTransitionState(progress = p)
+            TransitionType.CUT -> ActiveTransitionState()
 
-            TransitionType.DISSOLVE,
-            TransitionType.CROSS_DISSOLVE,
-            TransitionType.DIP_TO_COLOR,
-            TransitionType.FADE_BLACK,
-            TransitionType.FADE_WHITE -> ActiveTransitionState(
+            TransitionType.FADE,
+            TransitionType.DISSOLVE -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                alpha = if (isIncoming) p else (1f - p)
+                alpha = if (incoming) p else 1f - p
             )
 
-            TransitionType.ZOOM_IN,
-            TransitionType.WARP_ZOOM -> ActiveTransitionState(
+            TransitionType.ZOOM_IN -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                scale = if (isIncoming) {
-                    (1f - 0.25f * intensity * (1f - p)).coerceAtLeast(0.1f)
+                scale = if (incoming) {
+                    1.25f - 0.25f * eased * amount
                 } else {
-                    (1f + 0.35f * intensity * p).coerceAtLeast(0.1f)
+                    1f + 0.25f * eased * amount
                 },
-                alpha = if (isIncoming) p else (1f - p)
+                alpha = if (incoming) p else 1f - p
             )
 
             TransitionType.ZOOM_OUT -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                scale = if (isIncoming) {
-                    (1f + 0.35f * intensity * (1f - p)).coerceAtLeast(0.1f)
+                scale = if (incoming) {
+                    0.75f + 0.25f * eased * amount
                 } else {
-                    (1f - 0.25f * intensity * p).coerceAtLeast(0.1f)
+                    1f - 0.25f * eased * amount
                 },
-                alpha = if (isIncoming) p else (1f - p)
+                alpha = if (incoming) p else 1f - p
             )
 
-            TransitionType.SLIDE_LEFT,
-            TransitionType.WIPE_LEFT -> ActiveTransitionState(
+            TransitionType.SLIDE_LEFT -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                translationXRatio = if (isIncoming) (1f - p) * intensity else (-p) * intensity,
-                alpha = 1f
+                translationXRatio = direction * (1f - eased) * amount
             )
 
-            TransitionType.SLIDE_RIGHT,
-            TransitionType.WIPE_RIGHT -> ActiveTransitionState(
+            TransitionType.SLIDE_RIGHT -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                translationXRatio = if (isIncoming) -(1f - p) * intensity else (p) * intensity,
-                alpha = 1f
+                translationXRatio = -direction * (1f - eased) * amount
             )
 
             TransitionType.SLIDE_UP -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                translationYRatio = if (isIncoming) (1f - p) * intensity else (-p) * intensity,
-                alpha = 1f
+                translationYRatio = direction * (1f - eased) * amount
             )
 
             TransitionType.SLIDE_DOWN -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                translationYRatio = if (isIncoming) -(1f - p) * intensity else (p) * intensity,
-                alpha = 1f
+                translationYRatio = -direction * (1f - eased) * amount
             )
 
-            TransitionType.GLITCH,
-            TransitionType.RGB_SPLIT,
-            TransitionType.DIGITAL_NOISE -> {
-                val pulse = kotlin.math.sin(p * Math.PI * 6.0).toFloat()
-                ActiveTransitionState(
-                    progress = p,
-                    translationXRatio = pulse * 0.06f * intensity * (1f - p),
-                    alpha = if (isIncoming) p else (1f - p * 0.6f),
-                    flashIntensity = (kotlin.math.abs(pulse) * 0.25f * intensity).coerceIn(0f, 1f)
-                )
-            }
-
-            TransitionType.FLASH_IN,
-            TransitionType.PURPLE_FLASH,
-            TransitionType.STROBE_FLASH -> ActiveTransitionState(
+            TransitionType.WIPE_LEFT,
+            TransitionType.WIPE_RIGHT -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                alpha = if (isIncoming) (0.3f + 0.7f * p) else (1f - 0.7f * p),
-                flashIntensity = (peak * intensity).coerceIn(0f, 1f)
+                alpha = p
+            )
+
+            TransitionType.FLASH -> ActiveTransitionState(
+                type = type,
+                progress = p,
+                flashIntensity = (sin(p * PI.toFloat()) * amount).coerceIn(0f, 1f)
+            )
+
+            TransitionType.GLITCH -> ActiveTransitionState(
+                type = type,
+                progress = p,
+                alpha = if (p < 0.5f) 0.7f else 1f,
+                translationXRatio = (1f - p) * 0.03f * amount
             )
 
             else -> ActiveTransitionState(
+                type = type,
                 progress = p,
-                scale = (1f + 0.1f * intensity * peak).coerceAtLeast(0.1f),
-                alpha = if (isIncoming) (0.5f + 0.5f * p) else (1f - 0.5f * p),
-                flashIntensity = (0.15f * intensity * peak).coerceIn(0f, 1f)
+                alpha = if (incoming) p else 1f - p
             )
         }
     }
