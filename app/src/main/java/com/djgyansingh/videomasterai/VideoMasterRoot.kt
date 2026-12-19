@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai
 
 import androidx.compose.foundation.Image
@@ -22,11 +23,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
-import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import kotlinx.coroutines.delay
 
 private val Purple = Color(0xFF8B5CF6)
@@ -310,6 +311,7 @@ private fun FirebaseLoginScreen(
                                         loading = false
                                         isError = !success
                                         message = result.toString()
+
                                         if (success) {
                                             isForgotPassword = false
                                         }
