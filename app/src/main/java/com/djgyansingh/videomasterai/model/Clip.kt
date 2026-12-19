@@ -44,10 +44,15 @@ data class Clip(
     val isReversed: Boolean = false,
 
     // Applied video effects
-    val appliedEffects: List<EffectItem> = emptyList()
+    val appliedEffects: List<EffectItem> = emptyList(),
+
+    // PIP transform
+    val pipTransform: PipTransform? = null
 ) {
+
     val timelineDurationMs: Long
-        get() = (endTimeMs - startTimeMs).coerceAtLeast(0L)
+        get() = (endTimeMs - startTimeMs)
+            .coerceAtLeast(0L)
 
     val sourceDurationMs: Long
         get() = if (sourceEndMs > sourceStartMs) {
