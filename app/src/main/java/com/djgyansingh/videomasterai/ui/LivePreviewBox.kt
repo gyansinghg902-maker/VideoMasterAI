@@ -37,7 +37,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import com.djgyansingh.videomasterai.engine.ColorAdjustState
 import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
 import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.ui.theme.TextPrimary
