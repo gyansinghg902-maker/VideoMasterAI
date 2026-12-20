@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.timeline
 
 import androidx.compose.foundation.background
@@ -10,12 +11,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.djgyansingh.videomasterai.model.TimelineClip
+import com.djgyansingh.videomasterai.model.TimelineClip as ModelTimelineClip
 import com.djgyansingh.videomasterai.settings.EditorSettings
 
 @Composable
 fun OverlayTrackRow(
-    clips: List<TimelineClip>,
+    clips: List<ModelTimelineClip>,
     playheadMs: Long,
     editorSettings: EditorSettings,
     onDeleteClip: (String) -> Unit,
@@ -27,6 +28,15 @@ fun OverlayTrackRow(
     val trackHeight = TimelineEngine
         .overlayTrackHeightDp(editorSettings.overlayTrackHeight)
         .dp
+
+    // Model clips ko TimelineEngine ke local clip type mein convert karo.
+    val engineClips = clips.map { clip ->
+        TimelineClip(
+            id = clip.id,
+            startMs = clip.startMs.coerceAtLeast(0L),
+            durationMs = clip.durationMs.coerceAtLeast(100L)
+        )
+    }
 
     Column(
         modifier = modifier
@@ -65,13 +75,17 @@ fun OverlayTrackRow(
                     style = MaterialTheme.typography.bodySmall
                 )
             } else {
-                clips.forEach { clip ->
+                clips.forEachIndexed { index, clip ->
+
+                    val engineClip = engineClips[index]
+
+                    val otherEngineClips = engineClips.filterNot {
+                        it.id == engineClip.id
+                    }
 
                     val snappedStart = TimelineEngine.snapTimeMs(
-                        candidateTimeMs = clip.startMs,
-                        otherClips = clips.filterNot {
-                            it.id == clip.id
-                        },
+                        candidateTimeMs = engineClip.startMs,
+                        otherClips = otherEngineClips,
                         playheadMs = playheadMs,
                         editorSettings = editorSettings
                     )
@@ -84,7 +98,10 @@ fun OverlayTrackRow(
                                 MaterialTheme.colorScheme.primaryContainer,
                                 RoundedCornerShape(6.dp)
                             )
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .padding(
+                                horizontal = 6.dp,
+                                vertical = 2.dp
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
