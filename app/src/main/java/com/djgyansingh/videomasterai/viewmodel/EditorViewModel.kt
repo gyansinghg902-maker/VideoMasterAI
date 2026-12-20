@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.viewmodel
 
 import android.content.Context
@@ -44,8 +43,7 @@ class EditorViewModel : ViewModel() {
         val ctx = context.applicationContext
         appContextRef = ctx
 
-        val persisted: List<ProjectDraftSummary> =
-            DraftStorage.loadDrafts(ctx)
+        val persisted = DraftStorage.loadDrafts(ctx)
 
         if (persisted.isNotEmpty() && _uiState.value.drafts.isEmpty()) {
             val firstSettings =
@@ -107,7 +105,18 @@ class EditorViewModel : ViewModel() {
         undoStack.addLast(current)
         redoStack.clear()
 
-        triggerAutoSaveIfEnabled(context)
+        // Save after the calling edit has updated uiState.
+        viewModelScope.launch {
+            kotlinx.coroutines.yield()
+            triggerAutoSaveIfEnabled(context)
+        }
+
+        _uiState.update {
+            it.copy(
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty()
+            )
+        }
     }
 
     private fun triggerAutoSaveIfEnabled(context: Context? = appContextRef) {
@@ -128,30 +137,30 @@ class EditorViewModel : ViewModel() {
             Locale.getDefault()
         ).format(Date())
 
+        val currentDraft = buildDraftSummary(
+            id = "active_draft",
+            name = "Project (${current.clips.size} clips)",
+            updatedAt = now,
+            state = current
+        )
+
+        val updatedDrafts = listOf(currentDraft) +
+            current.drafts.filterNot { it.id == "active_draft" }
+
         _uiState.update { state ->
-            val currentDraft = buildDraftSummary(
-                id = "active_draft",
-                name = "Project (${state.clips.size} clips)",
-                updatedAt = now,
-                state = state
-            )
-
-            val others = state.drafts.filterNot {
-                it.id == "active_draft"
-            }
-
-            val updatedDrafts = listOf(currentDraft) + others
-
-            context?.let {
-                DraftStorage.saveDrafts(it, updatedDrafts)
-            }
-
             state.copy(
                 lastAutoSavedTime = now,
                 drafts = updatedDrafts,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
+        }
+
+        // Storage write is deliberately outside StateFlow.update.
+        context?.let { ctx ->
+            runCatching {
+                DraftStorage.saveDrafts(ctx, updatedDrafts)
+            }
         }
     }
 
@@ -177,24 +186,26 @@ class EditorViewModel : ViewModel() {
             Locale.getDefault()
         ).format(Date())
 
-        _uiState.update { state ->
-            val draft = buildDraftSummary(
-                id = UUID.randomUUID().toString(),
-                name = name.ifBlank {
-                    "DJ Gyan Mix #${state.drafts.size + 1}"
-                },
-                updatedAt = now,
-                state = state
-            )
+        val draft = buildDraftSummary(
+            id = UUID.randomUUID().toString(),
+            name = name.ifBlank {
+                "DJ Gyan Mix #${current.drafts.size + 1}"
+            },
+            updatedAt = now,
+            state = current
+        )
 
-            val updatedDrafts = listOf(draft) + state.drafts
+        val updatedDrafts = listOf(draft) + current.drafts
 
-            DraftStorage.saveDrafts(context, updatedDrafts)
-
-            state.copy(
+        _uiState.update {
+            it.copy(
                 lastAutoSavedTime = now,
                 drafts = updatedDrafts
             )
+        }
+
+        runCatching {
+            DraftStorage.saveDrafts(context, updatedDrafts)
         }
     }
 
@@ -244,10 +255,10 @@ class EditorViewModel : ViewModel() {
 
         val restoredAudio: List<AudioTrackItem> =
             if (draft.audioSnapshot.isNotEmpty()) {
-                draft.audioSnapshot.map { aud ->
-                    val uri = Uri.parse(aud.uriString)
+                draft.audioSnapshot.map { audio ->
+                    val uri = Uri.parse(audio.uriString)
                     persistUriPermission(context, uri)
-                    aud.copy(uri = uri)
+                    audio.copy(uri = uri)
                 }
             } else {
                 draft.audioUris.mapIndexed { idx, rawUri ->
@@ -285,17 +296,23 @@ class EditorViewModel : ViewModel() {
             "Draft loaded: ${draft.name}",
             Toast.LENGTH_SHORT
         ).show()
+
+        triggerAutoSaveIfEnabled(context)
     }
 
     fun deleteDraft(context: Context, id: String) {
         appContextRef = context.applicationContext
 
-        _uiState.update { state ->
-            val updated = state.drafts.filterNot { it.id == id }
+        val updated = _uiState.value.drafts.filterNot {
+            it.id == id
+        }
 
+        _uiState.update {
+            it.copy(drafts = updated)
+        }
+
+        runCatching {
             DraftStorage.saveDrafts(context, updated)
-
-            state.copy(drafts = updated)
         }
     }
 
@@ -308,9 +325,7 @@ class EditorViewModel : ViewModel() {
             state.copy(settings = transform(state.settings))
         }
 
-        if (_uiState.value.settings.autoSaveEnabled) {
-            triggerAutoSaveIfEnabled()
-        }
+        triggerAutoSaveIfEnabled()
     }
 
     fun setAutoSave(enabled: Boolean) {
@@ -332,6 +347,8 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setAspectRatio(ratio: CanvasAspectRatio) {
+        if (_uiState.value.aspectRatio == ratio) return
+
         recordSnapshot()
         _uiState.update {
             it.copy(aspectRatio = ratio)
@@ -339,6 +356,8 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setCanvasBackground(bg: CanvasBackgroundType) {
+        if (_uiState.value.canvasBackground == bg) return
+
         recordSnapshot()
         _uiState.update {
             it.copy(canvasBackground = bg)
@@ -364,13 +383,15 @@ class EditorViewModel : ViewModel() {
     fun undo() {
         if (undoStack.isEmpty()) return
 
-        val prev = undoStack.removeLast()
+        val previous = undoStack.removeLast()
         redoStack.addLast(_uiState.value)
 
-        _uiState.value = prev.copy(
+        _uiState.value = previous.copy(
             canUndo = undoStack.isNotEmpty(),
             canRedo = redoStack.isNotEmpty()
         )
+
+        triggerAutoSaveIfEnabled()
     }
 
     fun redo() {
@@ -383,6 +404,8 @@ class EditorViewModel : ViewModel() {
             canUndo = undoStack.isNotEmpty(),
             canRedo = redoStack.isNotEmpty()
         )
+
+        triggerAutoSaveIfEnabled()
     }
 
     // ---------------------------------------------------------
@@ -408,8 +431,7 @@ class EditorViewModel : ViewModel() {
             trimStartMs = 0L,
             trimEndMs = durationMs
         )
-
-        _uiState.update { state ->
+                _uiState.update { state ->
             state.copy(
                 clips = state.clips + newClip,
                 selectedClipId = newClip.id
@@ -594,6 +616,11 @@ class EditorViewModel : ViewModel() {
         }
     }
 
+    /**
+     * अलग-अलग source videos को एक clip में गलत तरीके से
+     * merge नहीं करता। केवल एक ही source के लगातार हिस्से
+     * और समान edit settings होने पर merge करता है।
+     */
     fun mergeWithNext() {
         val state = _uiState.value
 
@@ -603,17 +630,29 @@ class EditorViewModel : ViewModel() {
 
         if (idx < 0 || idx >= state.clips.lastIndex) return
 
-        recordSnapshot()
-
         val current = state.clips[idx]
         val next = state.clips[idx + 1]
 
+        val canMerge =
+            current.uriString == next.uriString &&
+            current.trimEndMs == next.trimStartMs &&
+            current.speed == next.speed &&
+            current.volume == next.volume &&
+            current.rotationDeg == next.rotationDeg &&
+            current.flipHorizontal == next.flipHorizontal &&
+            current.cropZoom == next.cropZoom &&
+            current.filter == next.filter &&
+            current.fx == next.fx &&
+            current.reverse == next.reverse &&
+            current.isMuted == next.isMuted
+
+        if (!canMerge) return
+
+        recordSnapshot()
+
         val merged = current.copy(
             title = "${current.title}+${next.title}",
-            trimEndMs = maxOf(
-                current.trimEndMs,
-                next.trimEndMs
-            ).coerceAtMost(current.sourceDurationMs)
+            trimEndMs = next.trimEndMs
         )
 
         val updated = state.clips.toMutableList().apply {
@@ -628,6 +667,10 @@ class EditorViewModel : ViewModel() {
             )
         }
     }
+
+    // ---------------------------------------------------------
+    // SPEED AND REVERSE
+    // ---------------------------------------------------------
 
     fun applySpeedCurvePreset(preset: SpeedCurvePreset) {
         recordSnapshot()
@@ -708,6 +751,11 @@ class EditorViewModel : ViewModel() {
         }
     }
 
+    /**
+     * यह अभी editor model में freeze marker बनाता है।
+     * असली स्थिर-frame export के लिए export engine में
+     * freeze-frame processing भी जरूरी है।
+     */
     fun freezeSelectedClip() {
         val selected = getSelectedClip() ?: return
 
@@ -748,6 +796,10 @@ class EditorViewModel : ViewModel() {
             )
         }
     }
+
+    // ---------------------------------------------------------
+    // CLIP AUDIO AND TRANSFORM
+    // ---------------------------------------------------------
 
     fun setSelectedClipVolume(
         vol: Float,
@@ -790,6 +842,10 @@ class EditorViewModel : ViewModel() {
             it.copy(cropZoom = zoom.coerceIn(0.5f, 3.0f))
         }
     }
+
+    // ---------------------------------------------------------
+    // FILTERS, COLOR GRADING AND FX
+    // ---------------------------------------------------------
 
     fun setSelectedFilter(filter: String) {
         recordSnapshot()
@@ -857,37 +913,45 @@ class EditorViewModel : ViewModel() {
             )
         }
     }
+        // ---------------------------------------------------------
+    // CHROMA KEY AND KEYFRAMES
+    // ---------------------------------------------------------
 
-    fun toggleSelectedChromaKey(autoMatte: Boolean) {
+    fun toggleSelectedChromaKey(enabled: Boolean) {
         recordSnapshot()
 
         updateSelectedClip {
-            if (autoMatte) {
-                it.copy(autoBgMatte = !it.autoBgMatte)
-            } else {
-                it.copy(chromaKeyEnabled = !it.chromaKeyEnabled)
-            }
+            it.copy(chromaKeyEnabled = enabled)
+        }
+    }
+
+    fun setSelectedAutoBgMatte(enabled: Boolean) {
+        recordSnapshot()
+
+        updateSelectedClip {
+            it.copy(autoBgMatte = enabled)
         }
     }
 
     fun addKeyframeOnSelectedClip(
-        zoom: Float,
-        rotationDeg: Float,
-        opacity: Float
+        timeMs: Long,
+        value: Float
     ) {
         recordSnapshot()
 
         updateSelectedClip { clip ->
-            val kf = ClipKeyframe(
-                positionFraction = (
-                    clip.keyframes.size * 0.25f
-                    ).coerceAtMost(1f),
-                zoom = zoom,
-                rotationDeg = rotationDeg,
-                opacity = opacity
+            val keyframe = ClipKeyframe(
+                timeMs = timeMs.coerceAtLeast(0L),
+                value = value
             )
 
-            clip.copy(keyframes = clip.keyframes + kf)
+            val updated = (
+                clip.keyframes.filterNot {
+                    it.timeMs == keyframe.timeMs
+                } + keyframe
+                ).sortedBy { it.timeMs }
+
+            clip.copy(keyframes = updated)
         }
     }
 
@@ -900,7 +964,7 @@ class EditorViewModel : ViewModel() {
     }
 
     // ---------------------------------------------------------
-    // PIP
+    // PIP LAYERS
     // ---------------------------------------------------------
 
     fun addPipLayer(
@@ -912,40 +976,35 @@ class EditorViewModel : ViewModel() {
         persistUriPermission(context, uri)
         recordSnapshot(context)
 
-        _uiState.update {
-            it.copy(
-                pipLayers = it.pipLayers + PipLayerItem(
-                    uri = uri,
-                    uriString = uri.toString(),
-                    title = title
-                )
+        val duration = extractDurationMs(context, uri)
+
+        val layer = PipLayerItem(
+            uri = uri,
+            uriString = uri.toString(),
+            title = title,
+            durationMs = duration
+        )
+
+        _uiState.update { state ->
+            state.copy(
+                pipLayers = state.pipLayers + layer
             )
         }
     }
 
     fun updatePipLayer(
         id: String,
-        x: Float,
-        y: Float,
-        scale: Float,
-        rot: Float,
-        opacity: Float,
-        commitUndo: Boolean = true
+        transform: (PipLayerItem) -> PipLayerItem
     ) {
-        if (commitUndo) recordSnapshot()
+        val current = _uiState.value.pipLayers
+        if (current.none { it.id == id }) return
+
+        recordSnapshot()
 
         _uiState.update { state ->
             state.copy(
                 pipLayers = state.pipLayers.map {
-                    if (it.id == id) {
-                        it.copy(
-                            x = x,
-                            y = y,
-                            scale = scale,
-                            rotationDeg = rot,
-                            opacity = opacity
-                        )
-                    } else it
+                    if (it.id == id) transform(it) else it
                 }
             )
         }
@@ -956,39 +1015,34 @@ class EditorViewModel : ViewModel() {
 
         recordSnapshot()
 
-        _uiState.update {
-            it.copy(
-                pipLayers = it.pipLayers.filterNot { pip ->
-                    pip.id == id
+        _uiState.update { state ->
+            state.copy(
+                pipLayers = state.pipLayers.filterNot {
+                    it.id == id
                 }
             )
         }
     }
 
     // ---------------------------------------------------------
-    // AUDIO TIMELINE
+    // AUDIO TRACKS
     // ---------------------------------------------------------
 
     fun addAudioTrack(
         context: Context,
-        title: String,
-        uri: Uri?,
-        type: String
+        uri: Uri,
+        title: String
     ) {
-        val safeUri = uri ?: return
-
         appContextRef = context.applicationContext
-        persistUriPermission(context, safeUri)
-
-        val duration = extractDurationMs(context, safeUri)
-
+        persistUriPermission(context, uri)
         recordSnapshot(context)
+
+        val duration = extractDurationMs(context, uri)
 
         val audio = AudioTrackItem(
             title = title,
-            uri = safeUri,
-            uriString = safeUri.toString(),
-            type = type,
+            uri = uri,
+            uriString = uri.toString(),
             durationMs = duration,
             positionMs = 0L,
             trimStartMs = 0L,
@@ -1004,24 +1058,23 @@ class EditorViewModel : ViewModel() {
 
     fun moveAudioTrack(
         id: String,
-        newPositionMs: Long,
-        commitUndo: Boolean = true
+        positionMs: Long
     ) {
-        val track = _uiState.value.audioTracks
-            .firstOrNull { it.id == id } ?: return
+        val current = _uiState.value.audioTracks
+        if (current.none { it.id == id }) return
 
-        val position = newPositionMs.coerceAtLeast(0L)
-
-        if (track.positionMs == position) return
-
-        if (commitUndo) recordSnapshot()
+        recordSnapshot()
 
         _uiState.update { state ->
             state.copy(
                 audioTracks = state.audioTracks.map { audio ->
                     if (audio.id == id) {
-                        audio.copy(positionMs = position)
-                    } else audio
+                        audio.copy(
+                            positionMs = positionMs.coerceAtLeast(0L)
+                        )
+                    } else {
+                        audio
+                    }
                 }
             )
         }
@@ -1030,42 +1083,34 @@ class EditorViewModel : ViewModel() {
     fun trimAudioTrack(
         id: String,
         startMs: Long,
-        endMs: Long,
-        commitUndo: Boolean = true
+        endMs: Long
     ) {
-        val track = _uiState.value.audioTracks
+        val audio = _uiState.value.audioTracks
             .firstOrNull { it.id == id } ?: return
-
-        val duration = track.durationMs
-
-        if (duration < 300L) return
 
         val safeStart = startMs.coerceIn(
             0L,
-            duration - 300L
+            audio.durationMs - 100L
         )
 
         val safeEnd = endMs.coerceIn(
-            safeStart + 300L,
-            duration
+            safeStart + 100L,
+            audio.durationMs
         )
 
-        if (
-            safeStart == track.trimStartMs &&
-            safeEnd == track.trimEndMs
-        ) return
-
-        if (commitUndo) recordSnapshot()
+        recordSnapshot()
 
         _uiState.update { state ->
             state.copy(
-                audioTracks = state.audioTracks.map { audio ->
-                    if (audio.id == id) {
-                        audio.copy(
+                audioTracks = state.audioTracks.map {
+                    if (it.id == id) {
+                        it.copy(
                             trimStartMs = safeStart,
                             trimEndMs = safeEnd
                         )
-                    } else audio
+                    } else {
+                        it
+                    }
                 }
             )
         }
@@ -1075,31 +1120,30 @@ class EditorViewModel : ViewModel() {
         id: String,
         splitOffsetMs: Long
     ) {
-        val track = _uiState.value.audioTracks
+        val audio = _uiState.value.audioTracks
             .firstOrNull { it.id == id } ?: return
 
-        val start = track.trimStartMs
-        val end = track.trimEndMs
+        val split = splitOffsetMs.coerceIn(
+            audio.trimStartMs + 100L,
+            audio.trimEndMs - 100L
+        )
 
-        if (end - start < 600L) return
-
-        val split = start + splitOffsetMs
-
-        if (split < start + 300L) return
-        if (split > end - 300L) return
+        if (split <= audio.trimStartMs || split >= audio.trimEndMs) {
+            return
+        }
 
         recordSnapshot()
 
-        val firstPart = track.copy(
+        val first = audio.copy(
             trimEndMs = split
         )
 
-        val secondPart = track.copy(
+        val second = audio.copy(
             id = UUID.randomUUID().toString(),
-            title = "${track.title} (2)",
-            positionMs = track.positionMs + (split - start),
+            title = "${audio.title} (2)",
             trimStartMs = split,
-            trimEndMs = end
+            positionMs = audio.positionMs +
+                (split - audio.trimStartMs)
         )
 
         _uiState.update { state ->
@@ -1109,48 +1153,57 @@ class EditorViewModel : ViewModel() {
 
             if (index < 0) return@update state
 
-            val updated = state.audioTracks.toMutableList()
-            updated[index] = firstPart
-            updated.add(index + 1, secondPart)
+            val updated = state.audioTracks.toMutableList().apply {
+                set(index, first)
+                add(index + 1, second)
+            }
 
             state.copy(audioTracks = updated)
         }
     }
 
     fun duplicateAudioTrack(id: String) {
-        val track = _uiState.value.audioTracks
+        val audio = _uiState.value.audioTracks
             .firstOrNull { it.id == id } ?: return
 
         recordSnapshot()
 
-        val duplicate = track.copy(
+        val duplicate = audio.copy(
             id = UUID.randomUUID().toString(),
-            title = "${track.title} Copy",
-            positionMs = track.timelineEndMs
+            title = "${audio.title} Copy",
+            positionMs = audio.positionMs + audio.trimmedDurationMs
         )
 
         _uiState.update { state ->
-            state.copy(
-                audioTracks = state.audioTracks + duplicate
-            )
+            val index = state.audioTracks.indexOfFirst {
+                it.id == id
+            }
+
+            val updated = state.audioTracks.toMutableList().apply {
+                add(
+                    if (index >= 0) index + 1 else size,
+                    duplicate
+                )
+            }
+
+            state.copy(audioTracks = updated)
         }
     }
 
     fun toggleAudioMute(id: String) {
-        val exists = _uiState.value.audioTracks.any {
-            it.id == id
-        }
-
-        if (!exists) return
+        val audio = _uiState.value.audioTracks
+            .firstOrNull { it.id == id } ?: return
 
         recordSnapshot()
 
         _uiState.update { state ->
             state.copy(
-                audioTracks = state.audioTracks.map { audio ->
-                    if (audio.id == id) {
-                        audio.copy(isMuted = !audio.isMuted)
-                    } else audio
+                audioTracks = state.audioTracks.map {
+                    if (it.id == id) {
+                        it.copy(isMuted = !audio.isMuted)
+                    } else {
+                        it
+                    }
                 }
             )
         }
@@ -1158,58 +1211,9 @@ class EditorViewModel : ViewModel() {
 
     fun updateAudioVolume(
         id: String,
-        volume: Float,
-        commitUndo: Boolean = true
+        volume: Float
     ) {
-        val safeVolume = volume.coerceIn(0f, 2f)
-
-        if (
-            _uiState.value.audioTracks.none { it.id == id }
-        ) return
-
-        if (commitUndo) recordSnapshot()
-
-        _uiState.update { state ->
-            state.copy(
-                audioTracks = state.audioTracks.map {
-                    if (it.id == id) {
-                        it.copy(volume = safeVolume)
-                    } else it
-                }
-            )
-        }
-    }
-
-    fun updateAudioFades(
-        id: String,
-        fadeInSec: Float,
-        fadeOutSec: Float,
-        commitUndo: Boolean = true
-    ) {
-        if (
-            _uiState.value.audioTracks.none { it.id == id }
-        ) return
-
-        if (commitUndo) recordSnapshot()
-
-        _uiState.update { state ->
-            state.copy(
-                audioTracks = state.audioTracks.map {
-                    if (it.id == id) {
-                        it.copy(
-                            fadeInSec = fadeInSec.coerceAtLeast(0f),
-                            fadeOutSec = fadeOutSec.coerceAtLeast(0f)
-                        )
-                    } else it
-                }
-            )
-        }
-    }
-
-    fun addBeatMarker(id: String, markerMs: Long) {
-        if (
-            _uiState.value.audioTracks.none { it.id == id }
-        ) return
+        if (_uiState.value.audioTracks.none { it.id == id }) return
 
         recordSnapshot()
 
@@ -1217,23 +1221,71 @@ class EditorViewModel : ViewModel() {
             state.copy(
                 audioTracks = state.audioTracks.map {
                     if (it.id == id) {
-                        it.copy(
+                        it.copy(volume = volume.coerceIn(0f, 2f))
+                    } else {
+                        it
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateAudioFades(
+        id: String,
+        fadeInSec: Float? = null,
+        fadeOutSec: Float? = null
+    ) {
+        if (_uiState.value.audioTracks.none { it.id == id }) return
+
+        recordSnapshot()
+
+        _uiState.update { state ->
+            state.copy(
+                audioTracks = state.audioTracks.map { audio ->
+                    if (audio.id == id) {
+                        audio.copy(
+                            fadeInSec = (
+                                fadeInSec ?: audio.fadeInSec
+                                ).coerceAtLeast(0f),
+                            fadeOutSec = (
+                                fadeOutSec ?: audio.fadeOutSec
+                                ).coerceAtLeast(0f)
+                        )
+                    } else {
+                        audio
+                    }
+                }
+            )
+        }
+    }
+
+    fun addBeatMarker(
+        id: String,
+        timeMs: Long
+    ) {
+        if (_uiState.value.audioTracks.none { it.id == id }) return
+
+        recordSnapshot()
+
+        _uiState.update { state ->
+            state.copy(
+                audioTracks = state.audioTracks.map { audio ->
+                    if (audio.id == id) {
+                        audio.copy(
                             beatMarkersMs = (
-                                it.beatMarkersMs +
-                                    markerMs.coerceAtLeast(0L)
+                                audio.beatMarkersMs + timeMs.coerceAtLeast(0L)
                                 ).distinct().sorted()
                         )
-                    } else it
+                    } else {
+                        audio
+                    }
                 }
             )
         }
     }
 
     fun clearBeatMarkers(id: String) {
-        val track = _uiState.value.audioTracks
-            .firstOrNull { it.id == id } ?: return
-
-        if (track.beatMarkersMs.isEmpty()) return
+        if (_uiState.value.audioTracks.none { it.id == id }) return
 
         recordSnapshot()
 
@@ -1242,16 +1294,17 @@ class EditorViewModel : ViewModel() {
                 audioTracks = state.audioTracks.map {
                     if (it.id == id) {
                         it.copy(beatMarkersMs = emptyList())
-                    } else it
+                    } else {
+                        it
+                    }
                 }
             )
         }
     }
 
     fun toggleAudioNoiseReduction(id: String) {
-        if (
-            _uiState.value.audioTracks.none { it.id == id }
-        ) return
+        val audio = _uiState.value.audioTracks
+            .firstOrNull { it.id == id } ?: return
 
         recordSnapshot()
 
@@ -1259,26 +1312,24 @@ class EditorViewModel : ViewModel() {
             state.copy(
                 audioTracks = state.audioTracks.map {
                     if (it.id == id) {
-                        it.copy(
-                            noiseReduction = !it.noiseReduction
-                        )
-                    } else it
+                        it.copy(noiseReduction = !audio.noiseReduction)
+                    } else {
+                        it
+                    }
                 }
             )
         }
     }
 
     fun removeAudioTrack(id: String) {
-        if (
-            _uiState.value.audioTracks.none { it.id == id }
-        ) return
+        if (_uiState.value.audioTracks.none { it.id == id }) return
 
         recordSnapshot()
 
-        _uiState.update {
-            it.copy(
-                audioTracks = it.audioTracks.filterNot { audio ->
-                    audio.id == id
+        _uiState.update { state ->
+            state.copy(
+                audioTracks = state.audioTracks.filterNot {
+                    it.id == id
                 }
             )
         }
@@ -1289,125 +1340,143 @@ class EditorViewModel : ViewModel() {
     // ---------------------------------------------------------
 
     fun startVoiceoverRecording(context: Context) {
-        appContextRef = context.applicationContext
-
         if (_uiState.value.isRecordingVoiceover) return
 
-        try {
-            val outDir = File(
-                context.cacheDir,
-                "voiceovers"
-            ).apply {
-                mkdirs()
-            }
+        appContextRef = context.applicationContext
 
-            val file = File(
-                outDir,
-                "vo_${System.currentTimeMillis()}.m4a"
+        try {
+            val outputFile = File(
+                context.cacheDir,
+                "voiceover_${System.currentTimeMillis()}.m4a"
             )
 
-            val recorder =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    MediaRecorder(context)
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaRecorder()
-                }
-
-            recorder.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(128_000)
-                setAudioSamplingRate(44_100)
-                setOutputFile(file.absolutePath)
-                prepare()
-                start()
+            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
             }
 
+            recorder.setAudioSource(
+                MediaRecorder.AudioSource.MIC
+            )
+
+            recorder.setOutputFormat(
+                MediaRecorder.OutputFormat.MPEG_4
+            )
+
+            recorder.setAudioEncoder(
+                MediaRecorder.AudioEncoder.AAC
+            )
+
+            recorder.setAudioEncodingBitRate(128_000)
+            recorder.setAudioSamplingRate(44_100)
+            recorder.setOutputFile(outputFile.absolutePath)
+
+            recorder.prepare()
+            recorder.start()
+
             voiceRecorder = recorder
-            currentVoiceFile = file
+            currentVoiceFile = outputFile
 
             _uiState.update {
                 it.copy(isRecordingVoiceover = true)
             }
-
-        } catch (e: Exception) {
-            try {
-                voiceRecorder?.release()
-            } catch (_: Exception) {
+        } catch (error: Exception) {
+            voiceRecorder?.runCatching {
+                reset()
+                release()
             }
 
             voiceRecorder = null
-
-            Toast.makeText(
-                context,
-                "Mic recording error: ${e.message}",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    fun stopVoiceoverRecording(context: Context) {
-        appContextRef = context.applicationContext
-
-        if (!_uiState.value.isRecordingVoiceover) return
-
-        try {
-            voiceRecorder?.stop()
-        } catch (_: Exception) {
-        } finally {
-            try {
-                voiceRecorder?.release()
-            } catch (_: Exception) {
-            }
-
-            voiceRecorder = null
+            currentVoiceFile = null
 
             _uiState.update {
                 it.copy(isRecordingVoiceover = false)
             }
 
-            currentVoiceFile?.let { file ->
-                if (file.exists() && file.length() > 0L) {
-                    addAudioTrack(
-                        context = context,
-                        title = "Voiceover (${
-                            SimpleDateFormat(
-                                "HH:mm:ss",
-                                Locale.getDefault()
-                            ).format(Date())
-                        })",
-                        uri = Uri.fromFile(file),
-                        type = "voiceover"
-                    )
-                }
-            }
-
-            currentVoiceFile = null
+            Toast.makeText(
+                context,
+                "Voice recording failed: ${error.message}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
+    fun stopVoiceoverRecording(context: Context) {
+        val recorder = voiceRecorder ?: return
+        val outputFile = currentVoiceFile
+
+        try {
+            recorder.stop()
+        } catch (_: RuntimeException) {
+            outputFile?.delete()
+        } finally {
+            try {
+                recorder.reset()
+                recorder.release()
+            } catch (_: Exception) {
+            }
+
+            voiceRecorder = null
+            currentVoiceFile = null
+
+            _uiState.update {
+                it.copy(isRecordingVoiceover = false)
+            }
+        }
+
+        if (outputFile == null || !outputFile.exists() ||
+            outputFile.length() <= 0L
+        ) {
+            Toast.makeText(
+                context,
+                "Voice recording file नहीं बनी।",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val uri = Uri.fromFile(outputFile)
+
+        recordSnapshot(context)
+
+        val duration = extractDurationMs(context, uri)
+
+        val audio = AudioTrackItem(
+            title = "Voiceover",
+            uri = uri,
+            uriString = uri.toString(),
+            type = AudioTrackType.VOICEOVER,
+            durationMs = duration,
+            positionMs = _uiState.value.currentPositionMs,
+            trimStartMs = 0L,
+            trimEndMs = duration
+        )
+
+        _uiState.update { state ->
+            state.copy(
+                audioTracks = state.audioTracks + audio
+            )
+        }
+
+        Toast.makeText(
+            context,
+            "Voiceover timeline में जोड़ दिया गया।",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     // ---------------------------------------------------------
-    // TEXT AND STICKER OVERLAYS
+    // TEXT / STICKER OVERLAYS
     // ---------------------------------------------------------
 
-    fun addOverlay(
-        text: String,
-        isSticker: Boolean = false,
-        isSubtitle: Boolean = false
-    ) {
-        if (text.isBlank()) return
-
+    fun addOverlay(overlay: EditorOverlayItem) {
         recordSnapshot()
 
-        _uiState.update {
-            it.copy(
-                overlays = it.overlays + TextOverlayItem(
-                    text = text,
-                    isSticker = isSticker,
-                    isSubtitle = isSubtitle
-                )
+        _uiState.update { state ->
+            state.copy(
+                overlays = state.overlays + overlay
             )
         }
     }
@@ -1417,16 +1486,15 @@ class EditorViewModel : ViewModel() {
 
         recordSnapshot()
 
-        _uiState.update {
-            it.copy(
-                overlays = it.overlays.filterNot { overlay ->
-                    overlay.id == id
+        _uiState.update { state ->
+            state.copy(
+                overlays = state.overlays.filterNot {
+                    it.id == id
                 }
             )
         }
     }
-
-    // ---------------------------------------------------------
+        // ---------------------------------------------------------
     // EXPORT SETTINGS
     // ---------------------------------------------------------
 
@@ -1499,7 +1567,7 @@ class EditorViewModel : ViewModel() {
                         override fun onProgress(progress: Int) {
                             val fraction = (
                                 progress / 100f
-                                ).coerceIn(0.1f, 0.99f)
+                            ).coerceIn(0.1f, 0.99f)
 
                             _uiState.update {
                                 it.copy(exportProgress = fraction)
@@ -1576,7 +1644,9 @@ class EditorViewModel : ViewModel() {
                 clips = state.clips.map {
                     if (it.id == targetId) {
                         transform(it)
-                    } else it
+                    } else {
+                        it
+                    }
                 }
             )
         }
