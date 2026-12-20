@@ -17,16 +17,6 @@ import com.djgyansingh.videomasterai.model.StickerPlacement
 import com.djgyansingh.videomasterai.model.TextOverlayItem
 import com.djgyansingh.videomasterai.model.TimelineState
 
-enum class FilterPreset(val label: String) {
-    NORMAL("Normal"),
-    WARM("Warm"),
-    COOL("Cool"),
-    VINTAGE("Vintage"),
-    CINEMATIC("Cinematic"),
-    VIVID("Vivid"),
-    BLACK_AND_WHITE("Black & White")
-}
-
 enum class EditorBottomTool {
     NONE,
     TRIM_SPLIT,
