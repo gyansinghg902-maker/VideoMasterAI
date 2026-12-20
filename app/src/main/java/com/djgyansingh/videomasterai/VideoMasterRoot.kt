@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
+import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
@@ -38,6 +40,8 @@ private val PanelBackground = Color(0xFF211832)
 fun VideoMasterRoot(
     vm: EditorViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+
     var showSplash by remember { mutableStateOf(true) }
 
     var authenticated by remember {
@@ -47,7 +51,10 @@ fun VideoMasterRoot(
     var credits by remember { mutableIntStateOf(5) }
     var activePlan by remember { mutableStateOf("free") }
 
+    val editorState by vm.uiState.collectAsState()
+
     LaunchedEffect(Unit) {
+        vm.attachContextAndLoadPersistedDrafts(context)
         delay(1200)
         showSplash = false
     }
@@ -74,8 +81,6 @@ fun VideoMasterRoot(
         }
 
         else -> {
-            val editorState by vm.uiState.collectAsState()
-
             Scaffold(
                 containerColor = DarkBackground,
                 topBar = {
@@ -97,9 +102,11 @@ fun VideoMasterRoot(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(
+                                horizontal = 12.dp,
+                                vertical = 6.dp
+                            ),
+                        horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(
                             onClick = {
@@ -110,7 +117,7 @@ fun VideoMasterRoot(
                             }
                         ) {
                             Text(
-                                text = "Logout",
+                                "Logout",
                                 color = Color.White
                             )
                         }
@@ -121,7 +128,13 @@ fun VideoMasterRoot(
                         vm = vm,
                         onBack = {},
                         onExport = {
-                            vm.startExport()
+                            val resolution =
+                                editorState.settings.defaultResolution
+
+                            vm.exportToMp4(
+                                context = context,
+                                resolution = resolution
+                            )
                         }
                     )
                 }
@@ -170,14 +183,14 @@ private fun FirebaseLoginScreen(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = "Video Master AI",
+                "Video Master AI",
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
-                text = "Video Editor and AI Studio by DJ Gyan Singh",
+                "Video Editor and AI Studio by DJ Gyan Singh",
                 color = Color.LightGray,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -220,15 +233,12 @@ private fun FirebaseLoginScreen(
                             },
                             singleLine = true
                         )
-
                         Spacer(Modifier.height(12.dp))
                     }
 
                     OutlinedTextField(
                         value = email,
-                        onValueChange = {
-                            email = it.trim()
-                        },
+                        onValueChange = { email = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Email Address") },
                         leadingIcon = {
@@ -245,9 +255,7 @@ private fun FirebaseLoginScreen(
 
                         OutlinedTextField(
                             value = password,
-                            onValueChange = {
-                                password = it
-                            },
+                            onValueChange = { password = it },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Password") },
                             leadingIcon = {
@@ -270,10 +278,7 @@ private fun FirebaseLoginScreen(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text(
-                                "Forgot Password?",
-                                color = Purple
-                            )
+                            Text("Forgot Password?", color = Purple)
                         }
                     }
 
@@ -331,7 +336,7 @@ private fun FirebaseLoginScreen(
 
                                 isSignUp -> {
                                     FirebaseAuthService.signUp(
-                                        name.trim(),
+                                        name,
                                         email,
                                         password
                                     ) { success, result ->
@@ -379,9 +384,12 @@ private fun FirebaseLoginScreen(
                         } else {
                             Text(
                                 text = when {
-                                    isForgotPassword -> "Send Reset Link"
-                                    isSignUp -> "Create Account"
-                                    else -> "Login"
+                                    isForgotPassword ->
+                                        "Send Reset Link"
+                                    isSignUp ->
+                                        "Create Account"
+                                    else ->
+                                        "Login"
                                 },
                                 fontWeight = FontWeight.Bold
                             )
@@ -397,7 +405,6 @@ private fun FirebaseLoginScreen(
                             } else {
                                 isSignUp = !isSignUp
                             }
-
                             message = ""
                             isError = false
                         }
@@ -405,8 +412,10 @@ private fun FirebaseLoginScreen(
                         Text(
                             text = when {
                                 isForgotPassword -> "Back to Login"
-                                isSignUp -> "Already have an account? Login"
-                                else -> "New user? Create Account"
+                                isSignUp ->
+                                    "Already have an account? Login"
+                                else ->
+                                    "New user? Create Account"
                             },
                             color = Purple
                         )
@@ -417,7 +426,7 @@ private fun FirebaseLoginScreen(
             Spacer(Modifier.height(20.dp))
 
             Text(
-                text = "© DJ Gyan Singh",
+                "© DJ Gyan Singh",
                 color = Color.Gray,
                 style = MaterialTheme.typography.bodySmall
             )
