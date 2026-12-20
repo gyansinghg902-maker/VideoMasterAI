@@ -1,9 +1,14 @@
+
 package com.djgyansingh.videomasterai.ui.screens
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,11 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.djgyansingh.videomasterai.model.VideoClipItem
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
 import com.djgyansingh.videomasterai.ui.components.LivePreviewBox
 import com.djgyansingh.videomasterai.ui.theme.AmethystBright
@@ -29,6 +39,8 @@ import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
 import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun EditorScreen(
@@ -38,17 +50,26 @@ fun EditorScreen(
     onExport: () -> Unit = {}
 ) {
     val context = LocalContext.current
+
     var isPlaying by remember { mutableStateOf(false) }
     var previewPositionMs by remember { mutableLongStateOf(0L) }
     var previewDurationMs by remember { mutableLongStateOf(0L) }
     var selectedFilter by remember { mutableStateOf("Vintage") }
+
     val colorAdjust = remember { ColorAdjustState() }
 
-    val selectedClip = state.clips.firstOrNull { it.id == state.selectedClipId }
-    val startMs = selectedClip?.trimStartMs ?: 0L
-    val endMs = (selectedClip?.trimEndMs ?: 1L).coerceAtLeast(startMs + 1L)
+    val selectedClip = state.clips.firstOrNull {
+        it.id == state.selectedClipId
+    }
 
-    LaunchedEffect(context) { vm.attachContextAndLoadPersistedDrafts(context) }
+    val startMs = selectedClip?.trimStartMs ?: 0L
+    val endMs = (selectedClip?.trimEndMs ?: 1L)
+        .coerceAtLeast(startMs + 1L)
+
+    LaunchedEffect(context) {
+        vm.attachContextAndLoadPersistedDrafts(context)
+    }
+
     LaunchedEffect(selectedClip?.id) {
         isPlaying = false
         previewPositionMs = selectedClip?.trimStartMs ?: 0L
@@ -64,37 +85,84 @@ fun EditorScreen(
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = StudioObsidian) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = StudioObsidian
+    ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            // VN-style compact project header
+
+            // PROJECT HEADER
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(onClick = { isPlaying = false; onBack() }) {
+                TextButton(
+                    onClick = {
+                        isPlaying = false
+                        onBack()
+                    }
+                ) {
                     Text("‹ Back", color = AmethystBright)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("DJ GYAN Mix", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("${state.clips.size} video clips", color = Color(0xFFAAA4B8), fontSize = 10.sp)
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "DJ GYAN Mix",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+
+                    Text(
+                        "${state.clips.size} video clips",
+                        color = Color(0xFFAAA4B8),
+                        fontSize = 10.sp
+                    )
                 }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = state.canUndo, onClick = vm::undo) { Text("↶", color = Color.White, fontSize = 20.sp) }
-                    TextButton(enabled = state.canRedo, onClick = vm::redo) { Text("↷", color = Color.White, fontSize = 20.sp) }
+                    TextButton(
+                        enabled = state.canUndo,
+                        onClick = vm::undo
+                    ) {
+                        Text("↶", color = Color.White, fontSize = 20.sp)
+                    }
+
+                    TextButton(
+                        enabled = state.canRedo,
+                        onClick = vm::redo
+                    ) {
+                        Text("↷", color = Color.White, fontSize = 20.sp)
+                    }
+
                     Button(
-                        onClick = { isPlaying = false; onExport() },
+                        onClick = {
+                            isPlaying = false
+                            onExport()
+                        },
                         enabled = state.clips.isNotEmpty() && !state.exporting,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple)
-                    ) { Text("Export", fontSize = 12.sp) }
+                        contentPadding = PaddingValues(
+                            horizontal = 12.dp,
+                            vertical = 5.dp
+                        ),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RoyalPurple
+                        )
+                    ) {
+                        Text("Export", fontSize = 12.sp)
+                    }
                 }
             }
 
-            // Preview canvas
+            // VIDEO PREVIEW
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -109,65 +177,169 @@ fun EditorScreen(
                         isPlaying = isPlaying,
                         seekToMs = previewPositionMs,
                         colorAdjust = colorAdjust,
-                        overlayText = state.overlays.firstOrNull()?.text.orEmpty(),
+                        overlayText = state.overlays.firstOrNull()
+                            ?.text.orEmpty(),
                         textPosX = state.overlays.firstOrNull()?.x ?: 0.5f,
                         textPosY = state.overlays.firstOrNull()?.y ?: 0.8f,
-                        onPositionChanged = { position -> previewPositionMs = position.coerceIn(startMs, endMs) },
-                        onDurationLoaded = { duration -> previewDurationMs = duration },
+                        onPositionChanged = { position ->
+                            previewPositionMs =
+                                position.coerceIn(startMs, endMs)
+                        },
+                        onDurationLoaded = { duration ->
+                            previewDurationMs = duration
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("▣", color = AmethystBright, fontSize = 42.sp)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "▣",
+                            color = AmethystBright,
+                            fontSize = 42.sp
+                        )
+
                         Spacer(Modifier.height(8.dp))
-                        Text("अपना वीडियो चुनें", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("VN-style editing timeline", color = Color(0xFFAAA4B8), fontSize = 11.sp)
+
+                        Text(
+                            "अपना वीडियो चुनें",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Text(
+                            "VN-style editing timeline",
+                            color = Color(0xFFAAA4B8),
+                            fontSize = 11.sp
+                        )
+
+                        TextButton(
+                            onClick = {
+                                videoPicker.launch(arrayOf("video/*"))
+                            }
+                        ) {
+                            Text("＋ Add Video", color = AmethystBright)
+                        }
                     }
                 }
             }
 
-            // Playback / time controls
+            // PLAYBACK CONTROLS
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(formatTime(previewPositionMs), color = Color.White, fontSize = 11.sp)
+                Text(
+                    formatTime(previewPositionMs),
+                    color = Color.White,
+                    fontSize = 11.sp
+                )
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         enabled = selectedClip != null,
-                        onClick = { isPlaying = false; previewPositionMs = (previewPositionMs - 33L).coerceAtLeast(startMs) }
-                    ) { Text("|◀", color = Color.White, fontSize = 13.sp) }
+                        onClick = {
+                            isPlaying = false
+                            previewPositionMs =
+                                (previewPositionMs - 33L).coerceAtLeast(startMs)
+                        }
+                    ) {
+                        Text("|◀", color = Color.White, fontSize = 13.sp)
+                    }
+
                     FilledIconButton(
                         enabled = selectedClip != null,
-                        onClick = { isPlaying = !isPlaying },
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = RoyalPurple)
-                    ) { Text(if (isPlaying) "Ⅱ" else "▶", color = Color.White) }
+                        onClick = {
+                            isPlaying = !isPlaying
+                        },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = RoyalPurple
+                        )
+                    ) {
+                        Text(
+                            if (isPlaying) "Ⅱ" else "▶",
+                            color = Color.White
+                        )
+                    }
+
                     IconButton(
                         enabled = selectedClip != null,
-                        onClick = { isPlaying = false; previewPositionMs = (previewPositionMs + 33L).coerceAtMost(endMs) }
-                    ) { Text("▶|", color = Color.White, fontSize = 13.sp) }
+                        onClick = {
+                            isPlaying = false
+                            previewPositionMs =
+                                (previewPositionMs + 33L).coerceAtMost(endMs)
+                        }
+                    ) {
+                        Text("▶|", color = Color.White, fontSize = 13.sp)
+                    }
                 }
-                Text(formatTime(previewDurationMs), color = Color(0xFFAAA4B8), fontSize = 11.sp)
+
+                Text(
+                    formatTime(previewDurationMs),
+                    color = Color(0xFFAAA4B8),
+                    fontSize = 11.sp
+                )
             }
+
+            // FRAME SEEKER
             Slider(
-                value = previewPositionMs.coerceIn(startMs, endMs).toFloat(),
-                onValueChange = { isPlaying = false; previewPositionMs = it.toLong() },
+                value = previewPositionMs
+                    .coerceIn(startMs, endMs)
+                    .toFloat(),
+                onValueChange = {
+                    isPlaying = false
+                    previewPositionMs = it.toLong()
+                },
                 valueRange = startMs.toFloat()..endMs.toFloat(),
                 enabled = selectedClip != null,
-                colors = SliderDefaults.colors(thumbColor = DjGyanGold, activeTrackColor = RoyalPurple)
+                colors = SliderDefaults.colors(
+                    thumbColor = DjGyanGold,
+                    activeTrackColor = RoyalPurple
+                )
             )
 
-            // Timeline ruler and multi-track lanes
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("TIMELINE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            // TIMELINE HEADER
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "TIMELINE",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+
                 Spacer(Modifier.weight(1f))
-                Text("${state.clips.size} clips  •  ${formatTime(state.clips.sumOf { it.timelineDurationMs })}", color = Color(0xFFAAA4B8), fontSize = 10.sp)
-                TextButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) {
-                    Text("＋ Add", color = AmethystBright, fontSize = 12.sp)
+
+                Text(
+                    "${state.clips.size} clips • ${
+                        formatTime(
+                            state.clips.sumOf {
+                                it.timelineDurationMs
+                            }
+                        )
+                    }",
+                    color = Color(0xFFAAA4B8),
+                    fontSize = 10.sp
+                )
+
+                TextButton(
+                    onClick = {
+                        videoPicker.launch(arrayOf("video/*"))
+                    }
+                ) {
+                    Text(
+                        "＋ Add",
+                        color = AmethystBright,
+                        fontSize = 12.sp
+                    )
                 }
             }
 
+            // MULTI TRACK TIMELINE
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -176,76 +348,345 @@ fun EditorScreen(
                     .padding(vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                TimelineLane(
-                    title = "VIDEO",
-                    items = state.clips.map { it.title to it.timelineDurationMs },
-                    selectedIndex = state.clips.indexOfFirst { it.id == state.selectedClipId },
-                    accent = RoyalPurple,
-                    onItemClick = { index -> state.clips.getOrNull(index)?.let { vm.selectClip(it.id); isPlaying = false } }
+                VideoTimelineLane(
+                    clips = state.clips,
+                    selectedId = state.selectedClipId,
+                    onItemClick = { clip ->
+                        vm.selectClip(clip.id)
+                        isPlaying = false
+                    },
+                    onMove = { from, to ->
+                        vm.moveClip(from, to)
+                    }
                 )
+
                 TimelineLane(
                     title = "PIP",
-                    items = state.pipLayers.map { it.title to 5000L },
+                    items = state.pipLayers.map {
+                        it.title to 5000L
+                    },
                     accent = Color(0xFF168C86)
                 )
+
                 TimelineLane(
                     title = "AUDIO",
-                    items = state.audioTracks.map { it.title to it.durationMs.coerceAtLeast(2500L) },
+                    items = state.audioTracks.map {
+                        it.title to it.durationMs.coerceAtLeast(2500L)
+                    },
                     accent = Color(0xFFB78A22)
                 )
+
                 TimelineLane(
                     title = "TEXT",
-                    items = state.overlays.map { (it.text.ifBlank { "Text layer" }) to 3000L },
+                    items = state.overlays.map {
+                        (it.text.ifBlank { "Text layer" }) to 3000L
+                    },
                     accent = Color(0xFFB64F9B)
                 )
             }
 
-            // Editing tool shelf
+            // EDITING TOOLS
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                EditorTool("Split", "✂", enabled = selectedClip != null) {
+                EditorTool(
+                    "Split", "✂",
+                    enabled = selectedClip != null
+                ) {
                     selectedClip?.let { clip ->
-                        val span = (clip.trimEndMs - clip.trimStartMs).coerceAtLeast(1L)
-                        vm.splitSelectedAt(((previewPositionMs - clip.trimStartMs).toFloat() / span).coerceIn(0.15f, 0.85f))
+                        val span = (
+                            clip.trimEndMs - clip.trimStartMs
+                        ).coerceAtLeast(1L)
+
+                        vm.splitSelectedAt(
+                            (
+                                (previewPositionMs - clip.trimStartMs)
+                                    .toFloat() / span
+                            ).coerceIn(0.15f, 0.85f)
+                        )
                     }
                 }
-                EditorTool("Trim In", "⌁", enabled = selectedClip != null) {
+
+                EditorTool(
+                    "Trim In", "⌁",
+                    enabled = selectedClip != null
+                ) {
                     selectedClip?.let { clip ->
-                        if (previewPositionMs > clip.trimStartMs + 300L) vm.trimSelectedClip(previewPositionMs, clip.trimEndMs)
+                        if (previewPositionMs > clip.trimStartMs + 300L) {
+                            vm.trimSelectedClip(
+                                previewPositionMs,
+                                clip.trimEndMs
+                            )
+                        }
                     }
                 }
-                EditorTool("Trim Out", "⌁", enabled = selectedClip != null) {
+
+                EditorTool(
+                    "Trim Out", "⌁",
+                    enabled = selectedClip != null
+                ) {
                     selectedClip?.let { clip ->
-                        if (previewPositionMs < clip.trimEndMs - 300L) vm.trimSelectedClip(clip.trimStartMs, previewPositionMs)
+                        if (previewPositionMs < clip.trimEndMs - 300L) {
+                            vm.trimSelectedClip(
+                                clip.trimStartMs,
+                                previewPositionMs
+                            )
+                        }
                     }
                 }
-                EditorTool("Move ◀", "←", enabled = selectedClip != null) {
-                    val index = state.clips.indexOfFirst { it.id == state.selectedClipId }
-                    if (index > 0) vm.moveClip(index, index - 1)
+
+                EditorTool(
+                    "Move ◀", "←",
+                    enabled = selectedClip != null
+                ) {
+                    val index = state.clips.indexOfFirst {
+                        it.id == state.selectedClipId
+                    }
+
+                    if (index > 0) {
+                        vm.moveClip(index, index - 1)
+                    }
                 }
-                EditorTool("Move ▶", "→", enabled = selectedClip != null) {
-                    val index = state.clips.indexOfFirst { it.id == state.selectedClipId }
-                    if (index >= 0 && index < state.clips.lastIndex) vm.moveClip(index, index + 1)
+
+                EditorTool(
+                    "Move ▶", "→",
+                    enabled = selectedClip != null
+                ) {
+                    val index = state.clips.indexOfFirst {
+                        it.id == state.selectedClipId
+                    }
+
+                    if (index >= 0 && index < state.clips.lastIndex) {
+                        vm.moveClip(index, index + 1)
+                    }
                 }
-                EditorTool("Speed", "2×", enabled = selectedClip != null) { vm.setSelectedSpeed(2f) }
-                EditorTool("Volume", "◖", enabled = selectedClip != null) { vm.setSelectedClipVolume(0f) }
-                EditorTool("Filter", "◐", enabled = selectedClip != null) {
-                    selectedFilter = if (selectedFilter == "Vintage") "Black & White" else "Vintage"
+
+                EditorTool(
+                    "Speed", "2×",
+                    enabled = selectedClip != null
+                ) {
+                    vm.setSelectedSpeed(2f)
+                }
+
+                EditorTool(
+                    "Volume", "◖",
+                    enabled = selectedClip != null
+                ) {
+                    vm.setSelectedClipVolume(0f)
+                }
+
+                EditorTool(
+                    "Filter", "◐",
+                    enabled = selectedClip != null
+                ) {
+                    selectedFilter =
+                        if (selectedFilter == "Vintage") {
+                            "Black & White"
+                        } else {
+                            "Vintage"
+                        }
+
                     vm.setSelectedFilter(selectedFilter)
                 }
-                EditorTool("Duplicate", "▣", enabled = selectedClip != null) { vm.duplicateSelectedClip() }
-                EditorTool("Delete", "⌫", enabled = selectedClip != null) { isPlaying = false; vm.cutDeleteSelectedClip() }
+
+                EditorTool(
+                    "Duplicate", "▣",
+                    enabled = selectedClip != null
+                ) {
+                    vm.duplicateSelectedClip()
+                }
+
+                EditorTool(
+                    "Delete", "⌫",
+                    enabled = selectedClip != null
+                ) {
+                    isPlaying = false
+                    vm.cutDeleteSelectedClip()
+                }
             }
 
+            // EXPORT PROGRESS
             if (state.exporting) {
                 LinearProgressIndicator(
-                    progress = { state.exportProgress.coerceIn(0f, 1f) },
+                    progress = {
+                        state.exportProgress.coerceIn(0f, 1f)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     color = AmethystBright
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun VideoTimelineLane(
+    clips: List<VideoClipItem>,
+    selectedId: String?,
+    onItemClick: (VideoClipItem) -> Unit,
+    onMove: (Int, Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(61.dp)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "VIDEO",
+            modifier = Modifier.width(48.dp),
+            color = Color(0xFFB8B3C7),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            clips.forEachIndexed { index, clip ->
+
+                var dragDistance by remember(clip.id) {
+                    mutableFloatStateOf(0f)
+                }
+
+                val tileWidth = (
+                    clip.timelineDurationMs / 95L
+                ).toInt().coerceIn(82, 210)
+
+                Surface(
+                    modifier = Modifier
+                        .width(tileWidth.dp)
+                        .height(48.dp)
+                        .pointerInput(clip.id, index) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragDistance = 0f
+                                },
+                                onDragEnd = {
+                                    dragDistance = 0f
+                                },
+                                onDragCancel = {
+                                    dragDistance = 0f
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragDistance += amount.x
+
+                                    if (
+                                        dragDistance > 45f &&
+                                        index < clips.lastIndex
+                                    ) {
+                                        onMove(index, index + 1)
+                                        dragDistance = 0f
+                                    } else if (
+                                        dragDistance < -45f &&
+                                        index > 0
+                                    ) {
+                                        onMove(index, index - 1)
+                                        dragDistance = 0f
+                                    }
+                                }
+                            )
+                        },
+                    shape = RoundedCornerShape(7.dp),
+                    color = if (clip.id == selectedId) {
+                        RoyalPurple
+                    } else {
+                        Color(0xFF393047)
+                    },
+                    onClick = {
+                        onItemClick(clip)
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        VideoClipThumbnail(
+                            uri = clip.uri,
+                            modifier = Modifier
+                                .width(48.dp)
+                                .fillMaxHeight()
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 5.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                clip.title,
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            Text(
+                                "${clip.timelineDurationMs / 1000f}s ⋮⋮",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 8.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoClipThumbnail(
+    uri: Uri,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+
+    val bitmap by produceState<Bitmap?>(
+        initialValue = null,
+        key1 = uri
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val retriever = MediaMetadataRetriever()
+
+                try {
+                    retriever.setDataSource(context, uri)
+
+                    retriever.getFrameAtTime(
+                        0L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    )
+                } finally {
+                    retriever.release()
+                }
+            }.getOrNull()
+        }
+    }
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = "Video thumbnail",
+            modifier = modifier,
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(
+            modifier = modifier.background(Color(0xFF51456A)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("▶", color = Color.White)
         }
     }
 }
@@ -259,31 +700,73 @@ private fun TimelineLane(
     onItemClick: ((Int) -> Unit)? = null
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(43.dp).padding(horizontal = 7.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(43.dp)
+            .padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, modifier = Modifier.width(48.dp), color = Color(0xFFB8B3C7), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(
+            title,
+            modifier = Modifier.width(48.dp),
+            color = Color(0xFFB8B3C7),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold
+        )
+
         Row(
-            modifier = Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (items.isEmpty()) {
                 Box(
-                    modifier = Modifier.width(92.dp).height(29.dp).clip(RoundedCornerShape(6.dp)).background(StudioElevated),
+                    modifier = Modifier
+                        .width(92.dp)
+                        .height(29.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(StudioElevated),
                     contentAlignment = Alignment.Center
-                ) { Text("+ Add", color = Color(0xFF777184), fontSize = 10.sp) }
+                ) {
+                    Text(
+                        "+ Add",
+                        color = Color(0xFF777184),
+                        fontSize = 10.sp
+                    )
+                }
             } else {
                 items.forEachIndexed { index, item ->
-                    val width = ((item.second / 110L).toInt()).coerceIn(66, 190)
+                    val width = (
+                        item.second / 110L
+                    ).toInt().coerceIn(66, 190)
+
                     Surface(
-                        modifier = Modifier.width(width.dp).height(31.dp),
+                        modifier = Modifier
+                            .width(width.dp)
+                            .height(31.dp),
                         shape = RoundedCornerShape(6.dp),
-                        color = accent.copy(alpha = if (index == selectedIndex) 0.85f else 0.42f),
-                        onClick = { onItemClick?.invoke(index) }
+                        color = accent.copy(
+                            alpha = if (index == selectedIndex) 0.85f
+                            else 0.42f
+                        ),
+                        onClick = {
+                            onItemClick?.invoke(index)
+                        }
                     ) {
-                        Box(modifier = Modifier.padding(horizontal = 7.dp), contentAlignment = Alignment.CenterStart) {
-                            Text(item.first, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(
+                            modifier = Modifier.padding(horizontal = 7.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                item.first,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -306,12 +789,25 @@ private fun EditorTool(
         color = StudioElevated
     ) {
         Column(
-            modifier = Modifier.width(65.dp).height(55.dp).padding(5.dp),
+            modifier = Modifier
+                .width(65.dp)
+                .height(55.dp)
+                .padding(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(icon, color = if (enabled) AmethystBright else Color.Gray, fontSize = 17.sp)
-            Text(title, color = if (enabled) Color.White else Color.Gray, fontSize = 9.sp, maxLines = 1)
+            Text(
+                icon,
+                color = if (enabled) AmethystBright else Color.Gray,
+                fontSize = 17.sp
+            )
+
+            Text(
+                title,
+                color = if (enabled) Color.White else Color.Gray,
+                fontSize = 9.sp,
+                maxLines = 1
+            )
         }
     }
 }
@@ -321,5 +817,10 @@ private fun formatTime(ms: Long): String {
     val minutes = safeMs / 60000L
     val seconds = (safeMs % 60000L) / 1000L
     val centiseconds = (safeMs % 1000L) / 10L
-    return "%02d:%02d.%02d".format(minutes, seconds, centiseconds)
+
+    return "%02d:%02d.%02d".format(
+        minutes,
+        seconds,
+        centiseconds
+    )
 }
