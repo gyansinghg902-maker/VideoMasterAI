@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.timeline
 
 import androidx.compose.foundation.background
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.settings.EditorSettings
 
 @Composable
@@ -89,7 +89,7 @@ fun OverlayTrackRow(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = clip.id,
+                            text = clip.title,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1
                         )
