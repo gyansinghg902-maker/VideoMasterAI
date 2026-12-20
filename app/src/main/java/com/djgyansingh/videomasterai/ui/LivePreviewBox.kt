@@ -1,5 +1,5 @@
 
-package com.djgyansingh.videomasterai.ui
+package com.djgyansingh.videomasterai.ui.components
 
 import android.net.Uri
 import android.graphics.ColorMatrix as AndroidColorMatrix
