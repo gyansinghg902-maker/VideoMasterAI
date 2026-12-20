@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.effects
 
 import android.graphics.Bitmap
@@ -11,10 +10,8 @@ import com.djgyansingh.videomasterai.model.LayerType
 class OverlayCompositor(
     private val pipTransformEngine: PipTransformEngine =
         PipTransformEngine(),
-
     private val textOverlayRenderer: TextOverlayRenderer =
         TextOverlayRenderer(),
-
     private val stickerOverlayRenderer: StickerOverlayRenderer =
         StickerOverlayRenderer()
 ) {
@@ -34,8 +31,11 @@ class OverlayCompositor(
             true
         ) ?: return baseFrame
 
-        val canvas = Canvas(output)
+        if (output.width <= 0 || output.height <= 0) {
+            return output
+        }
 
+        val canvas = Canvas(output)
         val frameWidth = output.width
         val frameHeight = output.height
 
@@ -43,48 +43,56 @@ class OverlayCompositor(
 
             if (clip.isMuted) return@forEach
 
-            val duration = clip.durationMs.coerceAtLeast(0L)
+            val startMs = clip.startTimeMs.coerceAtLeast(0L)
 
-            val clipEndMs = clip.startTimeMs + duration
+            val durationMs = (
+                clip.timelineDurationMs.takeIf { it > 0L }
+                    ?: clip.durationMs
+                ).coerceAtLeast(0L)
+
+            if (durationMs <= 0L) return@forEach
+
+            val endMs = if (Long.MAX_VALUE - startMs < durationMs) {
+                Long.MAX_VALUE
+            } else {
+                startMs + durationMs
+            }
 
             if (
-                timelinePositionMs < clip.startTimeMs ||
-                timelinePositionMs >= clipEndMs
+                timelinePositionMs < startMs ||
+                timelinePositionMs >= endMs
             ) {
                 return@forEach
             }
 
-            val clipLocalTimeMs = (
-                timelinePositionMs - clip.startTimeMs
+            val localTimeMs = (
+                timelinePositionMs - startMs
             ).coerceAtLeast(0L)
 
             when (clip.layerType) {
 
                 LayerType.PIP -> {
+                    val bitmap = pipBitmaps[clip.id]
+                        ?: pipBitmaps[clip.uri.toString()]
 
-                    val pipBitmap =
-                        pipBitmaps[clip.id]
-                            ?: pipBitmaps[clip.uri.toString()]
-
-                    if (
-                        pipBitmap != null &&
-                        !pipBitmap.isRecycled
-                    ) {
+                    if (bitmap != null && !bitmap.isRecycled) {
                         drawPipLayer(
                             canvas = canvas,
-                            pipBitmap = pipBitmap,
+                            pipBitmap = bitmap,
                             frameWidth = frameWidth,
                             frameHeight = frameHeight,
                             clip = clip,
-                            clipLocalTimeMs = clipLocalTimeMs
+                            clipLocalTimeMs = localTimeMs
                         )
                     }
                 }
 
                 LayerType.TEXT -> {
-
                     val style =
-                        textOverlayRenderer.resolveStyleForClip(clip)
+                        textOverlayRenderer.resolveStyleForClip(
+                            clip = clip,
+                            clipLocalTimeMs = localTimeMs
+                        )
 
                     textOverlayRenderer.drawTextOverlay(
                         canvas = canvas,
@@ -95,23 +103,26 @@ class OverlayCompositor(
                 }
 
                 LayerType.STICKER -> {
-
-                    val stickerBitmap =
-                        stickerBitmaps[clip.id]
-                            ?: stickerBitmaps[clip.uri.toString()]
+                    val bitmap = stickerBitmaps[clip.id]
+                        ?: stickerBitmaps[clip.uri.toString()]
 
                     val transform =
                         stickerOverlayRenderer.evaluateTransform(
-                            clip,
-                            clipLocalTimeMs
+                            clip = clip,
+                            clipLocalTimeMs = localTimeMs
                         )
 
                     stickerOverlayRenderer.drawSticker(
                         canvas = canvas,
-                        stickerBitmap = stickerBitmap,
+                        stickerBitmap = bitmap,
                         frameWidth = frameWidth,
                         frameHeight = frameHeight,
-                        transform = transform
+                        transform = transform.copy(
+                            alpha = (
+                                transform.alpha *
+                                    clip.opacity.coerceIn(0f, 1f)
+                                ).coerceIn(0f, 1f)
+                        )
                     )
                 }
 
@@ -132,17 +143,19 @@ class OverlayCompositor(
     ) {
 
         if (pipBitmap.isRecycled) return
+        if (pipBitmap.width <= 0 || pipBitmap.height <= 0) return
 
-        val transform =
-            pipTransformEngine.evaluateAt(
-                clip,
-                clipLocalTimeMs
-            )
+        val transform = pipTransformEngine.evaluateAt(
+            clip,
+            clipLocalTimeMs
+        )
 
-        if (
-            !transform.alpha.isFinite() ||
-            transform.alpha <= 0f
-        ) {
+        val combinedAlpha = (
+            transform.alpha *
+                clip.opacity.coerceIn(0f, 1f)
+            ).coerceIn(0f, 1f)
+
+        if (!combinedAlpha.isFinite() || combinedAlpha <= 0f) {
             return
         }
 
@@ -151,15 +164,12 @@ class OverlayCompositor(
             ?.coerceIn(0.05f, 8f)
             ?: 1f
 
-        val baseWidth =
-            frameWidth * 0.45f * safeScale
+        val baseWidth = frameWidth * 0.45f * safeScale
 
-        val aspect = if (pipBitmap.height > 0) {
-            pipBitmap.width.toFloat() /
-                pipBitmap.height.toFloat()
-        } else {
-            16f / 9f
-        }
+        val aspect = pipBitmap.width.toFloat() /
+            pipBitmap.height.toFloat()
+
+        if (!aspect.isFinite() || aspect <= 0f) return
 
         val baseHeight = baseWidth / aspect
 
@@ -169,11 +179,8 @@ class OverlayCompositor(
         val offsetY = transform.offsetY
             .takeIf { it.isFinite() } ?: 0f
 
-        val centerX =
-            frameWidth * (0.5f + offsetX * 0.45f)
-
-        val centerY =
-            frameHeight * (0.5f + offsetY * 0.45f)
+        val centerX = frameWidth * (0.5f + offsetX * 0.45f)
+        val centerY = frameHeight * (0.5f + offsetY * 0.45f)
 
         val rotation = transform.rotationDegrees
             .takeIf { it.isFinite() } ?: 0f
@@ -182,9 +189,9 @@ class OverlayCompositor(
             Paint.ANTI_ALIAS_FLAG or
                 Paint.FILTER_BITMAP_FLAG
         ).apply {
-            alpha = (
-                transform.alpha.coerceIn(0f, 1f) * 255f
-            ).toInt().coerceIn(0, 255)
+            alpha = (combinedAlpha * 255f)
+                .toInt()
+                .coerceIn(0, 255)
         }
 
         val rect = RectF(
@@ -194,7 +201,7 @@ class OverlayCompositor(
             baseHeight / 2f
         )
 
-        canvas.save()
+        val saveCount = canvas.save()
 
         try {
             canvas.translate(centerX, centerY)
@@ -207,7 +214,7 @@ class OverlayCompositor(
                 paint
             )
         } finally {
-            canvas.restore()
+            canvas.restoreToCount(saveCount)
         }
     }
 }
