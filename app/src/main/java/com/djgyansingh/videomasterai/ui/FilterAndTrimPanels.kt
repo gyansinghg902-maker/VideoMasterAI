@@ -15,6 +15,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.djgyansingh.videomasterai.ui.components.ColorAdjustState
+
+private enum class QuickFilterPreset(
+    val label: String,
+    val state: ColorAdjustState
+) {
+    NORMAL("Original", ColorAdjustState(0f, 1f, 1f)),
+    WARM("Warm", ColorAdjustState(12f, 1.1f, 1.25f)),
+    COOL("Cool", ColorAdjustState(-5f, 1.1f, 1.2f)),
+    VINTAGE("Vintage", ColorAdjustState(8f, 0.9f, 0.75f)),
+    CINEMATIC("Cinematic", ColorAdjustState(-8f, 1.25f, 0.85f)),
+    VIVID("Vivid", ColorAdjustState(10f, 1.2f, 1.45f)),
+    BLACK_AND_WHITE("Black & White", ColorAdjustState(0f, 1.15f, 0f))
+}
 
 @Composable
 fun FilterPresetBar(
@@ -38,31 +52,8 @@ fun FilterPresetBar(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(FilterPreset.entries) { preset ->
-                val adjust = when (preset) {
-                    FilterPreset.NORMAL ->
-                        ColorAdjustState(0f, 1f, 1f)
-
-                    FilterPreset.WARM ->
-                        ColorAdjustState(12f, 1.1f, 1.25f)
-
-                    FilterPreset.COOL ->
-                        ColorAdjustState(-5f, 1.1f, 1.2f)
-
-                    FilterPreset.VINTAGE ->
-                        ColorAdjustState(8f, 0.9f, 0.75f)
-
-                    FilterPreset.CINEMATIC ->
-                        ColorAdjustState(-8f, 1.25f, 0.85f)
-
-                    FilterPreset.VIVID ->
-                        ColorAdjustState(10f, 1.2f, 1.45f)
-
-                    FilterPreset.BLACK_AND_WHITE ->
-                        ColorAdjustState(0f, 1.15f, 0f)
-                }
-
-                val isSelected = currentAdjust == adjust
+            items(QuickFilterPreset.entries) { preset ->
+                val isSelected = currentAdjust == preset.state
 
                 Box(
                     modifier = Modifier
@@ -75,7 +66,7 @@ fun FilterPresetBar(
                             shape = RoundedCornerShape(8.dp)
                         )
                         .clickable {
-                            onSelectPreset(adjust)
+                            onSelectPreset(preset.state)
                         }
                         .padding(
                             horizontal = 12.dp,
@@ -113,11 +104,11 @@ fun ClipTrimPanel(
     ).coerceIn(startFraction + 0.05f, 1f)
 
     var sVal by remember(startMs, maxDurationMs) {
-        mutableStateOf(startFraction)
+        mutableFloatStateOf(startFraction)
     }
 
     var eVal by remember(endMs, maxDurationMs) {
-        mutableStateOf(endFraction)
+        mutableFloatStateOf(endFraction)
     }
 
     Column(
