@@ -1447,7 +1447,7 @@ class EditorViewModel : ViewModel() {
             title = "Voiceover",
             uri = uri,
             uriString = uri.toString(),
-            type = AudioTrackType.VOICEOVER,
+            type = "voiceover",
             durationMs = duration,
             positionMs = _uiState.value.currentPositionMs,
             trimStartMs = 0L,
@@ -1471,7 +1471,7 @@ class EditorViewModel : ViewModel() {
     // TEXT / STICKER OVERLAYS
     // ---------------------------------------------------------
 
-    fun addOverlay(overlay: EditorOverlayItem) {
+    fun addOverlay(overlay: TextOverlayItem) {
         recordSnapshot()
 
         _uiState.update { state ->
