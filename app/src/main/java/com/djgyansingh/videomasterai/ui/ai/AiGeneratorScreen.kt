@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui.ai
 
 import androidx.compose.foundation.background
@@ -72,7 +73,8 @@ fun AiGeneratorScreen(
     var promptText by remember { mutableStateOf("") }
     var durationSec by remember { mutableIntStateOf(6) }
 
-    val hasUnlimitedAccess = billingState.isOwnerFreeAccess || billingState.hasActiveSubscription()
+    val hasUnlimitedAccess =
+        billingState.isOwnerFreeAccess || billingState.hasActiveSubscription()
     val effectiveCost = if (hasUnlimitedAccess) 0 else selectedMode.creditCost
 
     Column(
@@ -110,12 +112,24 @@ fun AiGeneratorScreen(
                     color = StudioElevated,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .border(1.dp, AmethystBright.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .border(
+                            1.dp,
+                            AmethystBright.copy(alpha = 0.4f),
+                            RoundedCornerShape(10.dp)
+                        )
                         .clickable { onOpenBilling() }
                 ) {
                     Text(
-                        text = if (hasUnlimitedAccess) "FREE / UNLIMITED" else "${billingState.creditBalance} Credits",
-                        color = if (billingState.isOwnerFreeAccess) DjGyanGold else AmethystBright,
+                        text = if (hasUnlimitedAccess) {
+                            "FREE / UNLIMITED"
+                        } else {
+                            "${billingState.creditBalance} Credits"
+                        },
+                        color = if (billingState.isOwnerFreeAccess) {
+                            DjGyanGold
+                        } else {
+                            AmethystBright
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -155,10 +169,10 @@ fun AiGeneratorScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = StudioSurface,
                             labelColor = TextSecondary,
-                            iconColor = AmethystBright,
+                            leadingIconColor = AmethystBright,
                             selectedContainerColor = RoyalPurple,
                             selectedLabelColor = Color.White,
-                            selectedIconColor = Color.White
+                            selectedLeadingIconColor = Color.White
                         )
                     )
                 }
@@ -222,12 +236,21 @@ fun AiGeneratorScreen(
         }
 
         Column {
-            val canAfford = hasUnlimitedAccess || billingState.creditBalance >= effectiveCost
+            val canAfford =
+                hasUnlimitedAccess || billingState.creditBalance >= effectiveCost
+
             Button(
                 onClick = {
-                    onGenerateRequested(selectedMode, promptText.trim(), durationSec, effectiveCost)
+                    onGenerateRequested(
+                        selectedMode,
+                        promptText.trim(),
+                        durationSec,
+                        effectiveCost
+                    )
                 },
-                enabled = canAfford && (selectedMode == AiStudioMode.SMART_CUT_CAPTIONS || promptText.isNotBlank()),
+                enabled = canAfford &&
+                    (selectedMode == AiStudioMode.SMART_CUT_CAPTIONS ||
+                        promptText.isNotBlank()),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
@@ -239,7 +262,10 @@ fun AiGeneratorScreen(
                     disabledContentColor = TextSecondary
                 )
             ) {
-                Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null)
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (hasUnlimitedAccess) {
