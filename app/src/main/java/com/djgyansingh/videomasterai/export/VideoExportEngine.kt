@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.export
 
 import android.content.Context
@@ -16,10 +17,6 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.djgyansingh.videomasterai.billing.BillingActionResult
 import com.djgyansingh.videomasterai.billing.BillingManager
-import com.djgyansingh.videomasterai.effects.ColorGradingEngine
-import com.djgyansingh.videomasterai.effects.ColorGradingState
-import com.djgyansingh.videomasterai.effects.EffectsAndFiltersEngine
-import com.djgyansingh.videomasterai.effects.EffectsAndFiltersState
 import com.djgyansingh.videomasterai.model.Clip
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -52,9 +49,7 @@ data class ExportConfig(
     val resolution: ExportResolution = ExportResolution.FHD_1080P,
     val fps: Int = 30,
     val removeAudio: Boolean = false,
-    val creditCost: Int = 1,
-    val colorGrading: ColorGradingState = ColorGradingState(),
-    val effectsState: EffectsAndFiltersState = EffectsAndFiltersState()
+    val creditCost: Int = 1
 )
 
 data class ExportProgressState(
@@ -66,33 +61,28 @@ data class ExportProgressState(
 )
 
 class VideoExportEngine(
-    private val context: Context,
-    private val billingManager: BillingManager = BillingManager(),
-    private val colorGradingEngine: ColorGradingEngine = ColorGradingEngine(),
-    private val effectsAndFiltersEngine: EffectsAndFiltersEngine = EffectsAndFiltersEngine()
+    context: Context,
+    private val billingManager: BillingManager = BillingManager()
 ) {
-
     private val appContext = context.applicationContext
-    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val engineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _exportState = MutableStateFlow(ExportProgressState())
-    val exportState: StateFlow<ExportProgressState> = _exportState.asStateFlow()
+    val exportState: StateFlow<ExportProgressState> =
+        _exportState.asStateFlow()
 
     private var activeTransformer: Transformer? = null
     private var progressPollJob: Job? = null
 
     fun buildVideoEffects(config: ExportConfig): List<Effect> {
-        val effects = mutableListOf<Effect>()
-        effects.add(
+        return listOf(
             Presentation.createForWidthAndHeight(
                 config.resolution.width,
                 config.resolution.height,
                 Presentation.LAYOUT_SCALE_TO_FIT
             )
         )
-        effects.addAll(colorGradingEngine.buildEffects(config.colorGrading))
-        effects.addAll(effectsAndFiltersEngine.buildEffects(config.effectsState))
-        return effects
     }
 
     fun startExport(
@@ -106,47 +96,62 @@ class VideoExportEngine(
             return
         }
 
-        val validClips = clips.filter { it.uri.isNotBlank() }
+        val validClips = clips.filter { clip ->
+            clip.isValid &&
+                clip.uri != Uri.EMPTY &&
+                clip.uri.toString().isNotBlank()
+        }
+
         if (validClips.isEmpty()) {
-            val msg = "एक्सपोर्ट करने के लिए कोई वैध वीडियो क्लिप नहीं मिली।"
+            val message = "एक्सपोर्ट करने के लिए कोई वैध वीडियो क्लिप नहीं मिली।"
             _exportState.value = ExportProgressState(
                 status = ExportStatus.FAILED,
-                errorMessage = msg
+                errorMessage = message
             )
-            onError?.invoke(msg)
+            onError?.invoke(message)
             return
         }
 
         val safeCost = config.creditCost.coerceAtLeast(0)
-        val actualCreditsUsed = when (val billingResult = billingManager.consumeCredits(safeCost)) {
+
+        val actualCreditsUsed = when (
+            val result = billingManager.consumeCredits(safeCost)
+        ) {
             is BillingActionResult.InsufficientCredits -> {
-                val msg = "पर्याप्त क्रेडिट नहीं हैं (आवश्यक: ${billingResult.requiredCredits}, उपलब्ध: ${billingResult.currentCredits})।"
+                val message =
+                    "पर्याप्त क्रेडिट नहीं हैं (आवश्यक: ${result.requiredCredits}, उपलब्ध: ${result.currentCredits})।"
+
                 _exportState.value = ExportProgressState(
                     status = ExportStatus.FAILED,
-                    errorMessage = msg
+                    errorMessage = message
                 )
-                onError?.invoke(msg)
+                onError?.invoke(message)
                 return
             }
 
             is BillingActionResult.Failure -> {
                 _exportState.value = ExportProgressState(
                     status = ExportStatus.FAILED,
-                    errorMessage = billingResult.message
+                    errorMessage = result.message
                 )
-                onError?.invoke(billingResult.message)
+                onError?.invoke(result.message)
                 return
             }
 
-            is BillingActionResult.Granted -> if (billingResult.isUnlimited) 0 else safeCost
+            is BillingActionResult.Granted ->
+                if (result.isUnlimited) 0 else safeCost
+
             is BillingActionResult.PurchaseSuccess -> safeCost
         }
 
         outputFile.parentFile?.mkdirs()
 
         val videoEffects = buildVideoEffects(config)
+
         val editedItems = validClips.map { clip ->
-            val mediaItemBuilder = MediaItem.Builder().setUri(Uri.parse(clip.uri))
+            val mediaItemBuilder = MediaItem.Builder()
+                .setUri(clip.uri)
+
             if (clip.endTimeMs > clip.startTimeMs) {
                 mediaItemBuilder.setClippingConfiguration(
                     MediaItem.ClippingConfiguration.Builder()
@@ -155,9 +160,15 @@ class VideoExportEngine(
                         .build()
                 )
             }
+
             EditedMediaItem.Builder(mediaItemBuilder.build())
-                .setRemoveAudio(config.removeAudio)
-                .setEffects(Effects(emptyList(), videoEffects))
+                .setRemoveAudio(config.removeAudio || clip.isMuted)
+                .setEffects(
+                    Effects(
+                        emptyList(),
+                        videoEffects
+                    )
+                )
                 .build()
         }
 
@@ -173,9 +184,14 @@ class VideoExportEngine(
         val transformer = Transformer.Builder(appContext)
             .setLooper(Looper.getMainLooper())
             .addListener(object : Transformer.Listener {
-                override fun onCompleted(compositionResult: Composition, exportResult: ExportResult) {
+
+                override fun onCompleted(
+                    compositionResult: Composition,
+                    exportResult: ExportResult
+                ) {
                     stopProgressPolling()
                     activeTransformer = null
+
                     _exportState.update {
                         it.copy(
                             status = ExportStatus.COMPLETED,
@@ -184,6 +200,7 @@ class VideoExportEngine(
                             errorMessage = null
                         )
                     }
+
                     onCompleted?.invoke(outputFile)
                 }
 
@@ -194,27 +211,49 @@ class VideoExportEngine(
                 ) {
                     stopProgressPolling()
                     activeTransformer = null
-                    val errorMsg = exportException.message ?: "Media3 वीडियो एक्सपोर्ट विफल रहा।"
+
+                    val message = exportException.message
+                        ?: "Media3 वीडियो एक्सपोर्ट विफल रहा।"
+
                     _exportState.update {
                         it.copy(
                             status = ExportStatus.FAILED,
-                            errorMessage = errorMsg
+                            errorMessage = message
                         )
                     }
-                    onError?.invoke(errorMsg)
+
+                    onError?.invoke(message)
                 }
             })
             .build()
 
         activeTransformer = transformer
-        transformer.start(composition, outputFile.absolutePath)
-        startProgressPolling(transformer)
+
+        try {
+            transformer.start(composition, outputFile.absolutePath)
+            startProgressPolling(transformer)
+        } catch (exception: Exception) {
+            activeTransformer = null
+
+            val message = exception.message
+                ?: "वीडियो एक्सपोर्ट शुरू नहीं हो पाया।"
+
+            _exportState.update {
+                it.copy(
+                    status = ExportStatus.FAILED,
+                    errorMessage = message
+                )
+            }
+
+            onError?.invoke(message)
+        }
     }
 
     fun cancelExport() {
         stopProgressPolling()
         activeTransformer?.cancel()
         activeTransformer = null
+
         _exportState.update {
             it.copy(
                 status = ExportStatus.CANCELLED,
@@ -237,15 +276,22 @@ class VideoExportEngine(
 
     private fun startProgressPolling(transformer: Transformer) {
         stopProgressPolling()
+
         val holder = ProgressHolder()
+
         progressPollJob = engineScope.launch {
             while (_exportState.value.status == ExportStatus.EXPORTING) {
                 val state = transformer.getProgress(holder)
+
                 if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
                     _exportState.update { current ->
-                        current.copy(progressPercent = holder.progress.coerceIn(0, 100))
+                        current.copy(
+                            progressPercent =
+                                holder.progress.coerceIn(0, 100)
+                        )
                     }
                 }
+
                 delay(150L)
             }
         }
