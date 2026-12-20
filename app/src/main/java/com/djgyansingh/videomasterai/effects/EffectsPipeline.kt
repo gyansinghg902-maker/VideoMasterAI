@@ -88,7 +88,7 @@ class EffectsPipeline(
 
         val baseRotation = keyframeEngine.evaluateValue(
             clip = clip,
-            property = AnimatableProperty.ROTATION,
+            property = AnimatableProperty.ROTATION_DEGREES,
             clipLocalTimeMs = clampedTime,
             defaultValue = transform.rotationDegrees
         )
