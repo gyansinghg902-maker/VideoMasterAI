@@ -7,6 +7,7 @@ import com.djgyansingh.videomasterai.model.InterpolationType
 import com.djgyansingh.videomasterai.model.Keyframe
 import com.djgyansingh.videomasterai.model.TimelineState
 import java.util.UUID
+import kotlin.math.abs
 
 class KeyframeEngine {
 
@@ -16,36 +17,25 @@ class KeyframeEngine {
         property: AnimatableProperty,
         timeOffsetMs: Long,
         value: Float,
-        interpolation: InterpolationType =
-            InterpolationType.EASE_IN_OUT,
+        interpolation: InterpolationType = InterpolationType.EASE_IN_OUT,
         snapToleranceMs: Long = 35L
     ): TimelineState {
-
         if (!value.isFinite()) return state
 
-        val updatedTracks = state.tracks.map { track ->
-
-            if (track.isLocked) return@map track
+        val updatedTracks = state.tracks.map trackMap@{ track ->
+            if (track.isLocked) return@trackMap track
 
             track.copy(
-                clips = track.clips.map { clip ->
-
-                    if (clip.id != clipId) return@map clip
+                clips = track.clips.map clipMap@{ clip ->
+                    if (clip.id != clipId) return@clipMap clip
 
                     val safeDuration = clip.durationMs.coerceAtLeast(0L)
-
-                    val safeTime = timeOffsetMs.coerceIn(
-                        0L,
-                        safeDuration
-                    )
-
+                    val safeTime = timeOffsetMs.coerceIn(0L, safeDuration)
                     val tolerance = snapToleranceMs.coerceAtLeast(0L)
 
                     val existing = clip.keyframes.firstOrNull {
                         it.property == property &&
-                            kotlin.math.abs(
-                                it.timeOffsetMs - safeTime
-                            ) <= tolerance
+                            abs(it.timeOffsetMs - safeTime) <= tolerance
                     }
 
                     val updated = if (existing != null) {
@@ -72,11 +62,8 @@ class KeyframeEngine {
 
                     clip.copy(
                         keyframes = updated.sortedWith(
-                            compareBy<Keyframe> {
-                                it.timeOffsetMs
-                            }.thenBy {
-                                it.id
-                            }
+                            compareBy<Keyframe> { it.timeOffsetMs }
+                                .thenBy { it.id }
                         )
                     )
                 }
@@ -91,27 +78,22 @@ class KeyframeEngine {
         clipId: String,
         keyframeId: String
     ): TimelineState {
-
         val updatedTracks = state.tracks.map { track ->
-
-            if (track.isLocked) return@map track
-
-            track.copy(
-                clips = track.clips.map { clip ->
-
-                    if (clip.id != clipId) {
-                        clip
-                    } else {
-                        clip.copy(
+            if (track.isLocked) {
+                track
+            } else {
+                track.copy(
+                    clips = track.clips.map { clip ->
+                        if (clip.id != clipId) clip
+                        else clip.copy(
                             keyframes = clip.keyframes.filterNot {
                                 it.id == keyframeId
                             }
                         )
                     }
-                }
-            )
+                )
+            }
         }
-
         return state.copy(tracks = updatedTracks)
     }
 
@@ -120,27 +102,22 @@ class KeyframeEngine {
         clipId: String,
         property: AnimatableProperty
     ): TimelineState {
-
         val updatedTracks = state.tracks.map { track ->
-
-            if (track.isLocked) return@map track
-
-            track.copy(
-                clips = track.clips.map { clip ->
-
-                    if (clip.id != clipId) {
-                        clip
-                    } else {
-                        clip.copy(
+            if (track.isLocked) {
+                track
+            } else {
+                track.copy(
+                    clips = track.clips.map { clip ->
+                        if (clip.id != clipId) clip
+                        else clip.copy(
                             keyframes = clip.keyframes.filterNot {
                                 it.property == property
                             }
                         )
                     }
-                }
-            )
+                )
+            }
         }
-
         return state.copy(tracks = updatedTracks)
     }
 
@@ -148,23 +125,21 @@ class KeyframeEngine {
         state: TimelineState,
         clipId: String
     ): TimelineState {
-
         val updatedTracks = state.tracks.map { track ->
-
-            if (track.isLocked) return@map track
-
-            track.copy(
-                clips = track.clips.map { clip ->
-
-                    if (clip.id == clipId) {
-                        clip.copy(keyframes = emptyList())
-                    } else {
-                        clip
+            if (track.isLocked) {
+                track
+            } else {
+                track.copy(
+                    clips = track.clips.map { clip ->
+                        if (clip.id == clipId) {
+                            clip.copy(keyframes = emptyList())
+                        } else {
+                            clip
+                        }
                     }
-                }
-            )
+                )
+            }
         }
-
         return state.copy(tracks = updatedTracks)
     }
 
@@ -172,7 +147,6 @@ class KeyframeEngine {
         clip: Clip,
         property: AnimatableProperty
     ): List<Keyframe> {
-
         return clip.keyframes
             .filter { it.property == property }
             .sortedBy { it.timeOffsetMs }
@@ -184,9 +158,7 @@ class KeyframeEngine {
         clipLocalTimeMs: Long,
         defaultValue: Float
     ): Float {
-
         val frames = keyframesForProperty(clip, property)
-
         if (frames.isEmpty()) return defaultValue
 
         val safeTime = clipLocalTimeMs.coerceAtLeast(0L)
@@ -200,27 +172,21 @@ class KeyframeEngine {
         }
 
         for (i in 0 until frames.size - 1) {
-
             val previous = frames[i]
             val next = frames[i + 1]
 
             if (safeTime >= previous.timeOffsetMs &&
                 safeTime <= next.timeOffsetMs
             ) {
-
-                val span = (
-                    next.timeOffsetMs - previous.timeOffsetMs
-                ).coerceAtLeast(1L)
+                val span = (next.timeOffsetMs - previous.timeOffsetMs)
+                    .coerceAtLeast(1L)
 
                 val progress = (
                     (safeTime - previous.timeOffsetMs).toFloat() /
                         span.toFloat()
                     ).coerceIn(0f, 1f)
 
-                val eased = applyEasing(
-                    progress,
-                    previous.interpolation
-                )
+                val eased = applyEasing(progress, previous.interpolation)
 
                 return previous.value +
                     (next.value - previous.value) * eased
@@ -234,29 +200,20 @@ class KeyframeEngine {
         t: Float,
         type: InterpolationType
     ): Float {
-
         val value = t.coerceIn(0f, 1f)
 
         return when (type) {
-
             InterpolationType.LINEAR -> value
-
-            InterpolationType.EASE_IN ->
-                value * value
-
+            InterpolationType.EASE_IN -> value * value
             InterpolationType.EASE_OUT ->
                 1f - (1f - value) * (1f - value)
 
-            InterpolationType.EASE_IN_OUT -> {
+            InterpolationType.EASE_IN_OUT ->
                 if (value < 0.5f) {
                     2f * value * value
                 } else {
-                    1f - (
-                        (-2f * value + 2f) *
-                            (-2f * value + 2f)
-                        ) / 2f
+                    1f - ((-2f * value + 2f) * (-2f * value + 2f)) / 2f
                 }
-            }
         }
     }
 }
