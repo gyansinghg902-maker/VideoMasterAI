@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui.billing
 
 import androidx.compose.foundation.background
@@ -35,8 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.djgyansingh.videomasterai.billing.BillingState
-import com.djgyansingh.videomasterai.ui.theme.AmethystBright
 import com.djgyansingh.videomasterai.ui.theme.DjGyanGold
+import com.djgyansingh.videomasterai.ui.theme.PurpleLight
 import com.djgyansingh.videomasterai.ui.theme.RoyalPurple
 import com.djgyansingh.videomasterai.ui.theme.StudioElevated
 import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
@@ -67,15 +68,25 @@ fun BillingAndCreditsScreen(
     modifier: Modifier = Modifier
 ) {
     val creditPacks = listOf(
-        CreditPackOffer("pack_20", priceRupees = 20, credits = 5),
-        CreditPackOffer("pack_50", priceRupees = 50, credits = 15),
-        CreditPackOffer("pack_100", priceRupees = 100, credits = 30, badge = "Popular"),
-        CreditPackOffer("pack_150", priceRupees = 150, credits = 60, badge = "Best Value")
+        CreditPackOffer("pack_20", 20, 5),
+        CreditPackOffer("pack_50", 50, 15),
+        CreditPackOffer("pack_100", 100, 30, "Popular"),
+        CreditPackOffer("pack_150", 150, 60, "Best Value")
     )
 
     val unlimitedPlans = listOf(
-        UnlimitedPlanOffer("sub_200_1m", title = "Unlimited Pro", durationLabel = "1 महीना", priceRupees = 200),
-        UnlimitedPlanOffer("sub_999_1y", title = "Unlimited Yearly", durationLabel = "1 साल", priceRupees = 999)
+        UnlimitedPlanOffer(
+            "sub_200_1m",
+            "Unlimited Pro",
+            "1 महीना",
+            200
+        ),
+        UnlimitedPlanOffer(
+            "sub_999_1y",
+            "Unlimited Yearly",
+            "1 साल",
+            999
+        )
     )
 
     Column(
@@ -99,6 +110,7 @@ fun BillingAndCreditsScreen(
                     tint = TextPrimary
                 )
             }
+
             Text(
                 text = "Credits & Pro Plans",
                 style = MaterialTheme.typography.titleMedium,
@@ -114,7 +126,11 @@ fun BillingAndCreditsScreen(
                 .fillMaxWidth()
                 .border(
                     width = 1.dp,
-                    color = if (billingState.isOwnerFreeAccess) DjGyanGold else AmethystBright.copy(alpha = 0.45f),
+                    color = if (billingState.isOwnerFreeAccess) {
+                        DjGyanGold
+                    } else {
+                        PurpleLight.copy(alpha = 0.45f)
+                    },
                     shape = RoundedCornerShape(14.dp)
                 )
         ) {
@@ -130,26 +146,42 @@ fun BillingAndCreditsScreen(
                         } else {
                             "Available Balance"
                         },
-                        color = if (billingState.isOwnerFreeAccess) DjGyanGold else TextSecondary,
+                        color = if (billingState.isOwnerFreeAccess) {
+                            DjGyanGold
+                        } else {
+                            TextSecondary
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
+
                     Spacer(modifier = Modifier.height(4.dp))
+
                     Text(
                         text = when {
-                            billingState.isOwnerFreeAccess -> "Unlimited AI & Pro (₹0 / Free)"
-                            billingState.hasActiveSubscription() -> billingState.activePlanTitle ?: "Unlimited Active"
-                            else -> "${billingState.creditBalance} Credits"
+                            billingState.isOwnerFreeAccess ->
+                                "Unlimited AI & Pro (₹0 / Free)"
+
+                            billingState.hasActiveSubscription() ->
+                                billingState.activePlanTitle ?: "Unlimited Active"
+
+                            else ->
+                                "${billingState.creditBalance} Credits"
                         },
                         color = TextPrimary,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                 }
+
                 Icon(
                     imageVector = Icons.Rounded.Verified,
                     contentDescription = null,
-                    tint = if (billingState.isOwnerFreeAccess) DjGyanGold else AmethystBright
+                    tint = if (billingState.isOwnerFreeAccess) {
+                        DjGyanGold
+                    } else {
+                        PurpleLight
+                    }
                 )
             }
         }
@@ -167,8 +199,14 @@ fun BillingAndCreditsScreen(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, StudioElevated, RoundedCornerShape(12.dp))
-                    .clickable { onSelectCreditPack(pack) }
+                    .border(
+                        1.dp,
+                        StudioElevated,
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable {
+                        onSelectCreditPack(pack)
+                    }
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -179,15 +217,19 @@ fun BillingAndCreditsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Bolt,
                             contentDescription = null,
-                            tint = AmethystBright
+                            tint = PurpleLight
                         )
-                        Column(modifier = Modifier.padding(start = 10.dp)) {
+
+                        Column(
+                            modifier = Modifier.padding(start = 10.dp)
+                        ) {
                             Text(
                                 text = "${pack.credits} Credits",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodyLarge
                             )
+
                             if (pack.badge != null) {
                                 Text(
                                     text = pack.badge,
@@ -200,14 +242,19 @@ fun BillingAndCreditsScreen(
                     }
 
                     Button(
-                        onClick = { onSelectCreditPack(pack) },
+                        onClick = {
+                            onSelectCreditPack(pack)
+                        },
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = RoyalPurple,
                             contentColor = Color.White
                         )
                     ) {
-                        Text("₹${pack.priceRupees}", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "₹${pack.priceRupees}",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -226,8 +273,14 @@ fun BillingAndCreditsScreen(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, RoyalPurple.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                    .clickable { onSelectUnlimitedPlan(plan) }
+                    .border(
+                        1.dp,
+                        RoyalPurple.copy(alpha = 0.6f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable {
+                        onSelectUnlimitedPlan(plan)
+                    }
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -240,13 +293,17 @@ fun BillingAndCreditsScreen(
                             contentDescription = null,
                             tint = DjGyanGold
                         )
-                        Column(modifier = Modifier.padding(start = 10.dp)) {
+
+                        Column(
+                            modifier = Modifier.padding(start = 10.dp)
+                        ) {
                             Text(
                                 text = "${plan.title} (${plan.durationLabel})",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodyLarge
                             )
+
                             Text(
                                 text = "Unlimited AI & Export Access",
                                 color = TextSecondary,
@@ -256,14 +313,19 @@ fun BillingAndCreditsScreen(
                     }
 
                     Button(
-                        onClick = { onSelectUnlimitedPlan(plan) },
+                        onClick = {
+                            onSelectUnlimitedPlan(plan)
+                        },
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = DjGyanGold,
                             contentColor = StudioObsidian
                         )
                     ) {
-                        Text("₹${plan.priceRupees}", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "₹${plan.priceRupees}",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
