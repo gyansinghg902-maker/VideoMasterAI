@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui
 
 import android.graphics.Color as AndroidColor
@@ -35,8 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.djgyansingh.videomasterai.engine.CutBackgroundMode
-import com.djgyansingh.videomasterai.ui.theme.AmethystBright
 import com.djgyansingh.videomasterai.ui.theme.DjGyanGold
+import com.djgyansingh.videomasterai.ui.theme.PurpleLight
 import com.djgyansingh.videomasterai.ui.theme.RoyalPurple
 import com.djgyansingh.videomasterai.ui.theme.StudioElevated
 import com.djgyansingh.videomasterai.ui.theme.StudioSurface
@@ -96,7 +97,7 @@ fun CutBackgroundRemoveToggleRow(
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = RoyalPurple,
-                    uncheckedThumbColor = AmethystBright,
+                    uncheckedThumbColor = PurpleLight,
                     uncheckedTrackColor = StudioElevated
                 )
             )
@@ -113,6 +114,7 @@ fun CutBackgroundRemoveToggleRow(
                         CutBackgroundMode.SOLID_COLOR -> "Solid Color"
                         CutBackgroundMode.REPLACE_IMAGE -> "BG Image"
                     }
+
                     FilterChip(
                         selected = selectedMode == mode,
                         onClick = { onModeChange(mode) },
@@ -143,7 +145,9 @@ fun CutBackgroundRemoveToggleRow(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PresetSolidColors.forEach { colorInt ->
-                            val isSelected = selectedSolidColorArgb == colorInt
+                            val isSelected =
+                                selectedSolidColorArgb == colorInt
+
                             Box(
                                 modifier = Modifier
                                     .size(28.dp)
@@ -151,10 +155,16 @@ fun CutBackgroundRemoveToggleRow(
                                     .background(Color(colorInt))
                                     .border(
                                         width = if (isSelected) 2.5.dp else 1.dp,
-                                        color = if (isSelected) DjGyanGold else TextSecondary.copy(alpha = 0.4f),
+                                        color = if (isSelected) {
+                                            DjGyanGold
+                                        } else {
+                                            TextSecondary.copy(alpha = 0.4f)
+                                        },
                                         shape = CircleShape
                                     )
-                                    .clickable { onSolidColorChange(colorInt) }
+                                    .clickable {
+                                        onSolidColorChange(colorInt)
+                                    }
                             )
                         }
                     }
@@ -162,20 +172,24 @@ fun CutBackgroundRemoveToggleRow(
 
                 CutBackgroundMode.REPLACE_IMAGE -> {
                     Spacer(modifier = Modifier.height(2.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = selectedBackgroundImageLabel ?: "कोई बैकग्राउंड इमेज नहीं चुनी गई",
+                            text = selectedBackgroundImageLabel
+                                ?: "कोई बैकग्राउंड इमेज नहीं चुनी गई",
                             color = TextSecondary,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+
                         Spacer(modifier = Modifier.width(8.dp))
+
                         OutlinedButton(
                             onClick = onPickBackgroundImageClick,
                             shape = RoundedCornerShape(8.dp)
@@ -183,10 +197,12 @@ fun CutBackgroundRemoveToggleRow(
                             Icon(
                                 imageVector = Icons.Rounded.Image,
                                 contentDescription = null,
-                                tint = AmethystBright,
+                                tint = PurpleLight,
                                 modifier = Modifier.size(16.dp)
                             )
+
                             Spacer(modifier = Modifier.width(6.dp))
+
                             Text(
                                 text = "Pick Image",
                                 color = TextPrimary,
