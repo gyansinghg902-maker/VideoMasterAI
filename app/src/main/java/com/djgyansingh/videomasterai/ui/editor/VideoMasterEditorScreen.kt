@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui.editor
 
 import androidx.compose.foundation.background
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,17 +61,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.djgyansingh.videomasterai.billing.BillingState
-import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.TimelineState
-import com.djgyansingh.videomasterai.ui.theme.BorderPurpleSubtle
-import com.djgyansingh.videomasterai.ui.theme.BrightVioletSecondary
-import com.djgyansingh.videomasterai.ui.theme.DeepPurpleBg
-import com.djgyansingh.videomasterai.ui.theme.ElectricMagentaAccent
-import com.djgyansingh.videomasterai.ui.theme.NeonPurplePrimary
-import com.djgyansingh.videomasterai.ui.theme.PurpleSurface
-import com.djgyansingh.videomasterai.ui.theme.PurpleSurfaceElevated
-import com.djgyansingh.videomasterai.ui.theme.TextPrimaryWhite
-import com.djgyansingh.videomasterai.ui.theme.TextSecondaryLavender
+import com.djgyansingh.videomasterai.ui.theme.DjGyanGold
+import com.djgyansingh.videomasterai.ui.theme.PurpleLight
+import com.djgyansingh.videomasterai.ui.theme.PurpleDark
+import com.djgyansingh.videomasterai.ui.theme.RoyalPurple
+import com.djgyansingh.videomasterai.ui.theme.StudioElevated
+import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
+import com.djgyansingh.videomasterai.ui.theme.StudioSurface
+import com.djgyansingh.videomasterai.ui.theme.TextPrimary
+import com.djgyansingh.videomasterai.ui.theme.TextSecondary
 
 private data class EditorToolItem(
     val id: String,
@@ -91,7 +90,9 @@ fun VideoMasterEditorScreen(
     var isPlaying by remember { mutableStateOf(false) }
     var playheadRatio by remember { mutableFloatStateOf(0.25f) }
     var selectedToolId by remember { mutableStateOf("keyframe") }
-    var selectedTrackId by remember { mutableStateOf(timelineState.tracks.firstOrNull()?.id ?: "v1") }
+    var selectedTrackId by remember {
+        mutableStateOf(timelineState.tracks.firstOrNull()?.id ?: "v1")
+    }
 
     val tools = remember {
         listOf(
@@ -106,7 +107,8 @@ fun VideoMasterEditorScreen(
 
     val accessBadgeLabel = when {
         billingState.isOwnerFreeAccess -> "OWNER FREE UNLIMITED"
-        billingState.hasActiveSubscription() -> billingState.activePlanTitle ?: "UNLIMITED ACTIVE"
+        billingState.hasActiveSubscription() ->
+            billingState.activePlanTitle ?: "UNLIMITED ACTIVE"
         else -> "${billingState.creditBalance} Credits"
     }
 
@@ -115,13 +117,16 @@ fun VideoMasterEditorScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(DeepPurpleBg, PurpleSurface, DeepPurpleBg)
+                    colors = listOf(
+                        StudioObsidian,
+                        StudioSurface,
+                        StudioObsidian
+                    )
                 )
             )
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Top Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -134,8 +139,9 @@ fun VideoMasterEditorScreen(
                     text = "VideoMaster AI",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimaryWhite
+                    color = TextPrimary
                 )
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -146,14 +152,14 @@ fun VideoMasterEditorScreen(
                     Icon(
                         imageVector = Icons.Rounded.Verified,
                         contentDescription = null,
-                        tint = ElectricMagentaAccent,
+                        tint = DjGyanGold,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = accessBadgeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ElectricMagentaAccent,
+                        color = PurpleLight,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -161,27 +167,34 @@ fun VideoMasterEditorScreen(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    color = PurpleSurfaceElevated,
+                    color = StudioElevated,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .border(1.dp, BorderPurpleSubtle, RoundedCornerShape(10.dp))
+                        .border(
+                            1.dp,
+                            PurpleDark,
+                            RoundedCornerShape(10.dp)
+                        )
                         .clickable { onOpenAiGenerator() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(
+                            horizontal = 10.dp,
+                            vertical = 7.dp
+                        ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "AI",
-                            tint = BrightVioletSecondary,
+                            tint = PurpleLight,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "AI Gen",
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimaryWhite
+                            color = TextPrimary
                         )
                     }
                 }
@@ -189,11 +202,14 @@ fun VideoMasterEditorScreen(
                 Button(
                     onClick = onOpenExportScreen,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonPurplePrimary,
+                        containerColor = RoyalPurple,
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(
+                        horizontal = 12.dp,
+                        vertical = 6.dp
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Upload,
@@ -210,7 +226,6 @@ fun VideoMasterEditorScreen(
             }
         }
 
-        // Live Preview Canvas
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -218,32 +233,35 @@ fun VideoMasterEditorScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color(0xFF07040F))
-                .border(1.5.dp, BorderPurpleSubtle, RoundedCornerShape(18.dp)),
+                .border(
+                    1.5.dp,
+                    PurpleDark,
+                    RoundedCornerShape(18.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "LIVE PREVIEW CANVAS",
                     style = MaterialTheme.typography.labelMedium,
-                    color = BrightVioletSecondary,
+                    color = PurpleLight,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Tool: ${tools.find { it.id == selectedToolId }?.title ?: "Keyframes"}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimaryWhite
+                    color = TextPrimary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Beats: ${timelineState.beatMarkersMs.size} | Clips: ${timelineState.tracks.sumOf { it.clips.size }}",
+                    text = "Beats: ${timelineState.beatMarkers.size} | Clips: ${timelineState.tracks.sumOf { it.clips.size }}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondaryLavender
+                    color = TextSecondary
                 )
             }
         }
 
-        // Play / Seek Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -255,10 +273,14 @@ fun VideoMasterEditorScreen(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(NeonPurplePrimary)
+                    .background(RoyalPurple)
             ) {
                 Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    imageVector = if (isPlaying) {
+                        Icons.Rounded.Pause
+                    } else {
+                        Icons.Rounded.PlayArrow
+                    },
                     contentDescription = "Play/Pause",
                     tint = Color.White
                 )
@@ -271,33 +293,36 @@ fun VideoMasterEditorScreen(
                 onValueChange = { playheadRatio = it },
                 modifier = Modifier.weight(1f),
                 colors = SliderDefaults.colors(
-                    thumbColor = ElectricMagentaAccent,
-                    activeTrackColor = NeonPurplePrimary,
-                    inactiveTrackColor = PurpleSurfaceElevated
+                    thumbColor = DjGyanGold,
+                    activeTrackColor = RoyalPurple,
+                    inactiveTrackColor = StudioElevated
                 )
             )
         }
 
-        // Multi-Track Timeline
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PurpleSurface)
-                .border(1.dp, BorderPurpleSubtle)
+                .background(StudioSurface)
+                .border(1.dp, PurpleDark)
                 .padding(vertical = 8.dp)
         ) {
             val horizontalScroll = rememberScrollState()
+
             timelineState.tracks.forEach { track ->
                 val isSelected = track.id == selectedTrackId
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) PurpleSurfaceElevated else DeepPurpleBg)
+                        .background(
+                            if (isSelected) StudioElevated else StudioObsidian
+                        )
                         .border(
                             width = 1.dp,
-                            color = if (isSelected) BrightVioletSecondary else BorderPurpleSubtle,
+                            color = if (isSelected) PurpleLight else PurpleDark,
                             shape = RoundedCornerShape(10.dp)
                         )
                         .clickable { selectedTrackId = track.id }
@@ -305,9 +330,9 @@ fun VideoMasterEditorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = track.label,
+                        text = track.title,
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondaryLavender,
+                        color = TextSecondary,
                         modifier = Modifier.width(72.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -323,15 +348,18 @@ fun VideoMasterEditorScreen(
                             TimelineClipBlock(
                                 clipLabel = "+ Empty Track",
                                 widthDp = 120,
-                                accentColor = BorderPurpleSubtle
+                                accentColor = PurpleDark
                             )
                         } else {
                             track.clips.forEach { clip ->
-                                val widthDp = (clip.durationMs / 100L).toInt().coerceIn(72, 220)
+                                val widthDp = (clip.durationMs / 100L)
+                                    .toInt()
+                                    .coerceIn(72, 220)
+
                                 TimelineClipBlock(
                                     clipLabel = clip.label.ifBlank { "Clip" },
                                     widthDp = widthDp,
-                                    accentColor = NeonPurplePrimary
+                                    accentColor = RoyalPurple
                                 )
                             }
                         }
@@ -340,17 +368,17 @@ fun VideoMasterEditorScreen(
             }
         }
 
-        // Bottom Pro Tool Strip
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(DeepPurpleBg)
+                .background(StudioObsidian)
                 .padding(vertical = 8.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(tools, key = { it.id }) { tool ->
                 val active = selectedToolId == tool.id
+
                 FilterChip(
                     selected = active,
                     onClick = {
@@ -372,15 +400,7 @@ fun VideoMasterEditorScreen(
                             contentDescription = tool.title,
                             modifier = Modifier.size(16.dp)
                         )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = PurpleSurfaceElevated,
-                        labelColor = TextSecondaryLavender,
-                        iconColor = BrightVioletSecondary,
-                        selectedContainerColor = NeonPurplePrimary,
-                        selectedLabelColor = Color.White,
-                        selectedIconColor = Color.White
-                    )
+                    }
                 )
             }
         }
@@ -406,7 +426,7 @@ private fun TimelineClipBlock(
         Text(
             text = clipLabel,
             style = MaterialTheme.typography.labelSmall,
-            color = TextPrimaryWhite,
+            color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
