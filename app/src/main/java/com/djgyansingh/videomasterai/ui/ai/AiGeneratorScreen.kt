@@ -114,7 +114,7 @@ fun AiGeneratorScreen(
                     modifier = Modifier
                         .border(
                             1.dp,
-                            AmethystBright.copy(alpha = 0.4f),
+                            PurpleLight.copy(alpha = 0.4f),
                             RoundedCornerShape(10.dp)
                         )
                         .clickable { onOpenBilling() }
@@ -128,7 +128,7 @@ fun AiGeneratorScreen(
                         color = if (billingState.isOwnerFreeAccess) {
                             DjGyanGold
                         } else {
-                            AmethystBright
+                            PurpleLight
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
@@ -169,7 +169,7 @@ fun AiGeneratorScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = StudioSurface,
                             labelColor = TextSecondary,
-                            leadingIconColor = AmethystBright,
+                            iconColor = PurpleLight,
                             selectedContainerColor = RoyalPurple,
                             selectedLabelColor = Color.White,
                             selectedLeadingIconColor = Color.White
