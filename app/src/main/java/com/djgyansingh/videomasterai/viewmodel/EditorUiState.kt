@@ -1,15 +1,7 @@
 
 package com.djgyansingh.videomasterai.viewmodel
 
-import com.djgyansingh.videomasterai.model.AudioTrackItem
-import com.djgyansingh.videomasterai.model.CanvasAspectRatio
-import com.djgyansingh.videomasterai.model.CanvasBackgroundType
-import com.djgyansingh.videomasterai.model.ExportResolution
-import com.djgyansingh.videomasterai.model.PipLayerItem
-import com.djgyansingh.videomasterai.model.ProjectDraftSummary
-import com.djgyansingh.videomasterai.model.StudioSettings
-import com.djgyansingh.videomasterai.model.TextOverlayItem
-import com.djgyansingh.videomasterai.model.VideoClipItem
+import com.djgyansingh.videomasterai.model.*
 
 data class EditorUiState(
     val clips: List<VideoClipItem> = emptyList(),
