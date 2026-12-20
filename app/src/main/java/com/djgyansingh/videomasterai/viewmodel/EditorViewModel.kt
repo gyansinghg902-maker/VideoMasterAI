@@ -11,7 +11,6 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.djgyansingh.videomasterai.data.DraftStorage
-import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.media.Media3ExportEngine
 import com.djgyansingh.videomasterai.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,9 +44,7 @@ class EditorViewModel : ViewModel() {
         private const val MIN_AUDIO_SEGMENT_MS = 100L
     }
 
-    // ---------------------------------------------------------
     // CONTEXT AND DRAFTS
-    // ---------------------------------------------------------
 
     fun attachContextAndLoadPersistedDrafts(context: Context) {
         val ctx = context.applicationContext
@@ -316,9 +313,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // SETTINGS
-    // ---------------------------------------------------------
 
     fun updateSettings(transform: (StudioSettings) -> StudioSettings) {
         _uiState.update { state ->
@@ -376,9 +371,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // UNDO / REDO
-    // ---------------------------------------------------------
 
     fun undo() {
         if (undoStack.isEmpty()) return
@@ -408,9 +401,7 @@ class EditorViewModel : ViewModel() {
         triggerAutoSaveIfEnabled()
     }
 
-    // ---------------------------------------------------------
     // VIDEO CLIPS
-    // ---------------------------------------------------------
 
     fun importClip(
         context: Context,
@@ -661,9 +652,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // SPEED AND REVERSE
-    // ---------------------------------------------------------
 
     fun applySpeedCurvePreset(preset: SpeedCurvePreset) {
         if (getSelectedClip() == null) return
@@ -781,9 +770,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // CLIP AUDIO AND TRANSFORM
-    // ---------------------------------------------------------
 
     fun setSelectedClipVolume(
         vol: Float,
@@ -827,9 +814,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // FILTERS, COLOR GRADING AND FX
-    // ---------------------------------------------------------
 
     fun setSelectedFilter(filter: String) {
         if (getSelectedClip() == null) return
@@ -902,9 +887,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // CHROMA KEY AND KEYFRAMES
-    // ---------------------------------------------------------
 
     fun toggleSelectedChromaKey(enabled: Boolean) {
         if (getSelectedClip() == null) return
@@ -956,9 +939,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // PIP LAYERS
-    // ---------------------------------------------------------
 
     fun addPipLayer(
         context: Context,
@@ -1017,9 +998,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // AUDIO TRACKS
-    // ---------------------------------------------------------
 
     fun addAudioTrack(
         context: Context,
@@ -1335,9 +1314,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // VOICEOVER RECORDING
-    // ---------------------------------------------------------
 
     fun startVoiceoverRecording(context: Context) {
         if (_uiState.value.isRecordingVoiceover) return
@@ -1458,9 +1435,7 @@ class EditorViewModel : ViewModel() {
         ).show()
     }
 
-    // ---------------------------------------------------------
     // TEXT / STICKER OVERLAYS
-    // ---------------------------------------------------------
 
     fun addOverlay(overlay: TextOverlayItem) {
         recordSnapshot()
@@ -1478,15 +1453,13 @@ class EditorViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 overlays = state.overlays.filterNot {
-                    it.id != id
+                    it.id == id
                 }
             )
         }
     }
 
-    // ---------------------------------------------------------
     // EXPORT SETTINGS
-    // ---------------------------------------------------------
 
     fun setDefaultResolution(res: ExportResolution) {
         updateSettings {
@@ -1506,21 +1479,22 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // MEDIA3 EXPORT
-    // ---------------------------------------------------------
 
     private fun VideoClipItem.toTimelineClip(): TimelineClip {
         return TimelineClip(
             id = id,
             uri = uri,
+            title = title,
             startMs = trimStartMs,
             endMs = trimEndMs,
+            trimStartMs = trimStartMs,
+            trimEndMs = trimEndMs,
+            durationMs = sourceDurationMs,
             speed = speed,
             volume = volume,
-            isMuted = isMuted || volume <= 0f,
-            isReversed = reverse,
-            durationMs = sourceDurationMs
+            rotation = rotationDeg.toFloat(),
+            isMuted = isMuted || volume <= 0f
         )
     }
 
@@ -1611,9 +1585,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // ---------------------------------------------------------
     // SELECTED CLIP HELPERS
-    // ---------------------------------------------------------
 
     private fun getSelectedClip(): VideoClipItem? {
         val state = _uiState.value
