@@ -11,7 +11,7 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.djgyansingh.videomasterai.data.DraftStorage
-import com.djgyansingh.videomasterai.engine.TimelineClip
+import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.media.Media3ExportEngine
 import com.djgyansingh.videomasterai.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
