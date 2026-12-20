@@ -1,4 +1,4 @@
-
+here
 package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
@@ -19,7 +19,7 @@ data class AudioTrackItem(
 
     // Source trimming
     val trimStartMs: Long = 0L,
-    val trimEndMs: Long = 0L,
+    val trimEndMs: Long = durationMs,
 
     // Audio controls
     val volume: Float = 1f,
@@ -34,8 +34,7 @@ data class AudioTrackItem(
     val noiseReduction: Boolean = false
 ) {
     val trimmedDurationMs: Long
-        get() = (trimEndMs - trimStartMs)
-            .coerceAtLeast(0L)
+        get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
 
     val timelineEndMs: Long
         get() = positionMs + trimmedDurationMs
