@@ -54,8 +54,11 @@ fun EditorScreen(
     var isPlaying by remember { mutableStateOf(false) }
     var previewPositionMs by remember { mutableLongStateOf(0L) }
     var previewDurationMs by remember { mutableLongStateOf(0L) }
-    var selectedFilter by remember { mutableStateOf("Vintage") }
+
     var showAudioMixer by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var showVolumeDialog by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
 
     val colorAdjust = remember { ColorAdjustState() }
 
@@ -75,6 +78,17 @@ fun EditorScreen(
         isPlaying = false
         previewPositionMs = selectedClip?.trimStartMs ?: 0L
         previewDurationMs = selectedClip?.sourceDurationMs ?: 0L
+    }
+
+    LaunchedEffect(isPlaying, selectedClip?.id) {
+        if (isPlaying && selectedClip != null) {
+            while (previewPositionMs < endMs) {
+                kotlinx.coroutines.delay(33L)
+                previewPositionMs = (previewPositionMs + 33L)
+                    .coerceAtMost(endMs)
+            }
+            isPlaying = false
+        }
     }
 
     val videoPicker = rememberLauncherForActivityResult(
@@ -132,14 +146,20 @@ fun EditorScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         enabled = state.canUndo,
-                        onClick = vm::undo
+                        onClick = {
+                            isPlaying = false
+                            vm.undo()
+                        }
                     ) {
                         Text("↶", color = Color.White, fontSize = 20.sp)
                     }
 
                     TextButton(
                         enabled = state.canRedo,
-                        onClick = vm::redo
+                        onClick = {
+                            isPlaying = false
+                            vm.redo()
+                        }
                     ) {
                         Text("↷", color = Color.White, fontSize = 20.sp)
                     }
@@ -210,7 +230,7 @@ fun EditorScreen(
                         )
 
                         Text(
-                            "VN-style editing timeline",
+                            "Video editing timeline",
                             color = Color(0xFFAAA4B8),
                             fontSize = 11.sp
                         )
@@ -253,7 +273,14 @@ fun EditorScreen(
                     FilledIconButton(
                         enabled = selectedClip != null,
                         onClick = {
-                            isPlaying = !isPlaying
+                            if (isPlaying) {
+                                isPlaying = false
+                            } else {
+                                if (previewPositionMs >= endMs) {
+                                    previewPositionMs = startMs
+                                }
+                                isPlaying = true
+                            }
                         },
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = RoyalPurple
@@ -291,7 +318,7 @@ fun EditorScreen(
                     .toFloat(),
                 onValueChange = {
                     isPlaying = false
-                    previewPositionMs = it.toLong()
+                    previewPositionMs = it.toLong().coerceIn(startMs, endMs)
                 },
                 valueRange = startMs.toFloat()..endMs.toFloat(),
                 enabled = selectedClip != null,
@@ -317,11 +344,9 @@ fun EditorScreen(
 
                 Text(
                     "${state.clips.size} clips • ${
-                        formatTime(
-                            state.clips.sumOf {
-                                it.timelineDurationMs
-                            }
-                        )
+                        formatTime(state.clips.sumOf {
+                            it.timelineDurationMs
+                        })
                     }",
                     color = Color(0xFFAAA4B8),
                     fontSize = 10.sp
@@ -353,10 +378,11 @@ fun EditorScreen(
                     clips = state.clips,
                     selectedId = state.selectedClipId,
                     onItemClick = { clip ->
-                        vm.selectClip(clip.id)
                         isPlaying = false
+                        vm.selectClip(clip.id)
                     },
                     onMove = { from, to ->
+                        isPlaying = false
                         vm.moveClip(from, to)
                     }
                 )
@@ -393,16 +419,14 @@ fun EditorScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                EditorTool("Audio Mixer", "♫", enabled = true) {
-                    showAudioMixer = true
+                EditorTool("Audio Mixer", "♫", true) {
                     isPlaying = false
+                    showAudioMixer = true
                 }
 
-                EditorTool(
-                    "Split", "✂",
-                    enabled = selectedClip != null
-                ) {
+                EditorTool("Split", "✂", selectedClip != null) {
                     selectedClip?.let { clip ->
+                        isPlaying = false
                         val span = (
                             clip.trimEndMs - clip.trimStartMs
                         ).coerceAtLeast(1L)
@@ -416,11 +440,9 @@ fun EditorScreen(
                     }
                 }
 
-                EditorTool(
-                    "Trim In", "⌁",
-                    enabled = selectedClip != null
-                ) {
+                EditorTool("Trim In", "⌁", selectedClip != null) {
                     selectedClip?.let { clip ->
+                        isPlaying = false
                         if (previewPositionMs > clip.trimStartMs + 300L) {
                             vm.trimSelectedClip(
                                 previewPositionMs,
@@ -430,11 +452,9 @@ fun EditorScreen(
                     }
                 }
 
-                EditorTool(
-                    "Trim Out", "⌁",
-                    enabled = selectedClip != null
-                ) {
+                EditorTool("Trim Out", "⌁", selectedClip != null) {
                     selectedClip?.let { clip ->
+                        isPlaying = false
                         if (previewPositionMs < clip.trimEndMs - 300L) {
                             vm.trimSelectedClip(
                                 clip.trimStartMs,
@@ -444,77 +464,52 @@ fun EditorScreen(
                     }
                 }
 
-                EditorTool(
-                    "Move ◀", "←",
-                    enabled = selectedClip != null
-                ) {
+                EditorTool("Move ◀", "←", selectedClip != null) {
                     val index = state.clips.indexOfFirst {
                         it.id == state.selectedClipId
                     }
-
                     if (index > 0) {
+                        isPlaying = false
                         vm.moveClip(index, index - 1)
                     }
                 }
 
-                EditorTool(
-                    "Move ▶", "→",
-                    enabled = selectedClip != null
-                ) {
+                EditorTool("Move ▶", "→", selectedClip != null) {
                     val index = state.clips.indexOfFirst {
                         it.id == state.selectedClipId
                     }
-
                     if (index >= 0 && index < state.clips.lastIndex) {
+                        isPlaying = false
                         vm.moveClip(index, index + 1)
                     }
                 }
 
-                EditorTool(
-                    "Speed", "2×",
-                    enabled = selectedClip != null
-                ) {
-                    vm.setSelectedSpeed(2f)
+                EditorTool("Speed", "2×", selectedClip != null) {
+                    isPlaying = false
+                    showSpeedDialog = true
                 }
 
-                EditorTool(
-                    "Volume", "◖",
-                    enabled = selectedClip != null
-                ) {
-                    vm.setSelectedClipVolume(0f)
+                EditorTool("Volume", "◖", selectedClip != null) {
+                    isPlaying = false
+                    showVolumeDialog = true
                 }
 
-                EditorTool(
-                    "Filter", "◐",
-                    enabled = selectedClip != null
-                ) {
-                    selectedFilter =
-                        if (selectedFilter == "Vintage") {
-                            "Black & White"
-                        } else {
-                            "Vintage"
-                        }
-
-                    vm.setSelectedFilter(selectedFilter)
+                EditorTool("Filter", "◐", selectedClip != null) {
+                    isPlaying = false
+                    showFilterDialog = true
                 }
 
-                EditorTool(
-                    "Duplicate", "▣",
-                    enabled = selectedClip != null
-                ) {
+                EditorTool("Duplicate", "▣", selectedClip != null) {
+                    isPlaying = false
                     vm.duplicateSelectedClip()
                 }
 
-                EditorTool(
-                    "Delete", "⌫",
-                    enabled = selectedClip != null
-                ) {
+                EditorTool("Delete", "⌫", selectedClip != null) {
                     isPlaying = false
                     vm.cutDeleteSelectedClip()
                 }
             }
 
-            // EXPORT PROGRESS
             if (state.exporting) {
                 LinearProgressIndicator(
                     progress = {
@@ -527,7 +522,173 @@ fun EditorScreen(
         }
     }
 
-    // AUDIO MIXER DIALOG
+    // SPEED DIALOG
+    if (showSpeedDialog && selectedClip != null) {
+        AlertDialog(
+            onDismissRequest = { showSpeedDialog = false },
+            containerColor = StudioSurface,
+            title = {
+                Text("Video Speed", color = Color.White)
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Current: ${selectedClip.speed}x",
+                        color = AmethystBright
+                    )
+
+                    listOf(
+                        0.25f, 0.5f, 0.75f, 1f, 1.25f,
+                        1.5f, 2f, 2.5f, 3f
+                    ).chunked(3).forEach { group ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            group.forEach { speed ->
+                                Button(
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        vm.setSelectedSpeed(speed)
+                                        showSpeedDialog = false
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (
+                                            selectedClip.speed == speed
+                                        ) RoyalPurple else StudioElevated
+                                    ),
+                                    contentPadding = PaddingValues(4.dp)
+                                ) {
+                                    Text("${speed}x", fontSize = 12.sp)
+                                }
+                            }
+                            repeat(3 - group.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSpeedDialog = false }) {
+                    Text("Done", color = AmethystBright)
+                }
+            }
+        )
+    }
+
+    // VOLUME DIALOG
+    if (showVolumeDialog && selectedClip != null) {
+        var volume by remember(selectedClip.id) {
+            mutableFloatStateOf(selectedClip.volume.coerceIn(0f, 2f))
+        }
+
+        AlertDialog(
+            onDismissRequest = { showVolumeDialog = false },
+            containerColor = StudioSurface,
+            title = {
+                Text("Clip Volume", color = Color.White)
+            },
+            text = {
+                Column {
+                    Text(
+                        "${(volume * 100).toInt()}%",
+                        color = AmethystBright
+                    )
+                    Slider(
+                        value = volume,
+                        onValueChange = { volume = it },
+                        valueRange = 0f..2f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = DjGyanGold,
+                            activeTrackColor = RoyalPurple
+                        )
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Mute", color = Color.White)
+                        Text("200%", color = Color.White)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.setSelectedClipVolume(volume)
+                        showVolumeDialog = false
+                    }
+                ) {
+                    Text("Apply", color = AmethystBright)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVolumeDialog = false }) {
+                    Text("Cancel", color = Color.LightGray)
+                }
+            }
+        )
+    }
+
+    // FILTER DIALOG
+    if (showFilterDialog && selectedClip != null) {
+        val filters = listOf(
+            "None",
+            "Vintage",
+            "Black & White",
+            "Warm",
+            "Cool",
+            "Sepia",
+            "Cinematic",
+            "Fade"
+        )
+
+        AlertDialog(
+            onDismissRequest = { showFilterDialog = false },
+            containerColor = StudioSurface,
+            title = {
+                Text("Video Filters", color = Color.White)
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    filters.forEach { filter ->
+                        TextButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                vm.setSelectedFilter(filter)
+                                showFilterDialog = false
+                            }
+                        ) {
+                            Text(
+                                if (selectedClip.filter == filter) {
+                                    "✓ $filter"
+                                } else {
+                                    filter
+                                },
+                                color = if (selectedClip.filter == filter) {
+                                    AmethystBright
+                                } else {
+                                    Color.White
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFilterDialog = false }) {
+                    Text("Done", color = AmethystBright)
+                }
+            }
+        )
+    }
+
+    // AUDIO MIXER
     if (showAudioMixer) {
         AlertDialog(
             onDismissRequest = {
@@ -597,7 +758,6 @@ private fun VideoTimelineLane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             clips.forEachIndexed { index, clip ->
-
                 var dragDistance by remember(clip.id) {
                     mutableFloatStateOf(0f)
                 }
@@ -677,7 +837,7 @@ private fun VideoTimelineLane(
                             )
 
                             Text(
-                                "${clip.timelineDurationMs / 1000f}s ⋮⋮",
+                                "${clip.timelineDurationMs / 1000f}s",
                                 color = Color.White.copy(alpha = 0.72f),
                                 fontSize = 8.sp
                             )
@@ -703,10 +863,8 @@ private fun VideoClipThumbnail(
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val retriever = MediaMetadataRetriever()
-
                 try {
                     retriever.setDataSource(context, uri)
-
                     retriever.getFrameAtTime(
                         0L,
                         MediaMetadataRetriever.OPTION_CLOSEST_SYNC
