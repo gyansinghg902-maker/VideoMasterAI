@@ -801,26 +801,33 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setSelectedTransition(
-        transition: TransitionType,
-        durationMs: Long? = null
-    ) {
-        recordSnapshot()
+    transition: TransitionType,
+    durationMs: Long? = null
+) {
+    recordSnapshot()
 
-        updateSelectedClip { clip ->
-            val safeDuration = (
-                durationMs ?: clip.transitionDurationMs
-            ).coerceIn(200L, 3000L)
+    updateSelectedClip { clip ->
+        val safeDuration = (
+            durationMs ?: clip.transitionDurationMs
+        ).coerceIn(200L, 3000L)
 
-            clip.copy(
-                transition = transition,
-                transitionDurationMs =
-                    if (transition == TransitionType.NONE) {
-                        0L
-                    } else {
-                        safeDuration.coerceAtLeast(200L)
-                    }
-            )
-        }
+        val clipTransition = runCatching {
+            ClipTransitionType.valueOf(transition.name)
+        }.getOrDefault(ClipTransitionType.NONE)
+
+        clip.copy(
+            transition = clipTransition,
+            transitionDurationMs =
+                if (
+                    clipTransition == ClipTransitionType.NONE ||
+                    clipTransition == ClipTransitionType.CUT
+                ) {
+                    0L
+                } else {
+                    safeDuration
+                }
+        )
+    }
     }
 
     fun toggleSelectedChromaKey(autoMatte: Boolean) {
