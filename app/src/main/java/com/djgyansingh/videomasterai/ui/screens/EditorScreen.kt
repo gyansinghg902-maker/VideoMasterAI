@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.djgyansingh.videomasterai.model.VideoClipItem
+import com.djgyansingh.videomasterai.ui.AudioMixerPanel
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
 import com.djgyansingh.videomasterai.ui.components.LivePreviewBox
 import com.djgyansingh.videomasterai.ui.theme.AmethystBright
@@ -55,6 +55,7 @@ fun EditorScreen(
     var previewPositionMs by remember { mutableLongStateOf(0L) }
     var previewDurationMs by remember { mutableLongStateOf(0L) }
     var selectedFilter by remember { mutableStateOf("Vintage") }
+    var showAudioMixer by remember { mutableStateOf(false) }
 
     val colorAdjust = remember { ColorAdjustState() }
 
@@ -392,6 +393,11 @@ fun EditorScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                EditorTool("Audio Mixer", "♫", enabled = true) {
+                    showAudioMixer = true
+                    isPlaying = false
+                }
+
                 EditorTool(
                     "Split", "✂",
                     enabled = selectedClip != null
@@ -519,6 +525,44 @@ fun EditorScreen(
                 )
             }
         }
+    }
+
+    // AUDIO MIXER DIALOG
+    if (showAudioMixer) {
+        AlertDialog(
+            onDismissRequest = {
+                showAudioMixer = false
+            },
+            title = {
+                Text(
+                    "Audio Mixer",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                ) {
+                    AudioMixerPanel(
+                        state = state,
+                        vm = vm
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showAudioMixer = false
+                    }
+                ) {
+                    Text("Done", color = AmethystBright)
+                }
+            },
+            containerColor = StudioSurface
+        )
     }
 }
 
