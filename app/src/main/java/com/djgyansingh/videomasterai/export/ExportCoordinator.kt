@@ -1,16 +1,16 @@
+
 package com.djgyansingh.videomasterai.export
 
 import android.content.Context
 import android.net.Uri
 import com.djgyansingh.videomasterai.model.ExportConfig
+import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.model.TimelineState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -26,15 +26,20 @@ data class ExportCoordinatorState(
 
 class ExportCoordinator(
     private val context: Context,
-    private val media3ExportEngine: Media3ExportEngine = Media3ExportEngine(context),
-    private val mediaStoreExportSaver: MediaStoreExportSaver = MediaStoreExportSaver(context),
-    private val cleanupManager: ExportCleanupManager = ExportCleanupManager()
+    private val mediaStoreExportSaver: MediaStoreExportSaver =
+        MediaStoreExportSaver(context),
+    private val cleanupManager: ExportCleanupManager =
+        ExportCleanupManager()
 ) {
+    private val appContext = context.applicationContext
 
-    private val _state = MutableStateFlow(ExportCoordinatorState())
-    val state: StateFlow<ExportCoordinatorState> = _state.asStateFlow()
+    private val _state =
+        MutableStateFlow(ExportCoordinatorState())
 
-    private var pollJob: Job? = null
+    val state: StateFlow<ExportCoordinatorState> =
+        _state.asStateFlow()
+
+    private var exportJob: Job? = null
 
     fun beginExport(
         scope: CoroutineScope,
@@ -46,102 +51,124 @@ class ExportCoordinator(
     ) {
         cancelExport()
 
-        val tempFile = media3ExportEngine.startExport(timeline = timeline, config = config)
-        if (useForegroundService) {
-            ExportForegroundService.startService(context, initialProgress = 0)
+        val clips = timeline.tracks
+            .filter { it.layerType.name == "VIDEO" }
+            .flatMap { track ->
+                track.clips
+                    .filter { it.isValid && it.uri != Uri.EMPTY }
+                    .map { clip -> clip to track.isMuted }
+            }
+            .map { (clip, trackMuted) ->
+                TimelineClip(
+                    id = clip.id,
+                    uri = clip.uri,
+                    title = clip.title,
+                    startMs = clip.startTimeMs,
+                    endMs = clip.endTimeMs,
+                    trimStartMs = clip.trimStartMs,
+                    trimEndMs = clip.trimEndMs,
+                    durationMs = clip.sourceDurationMs,
+                    speed = clip.speed,
+                    volume = clip.volume,
+                    isMuted = clip.isMuted || trackMuted
+                )
+            }
+
+        if (clips.isEmpty()) {
+            _state.value = ExportCoordinatorState(
+                status = ExportStatus.FAILED,
+                errorMessage =
+                    "Export karne ke liye valid video clip nahi mili."
+            )
+            return
         }
 
         _state.value = ExportCoordinatorState(
             isRunning = true,
-            progressPercent = 0,
-            status = ExportStatus.EXPORTING,
-            tempOutputFilePath = tempFile.absolutePath,
-            galleryContentUri = null,
-            galleryDisplayName = null,
-            errorMessage = null
+            status = ExportStatus.EXPORTING
         )
 
-        pollJob = scope.launch {
-            while (isActive) {
-                val polled = media3ExportEngine.pollProgress()
-                when (polled.status) {
-                    ExportStatus.EXPORTING -> {
-                        _state.value = _state.value.copy(
-                            isRunning = true,
-                            progressPercent = polled.progressPercent,
-                            status = ExportStatus.EXPORTING
-                        )
-                        if (useForegroundService) {
-                            ExportForegroundService.updateProgress(context, polled.progressPercent)
-                        }
-                        delay(250L)
-                    }
+        if (useForegroundService) {
+            ExportForegroundService.startService(appContext, 0)
+        }
 
-                    ExportStatus.COMPLETED -> {
-                        val exportedPath = polled.outputFilePath ?: tempFile.absolutePath
-                        handleCompletedExport(
-                            exportedFilePath = exportedPath,
-                            config = config,
-                            useForegroundService = useForegroundService,
-                            autoSaveToGallery = autoSaveToGallery,
-                            customDisplayName = customDisplayName
-                        )
-                        break
-                    }
+        Media3ExportEngine.export(
+            context = appContext,
+            clips = clips,
+            resolution = config.resolution,
+            callback = object : Media3ExportEngine.ExportCallback {
 
-                    ExportStatus.FAILED -> {
-                        val err = polled.errorMessage ?: "Video export failed"
-                        _state.value = _state.value.copy(
-                            isRunning = false,
-                            status = ExportStatus.FAILED,
-                            errorMessage = err
-                        )
-                        if (useForegroundService) {
-                            ExportForegroundService.failExport(context, err)
-                        }
-                        break
-                    }
+                override fun onProgress(progress: Int) {
+                    _state.value = _state.value.copy(
+                        isRunning = progress < 100,
+                        progressPercent = progress.coerceIn(0, 100),
+                        status = ExportStatus.EXPORTING
+                    )
 
-                    ExportStatus.CANCELLED -> {
-                        _state.value = _state.value.copy(
-                            isRunning = false,
-                            status = ExportStatus.CANCELLED
+                    if (useForegroundService) {
+                        ExportForegroundService.updateProgress(
+                            appContext,
+                            progress.coerceIn(0, 100)
                         )
-                        if (useForegroundService) {
-                            ExportForegroundService.cancelExportService(context)
-                        }
-                        break
                     }
+                }
 
-                    else -> delay(200L)
+                override fun onCompleted(file: File) {
+                    exportJob = scope.launch {
+                        finishExport(
+                            file,
+                            config,
+                            useForegroundService,
+                            autoSaveToGallery,
+                            customDisplayName
+                        )
+                    }
+                }
+
+                override fun onError(message: String) {
+                    _state.value = _state.value.copy(
+                        isRunning = false,
+                        status = ExportStatus.FAILED,
+                        errorMessage = message
+                    )
+
+                    if (useForegroundService) {
+                        ExportForegroundService.failExport(
+                            appContext,
+                            message
+                        )
+                    }
                 }
             }
-        }
+        )
     }
 
-    private suspend fun handleCompletedExport(
-        exportedFilePath: String,
+    private suspend fun finishExport(
+        file: File,
         config: ExportConfig,
         useForegroundService: Boolean,
         autoSaveToGallery: Boolean,
         customDisplayName: String?
     ) {
         var savedUri: Uri? = null
-        var displayName: String? = File(exportedFilePath).name
+        var displayName = file.name
 
         if (autoSaveToGallery) {
-            val mimeType = config.containerMimeType.ifBlank { "video/mp4" }
-            val chosenName = customDisplayName?.takeIf { it.isNotBlank() }
+            val name = customDisplayName
+                ?.takeIf { it.isNotBlank() }
                 ?: "VideoMasterAI_${System.currentTimeMillis()}"
 
-            val saveResult = mediaStoreExportSaver.saveVideoToGallery(
-                sourceFilePath = exportedFilePath,
-                displayName = chosenName,
-                mimeType = mimeType
+            val result = mediaStoreExportSaver.saveVideoToGallery(
+                sourceFilePath = file.absolutePath,
+                displayName = name,
+                mimeType = config.containerMimeType.ifBlank {
+                    "video/mp4"
+                }
             )
-            if (saveResult.success) {
-                savedUri = saveResult.contentUri
-                displayName = saveResult.displayName ?: displayName
+
+            if (result.success) {
+                savedUri = result.contentUri
+                displayName = result.displayName ?: displayName
             }
         }
 
@@ -149,37 +176,51 @@ class ExportCoordinator(
             isRunning = false,
             progressPercent = 100,
             status = ExportStatus.COMPLETED,
-            tempOutputFilePath = exportedFilePath,
+            tempOutputFilePath = file.absolutePath,
             galleryContentUri = savedUri,
-            galleryDisplayName = displayName,
-            errorMessage = null
+            galleryDisplayName = displayName
         )
 
         if (useForegroundService) {
             ExportForegroundService.completeExport(
-                context = context,
-                fileName = displayName ?: "VideoMasterAI.mp4"
+                appContext,
+                displayName
             )
         }
     }
 
     fun cancelExport() {
-        pollJob?.cancel()
-        pollJob = null
-        media3ExportEngine.cancelExport()
-        _state.value = _state.value.copy(
-            isRunning = false,
-            status = ExportStatus.CANCELLED
-        )
+        exportJob?.cancel()
+        exportJob = null
+
+        if (_state.value.isRunning) {
+            _state.value = _state.value.copy(
+                isRunning = false,
+                status = ExportStatus.CANCELLED
+            )
+
+            ExportForegroundService.cancelExportService(appContext)
+        }
     }
 
-    suspend fun cleanupOldExports(maxAgeMs: Long = 24L * 60L * 60L * 1000L): CleanupSummary {
-        val exportDir = File(context.cacheDir, "exports")
-        val keepSet = setOfNotNull(_state.value.tempOutputFilePath)
+    suspend fun cleanupOldExports(
+        maxAgeMs: Long = 24L * 60L * 60L * 1000L
+    ): CleanupSummary {
+        val directory = File(
+            appContext.getExternalFilesDir(
+                android.os.Environment.DIRECTORY_MOVIES
+            ) ?: appContext.filesDir,
+            "VideoMasterAI"
+        )
+
+        val keep = setOfNotNull(
+            _state.value.tempOutputFilePath
+        )
+
         return cleanupManager.cleanupStaleExports(
-            exportDirectory = exportDir,
-            maxAgeMs = maxAgeMs,
-            excludeFilePaths = keepSet
+            directory,
+            maxAgeMs,
+            keep
         )
     }
 }
