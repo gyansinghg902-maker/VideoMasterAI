@@ -49,7 +49,8 @@ data class PipLayerItem(
     val y: Float = 0.5f,
     val scale: Float = 0.35f,
     val opacity: Float = 1f,
-    val rotationDeg: Float = 0f
+    val rotationDeg: Float = 0f,
+    val durationMs: Long = 0L
 )
 
 data class ClipKeyframe(
@@ -62,7 +63,8 @@ data class ClipKeyframe(
     val y: Float = 0.5f,
     val scale: Float = 1f,
     val rotation: Float = 0f,
-    val opacity: Float = 1f
+    val opacity: Float = 1f,
+    val value: Float = 0f
 )
 
 enum class ExportFps {
