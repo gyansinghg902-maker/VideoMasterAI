@@ -17,6 +17,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
+import java.util.Locale
+
+private val MixerBackground = Color(0xFF16121F)
+private val MixerCard = Color(0xFF292333)
+private val MixerPurple = Color(0xFF8B5CF6)
+private val MixerGold = Color(0xFFFFC857)
 
 @Composable
 fun AudioMixerPanel(
@@ -29,13 +35,15 @@ fun AudioMixerPanel(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            vm.persistUriPermission(context, uri)
-            vm.addAudioTrack(
-                context = context,
-                title = "Music ${state.audioTracks.size + 1}",
-                uri = uri,
-                type = "music"
-            )
+            runCatching {
+                vm.persistUriPermission(context, uri)
+                vm.addAudioTrack(
+                    context = context,
+                    title = "Music ${state.audioTracks.size + 1}",
+                    uri = uri,
+                    type = "music"
+                )
+            }
         }
     }
 
@@ -43,17 +51,20 @@ fun AudioMixerPanel(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                Color(0xFF16121F),
+                MixerBackground,
                 RoundedCornerShape(14.dp)
             )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
                     "AUDIO MIXER",
                     color = Color.White,
@@ -73,7 +84,7 @@ fun AudioMixerPanel(
                     audioPicker.launch(arrayOf("audio/*"))
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF8B5CF6)
+                    containerColor = MixerPurple
                 )
             ) {
                 Text("+ Add Music")
@@ -86,7 +97,7 @@ fun AudioMixerPanel(
                     .fillMaxWidth()
                     .height(65.dp)
                     .background(
-                        Color(0xFF292333),
+                        MixerCard,
                         RoundedCornerShape(9.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -100,127 +111,169 @@ fun AudioMixerPanel(
         }
 
         state.audioTracks.forEach { track ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Color(0xFF292333),
-                        RoundedCornerShape(10.dp)
-                    )
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            track.title,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp
-                        )
 
-                        Text(
-                            track.type.uppercase(),
-                            color = Color(0xFFB7A6D9),
-                            fontSize = 9.sp
-                        )
-                    }
-
-                    TextButton(
-                        onClick = {
-                            vm.removeAudioTrack(track.id)
-                        }
-                    ) {
-                        Text(
-                            "Delete",
-                            color = Color(0xFFFF7777)
-                        )
-                    }
-                }
-
-                Text(
-                    "Volume ${(track.volume * 100).toInt()}%",
-                    color = Color.LightGray,
-                    fontSize = 11.sp
-                )
-
-                Slider(
-                    value = track.volume.coerceIn(0f, 1.5f),
-                    onValueChange = { value ->
+            key(track.id) {
+                AudioTrackCard(
+                    track = track,
+                    onDelete = {
+                        vm.removeAudioTrack(track.id)
+                    },
+                    onVolumeChange = { value, commit ->
                         vm.updateAudioVolume(
                             id = track.id,
                             volume = value,
-                            commitUndo = false
+                            commitUndo = commit
                         )
                     },
-                    onValueChangeFinished = {
-                        vm.updateAudioVolume(
-                            id = track.id,
-                            volume = track.volume
-                        )
-                    },
-                    valueRange = 0f..1.5f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFFFFC857),
-                        activeTrackColor = Color(0xFF8B5CF6)
-                    )
-                )
-
-                Text(
-                    "Fade In: ${"%.1f".format(track.fadeInSec)} sec",
-                    color = Color.LightGray,
-                    fontSize = 11.sp
-                )
-
-                Slider(
-                    value = track.fadeInSec.coerceIn(0f, 10f),
-                    onValueChange = { value ->
+                    onFadeChange = { fadeIn, fadeOut, commit ->
                         vm.updateAudioFades(
                             id = track.id,
-                            fadeInSec = value,
-                            fadeOutSec = track.fadeOutSec,
-                            commitUndo = false
+                            fadeInSec = fadeIn,
+                            fadeOutSec = fadeOut,
+                            commitUndo = commit
                         )
-                    },
-                    onValueChangeFinished = {
-                        vm.updateAudioFades(
-                            id = track.id,
-                            fadeInSec = track.fadeInSec,
-                            fadeOutSec = track.fadeOutSec
-                        )
-                    },
-                    valueRange = 0f..10f
-                )
-
-                Text(
-                    "Fade Out: ${"%.1f".format(track.fadeOutSec)} sec",
-                    color = Color.LightGray,
-                    fontSize = 11.sp
-                )
-
-                Slider(
-                    value = track.fadeOutSec.coerceIn(0f, 10f),
-                    onValueChange = { value ->
-                        vm.updateAudioFades(
-                            id = track.id,
-                            fadeInSec = track.fadeInSec,
-                            fadeOutSec = value,
-                            commitUndo = false
-                        )
-                    },
-                    onValueChangeFinished = {
-                        vm.updateAudioFades(
-                            id = track.id,
-                            fadeInSec = track.fadeInSec,
-                            fadeOutSec = track.fadeOutSec
-                        )
-                    },
-                    valueRange = 0f..10f
+                    }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AudioTrackCard(
+    track: com.djgyansingh.videomasterai.model.AudioTrackItem,
+    onDelete: () -> Unit,
+    onVolumeChange: (Float, Boolean) -> Unit,
+    onFadeChange: (Float, Float, Boolean) -> Unit
+) {
+    var volume by remember(track.id) {
+        mutableFloatStateOf(track.volume.coerceIn(0f, 1.5f))
+    }
+
+    var fadeIn by remember(track.id) {
+        mutableFloatStateOf(track.fadeInSec.coerceIn(0f, 10f))
+    }
+
+    var fadeOut by remember(track.id) {
+        mutableFloatStateOf(track.fadeOutSec.coerceIn(0f, 10f))
+    }
+
+    LaunchedEffect(track.volume) {
+        volume = track.volume.coerceIn(0f, 1.5f)
+    }
+
+    LaunchedEffect(track.fadeInSec) {
+        fadeIn = track.fadeInSec.coerceIn(0f, 10f)
+    }
+
+    LaunchedEffect(track.fadeOutSec) {
+        fadeOut = track.fadeOutSec.coerceIn(0f, 10f)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MixerCard,
+                RoundedCornerShape(10.dp)
+            )
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    track.title,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+
+                Text(
+                    track.type.uppercase(Locale.ROOT),
+                    color = Color(0xFFB7A6D9),
+                    fontSize = 9.sp
+                )
+            }
+
+            TextButton(onClick = onDelete) {
+                Text(
+                    "Delete",
+                    color = Color(0xFFFF7777)
+                )
+            }
+        }
+
+        Text(
+            "Volume ${(volume * 100).toInt()}%",
+            color = Color.LightGray,
+            fontSize = 11.sp
+        )
+
+        Slider(
+            value = volume,
+            onValueChange = { value ->
+                volume = value
+                onVolumeChange(value, false)
+            },
+            onValueChangeFinished = {
+                onVolumeChange(volume, true)
+            },
+            valueRange = 0f..1.5f,
+            colors = SliderDefaults.colors(
+                thumbColor = MixerGold,
+                activeTrackColor = MixerPurple
+            )
+        )
+
+        Text(
+            "Fade In: ${String.format(Locale.US, "%.1f", fadeIn)} sec",
+            color = Color.LightGray,
+            fontSize = 11.sp
+        )
+
+        Slider(
+            value = fadeIn,
+            onValueChange = { value ->
+                fadeIn = value
+                onFadeChange(value, fadeOut, false)
+            },
+            onValueChangeFinished = {
+                onFadeChange(fadeIn, fadeOut, true)
+            },
+            valueRange = 0f..10f,
+            colors = SliderDefaults.colors(
+                thumbColor = MixerGold,
+                activeTrackColor = MixerPurple
+            )
+        )
+
+        Text(
+            "Fade Out: ${String.format(Locale.US, "%.1f", fadeOut)} sec",
+            color = Color.LightGray,
+            fontSize = 11.sp
+        )
+
+        Slider(
+            value = fadeOut,
+            onValueChange = { value ->
+                fadeOut = value
+                onFadeChange(fadeIn, value, false)
+            },
+            onValueChangeFinished = {
+                onFadeChange(fadeIn, fadeOut, true)
+            },
+            valueRange = 0f..10f,
+            colors = SliderDefaults.colors(
+                thumbColor = MixerGold,
+                activeTrackColor = MixerPurple
+            )
+        )
     }
 }
