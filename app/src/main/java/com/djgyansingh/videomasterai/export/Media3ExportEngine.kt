@@ -1,7 +1,7 @@
 
 @file:OptIn(androidx.media3.common.util.UnstableApi::class)
 
-package com.djgyansingh.videomasterai.export
+package com.djgyansingh.videomasterai.media
 
 import android.content.Context
 import android.os.Environment
@@ -17,7 +17,6 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
-import com.djgyansingh.videomasterai.media.GainAudioProcessor
 import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.model.TimelineClip
 import java.io.File
@@ -41,35 +40,48 @@ object Media3ExportEngine {
             return
         }
 
+        val validClips = clips.filter { clip ->
+            clip.uri != android.net.Uri.EMPTY &&
+                clip.trimStartMs >= 0L &&
+                clip.trimEndMs > clip.trimStartMs &&
+                clip.volume.isFinite()
+        }
+
+        if (validClips.isEmpty()) {
+            callback.onError("Koi valid video clip nahi mili.")
+            return
+        }
+
+        var outputFile: File? = null
+
         try {
-            val outputDir = File(
-                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-                    ?: context.filesDir,
-                "VideoMasterAI"
-            )
+            val outputBase = context.getExternalFilesDir(
+                Environment.DIRECTORY_MOVIES
+            ) ?: context.filesDir
+
+            val outputDir = File(outputBase, "VideoMasterAI")
 
             if (!outputDir.exists() && !outputDir.mkdirs()) {
                 callback.onError("Output folder nahi ban paya.")
                 return
             }
 
-            val outputFile = File(
+            outputFile = File(
                 outputDir,
                 "VMAI_${System.currentTimeMillis()}.mp4"
             )
 
             val presentation = Presentation.createForWidthAndHeight(
-                resolution.width,
-                resolution.height,
+                resolution.width.coerceAtLeast(2),
+                resolution.height.coerceAtLeast(2),
                 Presentation.LAYOUT_SCALE_TO_FIT
             )
 
-            val editedItems = clips.map { clip ->
-                val mediaBuilder = MediaItem.Builder()
-                    .setUri(clip.uri)
+            val editedItems = validClips.map { clip ->
 
-                if (clip.trimEndMs > clip.trimStartMs) {
-                    mediaBuilder.setClippingConfiguration(
+                val mediaItem = MediaItem.Builder()
+                    .setUri(clip.uri)
+                    .setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
                             .setStartPositionMs(
                                 clip.trimStartMs.coerceAtLeast(0L)
@@ -77,22 +89,24 @@ object Media3ExportEngine {
                             .setEndPositionMs(clip.trimEndMs)
                             .build()
                     )
+                    .build()
+
+                val volume = clip.volume.coerceIn(0f, 2f)
+                val muted = clip.isMuted || volume <= 0f
+
+                val audioProcessors = if (muted) {
+                    emptyList()
+                } else {
+                    listOf(GainAudioProcessor(volume))
                 }
 
-                val volume = clip.volume.coerceIn(0f, 1f)
-                val muteAudio = clip.isMuted || volume <= 0f
-
                 val effects = Effects(
-                    if (muteAudio) {
-                        emptyList()
-                    } else {
-                        listOf(GainAudioProcessor(volume))
-                    },
+                    audioProcessors,
                     listOf(presentation)
                 )
 
-                EditedMediaItem.Builder(mediaBuilder.build())
-                    .setRemoveAudio(muteAudio)
+                EditedMediaItem.Builder(mediaItem)
+                    .setRemoveAudio(muted)
                     .setEffects(effects)
                     .build()
             }
@@ -105,17 +119,8 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val bitrate = when (resolution.name) {
-                "SD_480" -> 2_500_000
-                "HD_720" -> 5_000_000
-                "FHD_1080" -> 10_000_000
-                "QHD_1440" -> 18_000_000
-                "UHD_4K" -> 35_000_000
-                else -> 8_000_000
-            }
-
             val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(bitrate)
+                .setBitrate(resolution.bitrate.coerceAtLeast(500_000))
                 .build()
 
             val encoderFactory = DefaultEncoderFactory.Builder(context)
@@ -133,7 +138,15 @@ object Media3ExportEngine {
                         exportResult: ExportResult
                     ) {
                         callback.onProgress(100)
-                        callback.onCompleted(outputFile)
+
+                        val completedFile = outputFile
+                        if (completedFile != null && completedFile.exists()) {
+                            callback.onCompleted(completedFile)
+                        } else {
+                            callback.onError(
+                                "Export complete hua, lekin output file nahi mili."
+                            )
+                        }
                     }
 
                     override fun onError(
@@ -141,9 +154,10 @@ object Media3ExportEngine {
                         exportResult: ExportResult,
                         exportException: ExportException
                     ) {
-                        outputFile.delete()
+                        outputFile?.delete()
+
                         callback.onError(
-                            exportException.message
+                            exportException.localizedMessage
                                 ?: "Video export failed."
                         )
                     }
@@ -157,9 +171,12 @@ object Media3ExportEngine {
                 outputFile.absolutePath
             )
 
-        } catch (e: Exception) {
+        } catch (exception: Exception) {
+            outputFile?.delete()
+
             callback.onError(
-                e.localizedMessage ?: "Export start nahi ho paya."
+                exception.localizedMessage
+                    ?: "Export start nahi ho paya."
             )
         }
     }
