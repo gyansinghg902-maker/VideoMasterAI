@@ -1,9 +1,10 @@
 
 @file:OptIn(androidx.media3.common.util.UnstableApi::class)
 
-package com.djgyansingh.videomasterai.media
+package com.djgyansingh.videomasterai.export
 
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -17,6 +18,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.djgyansingh.videomasterai.media.GainAudioProcessor
 import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.model.TimelineClip
 import java.io.File
@@ -41,7 +43,7 @@ object Media3ExportEngine {
         }
 
         val validClips = clips.filter { clip ->
-            clip.uri != android.net.Uri.EMPTY &&
+            clip.uri != Uri.EMPTY &&
                 clip.trimStartMs >= 0L &&
                 clip.trimEndMs > clip.trimStartMs &&
                 clip.volume.isFinite()
