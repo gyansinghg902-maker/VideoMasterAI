@@ -39,6 +39,7 @@ fun VideoMasterRoot(
     vm: EditorViewModel = viewModel()
 ) {
     var showSplash by remember { mutableStateOf(true) }
+
     var authenticated by remember {
         mutableStateOf(FirebaseAuthService.isLoggedIn())
     }
@@ -60,7 +61,9 @@ fun VideoMasterRoot(
     }
 
     when {
-        showSplash -> StudioSplashOverlay()
+        showSplash -> {
+            StudioSplashOverlay()
+        }
 
         !authenticated -> {
             FirebaseLoginScreen(
@@ -71,6 +74,8 @@ fun VideoMasterRoot(
         }
 
         else -> {
+            val editorState by vm.uiState.collectAsState()
+
             Scaffold(
                 containerColor = DarkBackground,
                 topBar = {
@@ -88,6 +93,7 @@ fun VideoMasterRoot(
                         .background(DarkBackground)
                         .padding(padding)
                 ) {
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -103,17 +109,20 @@ fun VideoMasterRoot(
                                 activePlan = "free"
                             }
                         ) {
-                            Text("Logout", color = Color.White)
+                            Text(
+                                text = "Logout",
+                                color = Color.White
+                            )
                         }
                     }
-
-                    val editorState by vm.uiState.collectAsState()
 
                     EditorScreen(
                         state = editorState,
                         vm = vm,
                         onBack = {},
-                        onExport = {}
+                        onExport = {
+                            vm.startExport()
+                        }
                     )
                 }
             }
@@ -149,6 +158,7 @@ private fun FirebaseLoginScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+
             Image(
                 painter = painterResource(
                     id = R.drawable.dj_gyan_singh_logo
@@ -185,6 +195,7 @@ private fun FirebaseLoginScreen(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+
                     Text(
                         text = when {
                             isForgotPassword -> "Reset Password"
@@ -209,12 +220,15 @@ private fun FirebaseLoginScreen(
                             },
                             singleLine = true
                         )
+
                         Spacer(Modifier.height(12.dp))
                     }
 
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = {
+                            email = it.trim()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Email Address") },
                         leadingIcon = {
@@ -231,7 +245,9 @@ private fun FirebaseLoginScreen(
 
                         OutlinedTextField(
                             value = password,
-                            onValueChange = { password = it },
+                            onValueChange = {
+                                password = it
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Password") },
                             leadingIcon = {
@@ -254,12 +270,16 @@ private fun FirebaseLoginScreen(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("Forgot Password?", color = Purple)
+                            Text(
+                                "Forgot Password?",
+                                color = Purple
+                            )
                         }
                     }
 
                     if (message.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
+
                         Text(
                             text = message,
                             color = if (isError) {
@@ -311,7 +331,7 @@ private fun FirebaseLoginScreen(
 
                                 isSignUp -> {
                                     FirebaseAuthService.signUp(
-                                        name,
+                                        name.trim(),
                                         email,
                                         password
                                     ) { success, result ->
@@ -319,7 +339,9 @@ private fun FirebaseLoginScreen(
                                         isError = !success
                                         message = result.toString()
 
-                                        if (success) onLoginSuccess()
+                                        if (success) {
+                                            onLoginSuccess()
+                                        }
                                     }
                                 }
 
@@ -332,7 +354,9 @@ private fun FirebaseLoginScreen(
                                         isError = !success
                                         message = result.toString()
 
-                                        if (success) onLoginSuccess()
+                                        if (success) {
+                                            onLoginSuccess()
+                                        }
                                     }
                                 }
                             }
@@ -373,7 +397,9 @@ private fun FirebaseLoginScreen(
                             } else {
                                 isSignUp = !isSignUp
                             }
+
                             message = ""
+                            isError = false
                         }
                     ) {
                         Text(
