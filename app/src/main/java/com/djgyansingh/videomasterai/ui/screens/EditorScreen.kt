@@ -1,30 +1,34 @@
-
 package com.djgyansingh.videomasterai.ui.screens
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
 import com.djgyansingh.videomasterai.ui.components.LivePreviewBox
+import com.djgyansingh.videomasterai.ui.theme.AmethystBright
+import com.djgyansingh.videomasterai.ui.theme.DjGyanGold
+import com.djgyansingh.videomasterai.ui.theme.RoyalPurple
+import com.djgyansingh.videomasterai.ui.theme.StudioElevated
+import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
+import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
-import kotlin.math.roundToInt
 
 @Composable
 fun EditorScreen(
@@ -34,23 +38,17 @@ fun EditorScreen(
     onExport: () -> Unit = {}
 ) {
     val context = LocalContext.current
-
     var isPlaying by remember { mutableStateOf(false) }
     var previewPositionMs by remember { mutableLongStateOf(0L) }
     var previewDurationMs by remember { mutableLongStateOf(0L) }
+    var selectedFilter by remember { mutableStateOf("Vintage") }
+    val colorAdjust = remember { ColorAdjustState() }
 
-    val colorAdjust = remember {
-        ColorAdjustState()
-    }
+    val selectedClip = state.clips.firstOrNull { it.id == state.selectedClipId }
+    val startMs = selectedClip?.trimStartMs ?: 0L
+    val endMs = (selectedClip?.trimEndMs ?: 1L).coerceAtLeast(startMs + 1L)
 
-    val selectedClip = state.clips.firstOrNull {
-        it.id == state.selectedClipId
-    }
-
-    LaunchedEffect(context) {
-        vm.attachContextAndLoadPersistedDrafts(context)
-    }
-
+    LaunchedEffect(context) { vm.attachContextAndLoadPersistedDrafts(context) }
     LaunchedEffect(selectedClip?.id) {
         isPlaying = false
         previewPositionMs = selectedClip?.trimStartMs ?: 0L
@@ -62,424 +60,190 @@ fun EditorScreen(
     ) { uris: List<Uri> ->
         uris.forEachIndexed { index, uri ->
             vm.persistUriPermission(context, uri)
-            vm.importClip(
-                context,
-                uri,
-                "Video ${index + 1}"
-            )
+            vm.importClip(context, uri, "Video ${index + 1}")
         }
     }
 
-    val startMs = selectedClip?.trimStartMs ?: 0L
-    val endMs = selectedClip?.trimEndMs ?: 1L
-    val safeEnd = endMs.coerceAtLeast(startMs + 1L)
-
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
+    Surface(modifier = Modifier.fillMaxSize(), color = StudioObsidian) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp)
+            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-
-            // HEADER
+            // VN-style compact project header
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Video Master AI",
-                    style = MaterialTheme.typography.titleLarge
-                )
-
-                TextButton(
-                    onClick = {
-                        isPlaying = false
-                        onBack()
-                    }
-                ) {
-                    Text("Back")
+                TextButton(onClick = { isPlaying = false; onBack() }) {
+                    Text("‹ Back", color = AmethystBright)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("DJ GYAN Mix", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("${state.clips.size} video clips", color = Color(0xFFAAA4B8), fontSize = 10.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(enabled = state.canUndo, onClick = vm::undo) { Text("↶", color = Color.White, fontSize = 20.sp) }
+                    TextButton(enabled = state.canRedo, onClick = vm::redo) { Text("↷", color = Color.White, fontSize = 20.sp) }
+                    Button(
+                        onClick = { isPlaying = false; onExport() },
+                        enabled = state.clips.isNotEmpty() && !state.exporting,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple)
+                    ) { Text("Export", fontSize = 12.sp) }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            // IMPORT VIDEO
-            Button(
-                onClick = {
-                    videoPicker.launch(arrayOf("video/*"))
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("＋ Add Videos")
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // VIDEO PREVIEW
+            // Preview canvas
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        RoundedCornerShape(14.dp)
-                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF050408)),
+                contentAlignment = Alignment.Center
             ) {
-                LivePreviewBox(
-                    videoUri = selectedClip?.uri,
-                    isPlaying = isPlaying,
-                    seekToMs = previewPositionMs,
-                    colorAdjust = colorAdjust,
-                    overlayText = "",
-                    textPosX = 0.5f,
-                    textPosY = 0.5f,
-                    onPositionChanged = { position ->
-                        previewPositionMs = position.coerceIn(
-                            startMs,
-                            safeEnd
-                        )
-                    },
-                    onDurationLoaded = { duration ->
-                        previewDurationMs = duration
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (selectedClip != null) {
+                    LivePreviewBox(
+                        videoUri = selectedClip.uri,
+                        isPlaying = isPlaying,
+                        seekToMs = previewPositionMs,
+                        colorAdjust = colorAdjust,
+                        overlayText = state.overlays.firstOrNull()?.text.orEmpty(),
+                        textPosX = state.overlays.firstOrNull()?.x ?: 0.5f,
+                        textPosY = state.overlays.firstOrNull()?.y ?: 0.8f,
+                        onPositionChanged = { position -> previewPositionMs = position.coerceIn(startMs, endMs) },
+                        onDurationLoaded = { duration -> previewDurationMs = duration },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("▣", color = AmethystBright, fontSize = 42.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("अपना वीडियो चुनें", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("VN-style editing timeline", color = Color(0xFFAAA4B8), fontSize = 11.sp)
+                    }
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
-
-            // PLAYBACK CONTROLS
+            // Playback / time controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        isPlaying = false
-                        previewPositionMs =
-                            (previewPositionMs - 33L).coerceAtLeast(startMs)
-                    }
-                ) {
-                    Text("◀ Frame")
+                Text(formatTime(previewPositionMs), color = Color.White, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        enabled = selectedClip != null,
+                        onClick = { isPlaying = false; previewPositionMs = (previewPositionMs - 33L).coerceAtLeast(startMs) }
+                    ) { Text("|◀", color = Color.White, fontSize = 13.sp) }
+                    FilledIconButton(
+                        enabled = selectedClip != null,
+                        onClick = { isPlaying = !isPlaying },
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = RoyalPurple)
+                    ) { Text(if (isPlaying) "Ⅱ" else "▶", color = Color.White) }
+                    IconButton(
+                        enabled = selectedClip != null,
+                        onClick = { isPlaying = false; previewPositionMs = (previewPositionMs + 33L).coerceAtMost(endMs) }
+                    ) { Text("▶|", color = Color.White, fontSize = 13.sp) }
                 }
-
-                Button(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        isPlaying = !isPlaying
-                    }
-                ) {
-                    Text(
-                        if (isPlaying) "❚❚ Pause"
-                        else "▶ Play"
-                    )
-                }
-
-                TextButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        isPlaying = false
-                        previewPositionMs =
-                            (previewPositionMs + 33L).coerceAtMost(safeEnd)
-                    }
-                ) {
-                    Text("Frame ▶")
-                }
+                Text(formatTime(previewDurationMs), color = Color(0xFFAAA4B8), fontSize = 11.sp)
             }
-
-            // TIME DISPLAY
-            Text(
-                text = "${formatTime(previewPositionMs)} / ${formatTime(previewDurationMs)}",
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                style = MaterialTheme.typography.labelMedium
-            )
-
-            // FRAME SCRUBBER
             Slider(
-                value = previewPositionMs
-                    .coerceIn(startMs, safeEnd)
-                    .toFloat(),
-                onValueChange = { value ->
-                    isPlaying = false
-                    previewPositionMs = value.toLong()
-                },
-                valueRange = startMs.toFloat()..safeEnd.toFloat(),
-                enabled = selectedClip != null
+                value = previewPositionMs.coerceIn(startMs, endMs).toFloat(),
+                onValueChange = { isPlaying = false; previewPositionMs = it.toLong() },
+                valueRange = startMs.toFloat()..endMs.toFloat(),
+                enabled = selectedClip != null,
+                colors = SliderDefaults.colors(thumbColor = DjGyanGold, activeTrackColor = RoyalPurple)
             )
 
-            Spacer(Modifier.height(8.dp))
-
-            // VIDEO TIMELINE
-            Text(
-                text = "VIDEO TIMELINE (${state.clips.size} clips)",
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 155.dp)
-            ) {
-                items(
-                    items = state.clips,
-                    key = { it.id }
-                ) { clip ->
-
-                    val clipIndex = state.clips.indexOfFirst {
-                        it.id == clip.id
-                    }
-
-                    var dragDistance by remember(clip.id) {
-                        mutableFloatStateOf(0f)
-                    }
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .pointerInput(
-                                clip.id,
-                                state.clips.size
-                            ) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        dragDistance = 0f
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragDistance += dragAmount.y
-                                    },
-                                    onDragEnd = {
-                                        val rowHeightPx = 76.dp.toPx()
-
-                                        val steps = (
-                                            dragDistance / rowHeightPx
-                                        ).roundToInt()
-
-                                        val targetIndex =
-                                            (clipIndex + steps).coerceIn(
-                                                0,
-                                                state.clips.lastIndex
-                                            )
-
-                                        if (
-                                            clipIndex >= 0 &&
-                                            targetIndex != clipIndex
-                                        ) {
-                                            vm.moveClip(
-                                                clipIndex,
-                                                targetIndex
-                                            )
-                                        }
-
-                                        dragDistance = 0f
-                                    },
-                                    onDragCancel = {
-                                        dragDistance = 0f
-                                    }
-                                )
-                            },
-                        onClick = {
-                            isPlaying = false
-                            vm.selectClip(clip.id)
-                        },
-                        colors = CardDefaults.cardColors(
-                            containerColor =
-                                if (state.selectedClipId == clip.id)
-                                    MaterialTheme.colorScheme.primaryContainer
-                                else
-                                    MaterialTheme.colorScheme.surface
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("☰")
-
-                            Spacer(Modifier.width(10.dp))
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = clip.title,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-
-                                Text(
-                                    text = "${formatTime(clip.trimStartMs)} - ${formatTime(clip.trimEndMs)}",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-
-                            Text(
-                                if (state.selectedClipId == clip.id)
-                                    "Selected"
-                                else
-                                    "Video"
-                            )
-                        }
-                    }
+            // Timeline ruler and multi-track lanes
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("TIMELINE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Spacer(Modifier.weight(1f))
+                Text("${state.clips.size} clips  •  ${formatTime(state.clips.sumOf { it.timelineDurationMs })}", color = Color(0xFFAAA4B8), fontSize = 10.sp)
+                TextButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) {
+                    Text("＋ Add", color = AmethystBright, fontSize = 12.sp)
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-
-            // PROJECT TRACKS
-            Text(
-                "Project Tracks",
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(StudioSurface)
+                    .padding(vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                TrackLabel("VIDEO", state.clips.size)
-                TrackLabel("PIP", state.pipLayers.size)
-                TrackLabel("AUDIO", state.audioTracks.size)
-                TrackLabel("TEXT", state.overlays.size)
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // EDITING TOOLS
-            Text(
-                "Editing Tools",
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        selectedClip?.let {
-                            val current = previewPositionMs.coerceIn(
-                                it.trimStartMs,
-                                it.trimEndMs
-                            )
-
-                            if (current > it.trimStartMs + 300L) {
-                                vm.trimSelectedClip(
-                                    current,
-                                    it.trimEndMs
-                                )
-                                previewPositionMs = current
-                            }
-                        }
-                    }
-                ) {
-                    Text("Trim Start")
-                }
-
-                OutlinedButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        vm.setSelectedSpeed(2f)
-                    }
-                ) {
-                    Text("2x Speed")
-                }
-
-                OutlinedButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        vm.setSelectedClipVolume(0f)
-                    }
-                ) {
-                    Text("Mute")
-                }
-
-                OutlinedButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        vm.setSelectedClipVolume(1f)
-                    }
-                ) {
-                    Text("Unmute")
-                }
-
-                OutlinedButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        vm.duplicateSelectedClip()
-                    }
-                ) {
-                    Text("Duplicate")
-                }
-
-                OutlinedButton(
-                    enabled = selectedClip != null,
-                    onClick = {
-                        isPlaying = false
-                        vm.cutDeleteSelectedClip()
-                    }
-                ) {
-                    Text("Delete")
-                }
-
-                OutlinedButton(
-                    enabled = state.canUndo,
-                    onClick = {
-                        vm.undo()
-                    }
-                ) {
-                    Text("Undo")
-                }
-
-                OutlinedButton(
-                    enabled = state.canRedo,
-                    onClick = {
-                        vm.redo()
-                    }
-                ) {
-                    Text("Redo")
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // EXPORT
-            Button(
-                onClick = {
-                    isPlaying = false
-                    onExport()
-                },
-                enabled = state.clips.isNotEmpty() && !state.exporting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text(
-                    if (state.exporting) "Exporting..."
-                    else "Export Video"
+                TimelineLane(
+                    title = "VIDEO",
+                    items = state.clips.map { it.title to it.timelineDurationMs },
+                    selectedIndex = state.clips.indexOfFirst { it.id == state.selectedClipId },
+                    accent = RoyalPurple,
+                    onItemClick = { index -> state.clips.getOrNull(index)?.let { vm.selectClip(it.id); isPlaying = false } }
                 )
+                TimelineLane(
+                    title = "PIP",
+                    items = state.pipLayers.map { it.title to 5000L },
+                    accent = Color(0xFF168C86)
+                )
+                TimelineLane(
+                    title = "AUDIO",
+                    items = state.audioTracks.map { it.title to it.durationMs.coerceAtLeast(2500L) },
+                    accent = Color(0xFFB78A22)
+                )
+                TimelineLane(
+                    title = "TEXT",
+                    items = state.overlays.map { (it.text.ifBlank { "Text layer" }) to 3000L },
+                    accent = Color(0xFFB64F9B)
+                )
+            }
+
+            // Editing tool shelf
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                EditorTool("Split", "✂", enabled = selectedClip != null) {
+                    selectedClip?.let { clip ->
+                        val span = (clip.trimEndMs - clip.trimStartMs).coerceAtLeast(1L)
+                        vm.splitSelectedAt(((previewPositionMs - clip.trimStartMs).toFloat() / span).coerceIn(0.15f, 0.85f))
+                    }
+                }
+                EditorTool("Trim In", "⌁", enabled = selectedClip != null) {
+                    selectedClip?.let { clip ->
+                        if (previewPositionMs > clip.trimStartMs + 300L) vm.trimSelectedClip(previewPositionMs, clip.trimEndMs)
+                    }
+                }
+                EditorTool("Trim Out", "⌁", enabled = selectedClip != null) {
+                    selectedClip?.let { clip ->
+                        if (previewPositionMs < clip.trimEndMs - 300L) vm.trimSelectedClip(clip.trimStartMs, previewPositionMs)
+                    }
+                }
+                EditorTool("Move ◀", "←", enabled = selectedClip != null) {
+                    val index = state.clips.indexOfFirst { it.id == state.selectedClipId }
+                    if (index > 0) vm.moveClip(index, index - 1)
+                }
+                EditorTool("Move ▶", "→", enabled = selectedClip != null) {
+                    val index = state.clips.indexOfFirst { it.id == state.selectedClipId }
+                    if (index >= 0 && index < state.clips.lastIndex) vm.moveClip(index, index + 1)
+                }
+                EditorTool("Speed", "2×", enabled = selectedClip != null) { vm.setSelectedSpeed(2f) }
+                EditorTool("Volume", "◖", enabled = selectedClip != null) { vm.setSelectedClipVolume(0f) }
+                EditorTool("Filter", "◐", enabled = selectedClip != null) {
+                    selectedFilter = if (selectedFilter == "Vintage") "Black & White" else "Vintage"
+                    vm.setSelectedFilter(selectedFilter)
+                }
+                EditorTool("Duplicate", "▣", enabled = selectedClip != null) { vm.duplicateSelectedClip() }
+                EditorTool("Delete", "⌫", enabled = selectedClip != null) { isPlaying = false; vm.cutDeleteSelectedClip() }
             }
 
             if (state.exporting) {
-                Spacer(Modifier.height(8.dp))
-
                 LinearProgressIndicator(
-                    progress = {
-                        state.exportProgress.coerceIn(0f, 1f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                    progress = { state.exportProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = AmethystBright
                 )
             }
         }
@@ -487,22 +251,68 @@ fun EditorScreen(
 }
 
 @Composable
-private fun TrackLabel(
-    name: String,
-    count: Int
+private fun TimelineLane(
+    title: String,
+    items: List<Pair<String, Long>>,
+    selectedIndex: Int = -1,
+    accent: Color,
+    onItemClick: ((Int) -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(43.dp).padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, modifier = Modifier.width(48.dp), color = Color(0xFFB8B3C7), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (items.isEmpty()) {
+                Box(
+                    modifier = Modifier.width(92.dp).height(29.dp).clip(RoundedCornerShape(6.dp)).background(StudioElevated),
+                    contentAlignment = Alignment.Center
+                ) { Text("+ Add", color = Color(0xFF777184), fontSize = 10.sp) }
+            } else {
+                items.forEachIndexed { index, item ->
+                    val width = ((item.second / 110L).toInt()).coerceIn(66, 190)
+                    Surface(
+                        modifier = Modifier.width(width.dp).height(31.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = accent.copy(alpha = if (index == selectedIndex) 0.85f else 0.42f),
+                        onClick = { onItemClick?.invoke(index) }
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 7.dp), contentAlignment = Alignment.CenterStart) {
+                            Text(item.first, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorTool(
+    title: String,
+    icon: String,
+    enabled: Boolean,
+    onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(9.dp),
+        color = StudioElevated
     ) {
-        Text(
-            text = "$name ($count)",
-            modifier = Modifier.padding(
-                horizontal = 12.dp,
-                vertical = 8.dp
-            ),
-            fontSize = 12.sp
-        )
+        Column(
+            modifier = Modifier.width(65.dp).height(55.dp).padding(5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(icon, color = if (enabled) AmethystBright else Color.Gray, fontSize = 17.sp)
+            Text(title, color = if (enabled) Color.White else Color.Gray, fontSize = 9.sp, maxLines = 1)
+        }
     }
 }
 
@@ -510,11 +320,6 @@ private fun formatTime(ms: Long): String {
     val safeMs = ms.coerceAtLeast(0L)
     val minutes = safeMs / 60000L
     val seconds = (safeMs % 60000L) / 1000L
-    val millis = (safeMs % 1000L) / 10L
-
-    return "%02d:%02d.%02d".format(
-        minutes,
-        seconds,
-        millis
-    )
+    val centiseconds = (safeMs % 1000L) / 10L
+    return "%02d:%02d.%02d".format(minutes, seconds, centiseconds)
 }
