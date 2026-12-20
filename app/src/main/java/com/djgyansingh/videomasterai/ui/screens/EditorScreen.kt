@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.djgyansingh.videomasterai.ui.ColorAdjustState
-import com.djgyansingh.videomasterai.ui.LivePreviewBox
+import com.djgyansingh.videomasterai.ui.components.LivePreviewBox
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlin.math.roundToInt
