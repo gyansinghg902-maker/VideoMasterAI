@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,7 +49,10 @@ fun AudioMixerPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MixerBackground, RoundedCornerShape(16.dp))
+            .background(
+                MixerBackground,
+                RoundedCornerShape(16.dp)
+            )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -63,6 +67,7 @@ fun AudioMixerPanel(
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
+
                 Text(
                     "${state.audioTracks.size} Audio Tracks",
                     color = Color.LightGray,
@@ -82,14 +87,19 @@ fun AudioMixerPanel(
             }
         }
 
-        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+        HorizontalDivider(
+            color = Color.White.copy(alpha = 0.1f)
+        )
 
         if (state.audioTracks.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(90.dp)
-                    .background(MixerCard, RoundedCornerShape(12.dp)),
+                    .height(100.dp)
+                    .background(
+                        MixerCard,
+                        RoundedCornerShape(12.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -108,6 +118,10 @@ fun AudioMixerPanel(
                 initialVolume = track.volume,
                 initialFadeIn = track.fadeInSec,
                 initialFadeOut = track.fadeOutSec,
+                isMuted = track.isMuted,
+                noiseReduction = track.noiseReduction,
+                durationMs = track.durationMs,
+                positionMs = track.positionMs,
                 vm = vm
             )
         }
@@ -122,6 +136,10 @@ private fun AudioTrackCard(
     initialVolume: Float,
     initialFadeIn: Float,
     initialFadeOut: Float,
+    isMuted: Boolean,
+    noiseReduction: Boolean,
+    durationMs: Long,
+    positionMs: Long,
     vm: EditorViewModel
 ) {
     var volume by remember(id) {
@@ -136,41 +154,147 @@ private fun AudioTrackCard(
         mutableFloatStateOf(initialFadeOut.coerceIn(0f, 10f))
     }
 
+    LaunchedEffect(initialVolume) {
+        volume = initialVolume.coerceIn(0f, 1.5f)
+    }
+
+    LaunchedEffect(initialFadeIn) {
+        fadeIn = initialFadeIn.coerceIn(0f, 10f)
+    }
+
+    LaunchedEffect(initialFadeOut) {
+        fadeOut = initialFadeOut.coerceIn(0f, 10f)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MixerCard, RoundedCornerShape(12.dp))
+            .background(
+                MixerCard,
+                RoundedCornerShape(12.dp)
+            )
             .padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        // TRACK HEADER
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
                     title,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
+
                 Text(
                     type.uppercase(),
                     color = Color(0xFFB7A6D9),
                     fontSize = 10.sp
                 )
+
+                Text(
+                    "Position: ${formatAudioTime(positionMs)}  •  Duration: ${formatAudioTime(durationMs)}",
+                    color = Color.LightGray,
+                    fontSize = 10.sp
+                )
             }
 
             TextButton(
-                onClick = { vm.removeAudioTrack(id) }
+                onClick = {
+                    vm.duplicateAudioTrack(id)
+                }
             ) {
-                Text("DELETE", color = Color(0xFFFF7777))
+                Text(
+                    "COPY",
+                    color = MixerGold,
+                    fontSize = 11.sp
+                )
+            }
+
+            TextButton(
+                onClick = {
+                    vm.removeAudioTrack(id)
+                }
+            ) {
+                Text(
+                    "DELETE",
+                    color = Color(0xFFFF7777),
+                    fontSize = 11.sp
+                )
             }
         }
 
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        HorizontalDivider(
+            color = Color.White.copy(alpha = 0.08f)
+        )
 
-        // VOLUME CONTROL
+        // MUTE CONTROL
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (isMuted) "Audio Muted" else "Audio Enabled",
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+
+            Switch(
+                checked = isMuted,
+                onCheckedChange = {
+                    vm.toggleAudioMute(id)
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = MixerPurple
+                )
+            )
+        }
+
+        // NOISE REDUCTION
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    "Noise Reduction",
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+
+                Text(
+                    "Reduce unwanted background noise",
+                    color = Color.LightGray,
+                    fontSize = 10.sp
+                )
+            }
+
+            Switch(
+                checked = noiseReduction,
+                onCheckedChange = {
+                    vm.toggleAudioNoiseReduction(id)
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = MixerPurple
+                )
+            )
+        }
+
+        HorizontalDivider(
+            color = Color.White.copy(alpha = 0.08f)
+        )
+
+        // VOLUME
         Text(
             "Volume ${(volume * 100).toInt()}%",
             color = Color.White,
@@ -264,4 +388,11 @@ private fun AudioTrackCard(
             )
         )
     }
+}
+
+private fun formatAudioTime(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%02d:%02d".format(minutes, seconds)
 }
