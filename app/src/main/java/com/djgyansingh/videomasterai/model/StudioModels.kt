@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
@@ -49,22 +50,6 @@ data class PipLayerItem(
     val scale: Float = 0.35f,
     val opacity: Float = 1f,
     val rotationDeg: Float = 0f
-)
-
-data class AudioTrackItem(
-    val id: String = UUID.randomUUID().toString(),
-    val title: String = "Audio Track",
-    val uri: Uri = Uri.EMPTY,
-    val uriString: String = "",
-    val type: String = "audio",
-    val startTimeMs: Long = 0L,
-    val durationMs: Long = 0L,
-    val volume: Float = 1f,
-    val isMuted: Boolean = false,
-    val fadeInSec: Float = 0f,
-    val fadeOutSec: Float = 0f,
-    val beatMarkersMs: List<Long> = emptyList(),
-    val noiseReduction: Boolean = false
 )
 
 data class ClipKeyframe(
