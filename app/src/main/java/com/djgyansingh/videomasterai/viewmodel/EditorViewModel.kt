@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.viewmodel
 
 import android.content.Context
@@ -10,6 +11,7 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.djgyansingh.videomasterai.data.DraftStorage
+import com.djgyansingh.videomasterai.engine.TimelineClip
 import com.djgyansingh.videomasterai.media.Media3ExportEngine
 import com.djgyansingh.videomasterai.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -34,6 +37,13 @@ class EditorViewModel : ViewModel() {
     private var voiceRecorder: MediaRecorder? = null
     private var currentVoiceFile: File? = null
     private var appContextRef: Context? = null
+
+    companion object {
+        private const val MAX_UNDO = 35
+        private const val MIN_CLIP_DURATION_MS = 300L
+        private const val MIN_SPLIT_DURATION_MS = 800L
+        private const val MIN_AUDIO_SEGMENT_MS = 100L
+    }
 
     // ---------------------------------------------------------
     // CONTEXT AND DRAFTS
@@ -98,18 +108,12 @@ class EditorViewModel : ViewModel() {
     private fun recordSnapshot(context: Context? = appContextRef) {
         val current = _uiState.value
 
-        if (undoStack.size >= 35) {
+        if (undoStack.size >= MAX_UNDO) {
             undoStack.removeFirst()
         }
 
         undoStack.addLast(current)
         redoStack.clear()
-
-        // Save after the calling edit has updated uiState.
-        viewModelScope.launch {
-            kotlinx.coroutines.yield()
-            triggerAutoSaveIfEnabled(context)
-        }
 
         _uiState.update {
             it.copy(
@@ -117,20 +121,17 @@ class EditorViewModel : ViewModel() {
                 canRedo = redoStack.isNotEmpty()
             )
         }
+
+        viewModelScope.launch {
+            yield()
+            triggerAutoSaveIfEnabled(context)
+        }
     }
 
     private fun triggerAutoSaveIfEnabled(context: Context? = appContextRef) {
         val current = _uiState.value
 
-        if (!current.settings.autoSaveEnabled) {
-            _uiState.update {
-                it.copy(
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-            }
-            return
-        }
+        if (!current.settings.autoSaveEnabled) return
 
         val now = SimpleDateFormat(
             "hh:mm:ss a",
@@ -156,7 +157,6 @@ class EditorViewModel : ViewModel() {
             )
         }
 
-        // Storage write is deliberately outside StateFlow.update.
         context?.let { ctx ->
             runCatching {
                 DraftStorage.saveDrafts(ctx, updatedDrafts)
@@ -233,7 +233,7 @@ class EditorViewModel : ViewModel() {
                 }
             }
 
-        val restoredPip: List<PipLayerItem> =
+        val restoredPip =
             if (draft.pipSnapshot.isNotEmpty()) {
                 draft.pipSnapshot.map { pip ->
                     val uri = Uri.parse(pip.uriString)
@@ -253,7 +253,7 @@ class EditorViewModel : ViewModel() {
                 }
             }
 
-        val restoredAudio: List<AudioTrackItem> =
+        val restoredAudio =
             if (draft.audioSnapshot.isNotEmpty()) {
                 draft.audioSnapshot.map { audio ->
                     val uri = Uri.parse(audio.uriString)
@@ -419,7 +419,6 @@ class EditorViewModel : ViewModel() {
     ) {
         appContextRef = context.applicationContext
         persistUriPermission(context, uri)
-        recordSnapshot(context)
 
         val durationMs = extractDurationMs(context, uri)
 
@@ -431,7 +430,10 @@ class EditorViewModel : ViewModel() {
             trimStartMs = 0L,
             trimEndMs = durationMs
         )
-                _uiState.update { state ->
+
+        recordSnapshot(context)
+
+        _uiState.update { state ->
             state.copy(
                 clips = state.clips + newClip,
                 selectedClipId = newClip.id
@@ -457,14 +459,15 @@ class EditorViewModel : ViewModel() {
         } catch (_: Exception) {
             10_000L
         } finally {
-            try {
+            runCatching {
                 retriever.release()
-            } catch (_: Exception) {
             }
         }
     }
 
     fun selectClip(id: String) {
+        if (_uiState.value.clips.none { it.id == id }) return
+
         _uiState.update {
             it.copy(selectedClipId = id)
         }
@@ -473,10 +476,7 @@ class EditorViewModel : ViewModel() {
     fun moveClip(fromIndex: Int, toIndex: Int) {
         val list = _uiState.value.clips.toMutableList()
 
-        if (fromIndex !in list.indices || toIndex !in list.indices) {
-            return
-        }
-
+        if (fromIndex !in list.indices || toIndex !in list.indices) return
         if (fromIndex == toIndex) return
 
         recordSnapshot()
@@ -505,10 +505,7 @@ class EditorViewModel : ViewModel() {
             }
 
             val updated = state.clips.toMutableList().apply {
-                add(
-                    if (idx >= 0) idx + 1 else size,
-                    copyItem
-                )
+                add(if (idx >= 0) idx + 1 else size, copyItem)
             }
 
             state.copy(
@@ -541,16 +538,17 @@ class EditorViewModel : ViewModel() {
         commitUndo: Boolean = true
     ) {
         val selected = getSelectedClip() ?: return
+        val maxDur = selected.sourceDurationMs
 
-        val maxDur = selected.sourceDurationMs.coerceAtLeast(400L)
+        if (maxDur < MIN_CLIP_DURATION_MS) return
 
         val safeStart = startMs.coerceIn(
             0L,
-            maxDur - 300L
+            maxDur - MIN_CLIP_DURATION_MS
         )
 
         val safeEnd = endMs.coerceIn(
-            safeStart + 300L,
+            safeStart + MIN_CLIP_DURATION_MS,
             maxDur
         )
 
@@ -571,16 +569,16 @@ class EditorViewModel : ViewModel() {
 
     fun splitSelectedAt(fraction: Float) {
         val selected = getSelectedClip() ?: return
-
         val span = selected.trimEndMs - selected.trimStartMs
-        if (span < 800L) return
+
+        if (span < MIN_SPLIT_DURATION_MS) return
 
         val splitPoint = (
             selected.trimStartMs +
                 (span * fraction.coerceIn(0.15f, 0.85f)).toLong()
             ).coerceIn(
-                selected.trimStartMs + 300L,
-                selected.trimEndMs - 300L
+                selected.trimStartMs + MIN_CLIP_DURATION_MS,
+                selected.trimEndMs - MIN_CLIP_DURATION_MS
             )
 
         recordSnapshot()
@@ -616,11 +614,6 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    /**
-     * अलग-अलग source videos को एक clip में गलत तरीके से
-     * merge नहीं करता। केवल एक ही source के लगातार हिस्से
-     * और समान edit settings होने पर merge करता है।
-     */
     fun mergeWithNext() {
         val state = _uiState.value
 
@@ -673,6 +666,8 @@ class EditorViewModel : ViewModel() {
     // ---------------------------------------------------------
 
     fun applySpeedCurvePreset(preset: SpeedCurvePreset) {
+        if (getSelectedClip() == null) return
+
         recordSnapshot()
 
         updateSelectedClip { clip ->
@@ -696,6 +691,8 @@ class EditorViewModel : ViewModel() {
             return
         }
 
+        if (getSelectedClip() == null) return
+
         val safeSpeed = speed.coerceIn(0.25f, 3.0f)
 
         recordSnapshot()
@@ -704,12 +701,7 @@ class EditorViewModel : ViewModel() {
             clip.copy(
                 speed = safeSpeed,
                 speedCurve = SpeedCurvePreset.NORMAL,
-                curvePoints = listOf(
-                    safeSpeed,
-                    safeSpeed,
-                    safeSpeed,
-                    safeSpeed
-                )
+                curvePoints = List(4) { safeSpeed }
             )
         }
     }
@@ -719,21 +711,23 @@ class EditorViewModel : ViewModel() {
         value: Float,
         commitUndo: Boolean = true
     ) {
+        if (getSelectedClip() == null) return
+
+        val current = getSelectedClip() ?: return
+        val basePts = current.curvePoints.ifEmpty {
+            SpeedCurvePreset.JUMP_CUT.points
+        }
+
+        if (index !in basePts.indices) return
+
         if (commitUndo) recordSnapshot()
 
         updateSelectedClip { clip ->
-            val basePts =
-                if (clip.curvePoints.isNotEmpty()) {
-                    clip.curvePoints
-                } else {
-                    SpeedCurvePreset.JUMP_CUT.points
-                }
+            val pts = clip.curvePoints.ifEmpty {
+                SpeedCurvePreset.JUMP_CUT.points
+            }.toMutableList()
 
-            val pts = basePts.toMutableList()
-
-            if (index in pts.indices) {
-                pts[index] = value.coerceIn(0.25f, 3.0f)
-            }
+            pts[index] = value.coerceIn(0.25f, 3.0f)
 
             clip.copy(
                 speed = pts.average().toFloat().coerceIn(0.25f, 3.0f),
@@ -744,20 +738,18 @@ class EditorViewModel : ViewModel() {
     }
 
     fun toggleReverseSelectedClip() {
-        recordSnapshot()
+        if (getSelectedClip() == null) return
 
+        recordSnapshot()
         updateSelectedClip {
             it.copy(reverse = !it.reverse)
         }
     }
 
-    /**
-     * यह अभी editor model में freeze marker बनाता है।
-     * असली स्थिर-frame export के लिए export engine में
-     * freeze-frame processing भी जरूरी है।
-     */
     fun freezeSelectedClip() {
         val selected = getSelectedClip() ?: return
+
+        if (selected.sourceDurationMs <= 0L) return
 
         recordSnapshot()
 
@@ -769,12 +761,7 @@ class EditorViewModel : ViewModel() {
                 ).coerceAtMost(selected.sourceDurationMs),
             speed = 0.25f,
             speedCurve = SpeedCurvePreset.NORMAL,
-            curvePoints = listOf(
-                0.25f,
-                0.25f,
-                0.25f,
-                0.25f
-            ),
+            curvePoints = List(4) { 0.25f },
             isFrozenFrame = true
         )
 
@@ -784,10 +771,7 @@ class EditorViewModel : ViewModel() {
             }
 
             val updated = state.clips.toMutableList().apply {
-                add(
-                    if (idx >= 0) idx + 1 else size,
-                    freezeClip
-                )
+                add(if (idx >= 0) idx + 1 else size, freezeClip)
             }
 
             state.copy(
@@ -805,6 +789,7 @@ class EditorViewModel : ViewModel() {
         vol: Float,
         commitUndo: Boolean = true
     ) {
+        if (getSelectedClip() == null) return
         if (commitUndo) recordSnapshot()
 
         updateSelectedClip {
@@ -813,6 +798,7 @@ class EditorViewModel : ViewModel() {
     }
 
     fun rotateSelectedClip(deltaDeg: Int) {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip {
@@ -821,14 +807,11 @@ class EditorViewModel : ViewModel() {
     }
 
     fun flipSelectedClip(horizontal: Boolean) {
-        recordSnapshot()
+        if (getSelectedClip() == null || !horizontal) return
 
+        recordSnapshot()
         updateSelectedClip {
-            if (horizontal) {
-                it.copy(flipHorizontal = !it.flipHorizontal)
-            } else {
-                it
-            }
+            it.copy(flipHorizontal = !it.flipHorizontal)
         }
     }
 
@@ -836,6 +819,7 @@ class EditorViewModel : ViewModel() {
         zoom: Float,
         commitUndo: Boolean = true
     ) {
+        if (getSelectedClip() == null) return
         if (commitUndo) recordSnapshot()
 
         updateSelectedClip {
@@ -848,6 +832,7 @@ class EditorViewModel : ViewModel() {
     // ---------------------------------------------------------
 
     fun setSelectedFilter(filter: String) {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip {
@@ -863,6 +848,7 @@ class EditorViewModel : ViewModel() {
         contrast: Float? = null,
         commitUndo: Boolean = true
     ) {
+        if (getSelectedClip() == null) return
         if (commitUndo) recordSnapshot()
 
         updateSelectedClip {
@@ -877,6 +863,7 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setSelectedFx(fx: String) {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip {
@@ -888,6 +875,7 @@ class EditorViewModel : ViewModel() {
         transition: TransitionType,
         durationMs: Long? = null
     ) {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip { clip ->
@@ -913,11 +901,13 @@ class EditorViewModel : ViewModel() {
             )
         }
     }
-        // ---------------------------------------------------------
+
+    // ---------------------------------------------------------
     // CHROMA KEY AND KEYFRAMES
     // ---------------------------------------------------------
 
     fun toggleSelectedChromaKey(enabled: Boolean) {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip {
@@ -926,6 +916,7 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setSelectedAutoBgMatte(enabled: Boolean) {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip {
@@ -937,6 +928,7 @@ class EditorViewModel : ViewModel() {
         timeMs: Long,
         value: Float
     ) {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip { clip ->
@@ -949,13 +941,14 @@ class EditorViewModel : ViewModel() {
                 clip.keyframes.filterNot {
                     it.timeMs == keyframe.timeMs
                 } + keyframe
-                ).sortedBy { it.timeMs }
+            ).sortedBy { it.timeMs }
 
             clip.copy(keyframes = updated)
         }
     }
 
     fun clearKeyframesOnSelectedClip() {
+        if (getSelectedClip() == null) return
         recordSnapshot()
 
         updateSelectedClip {
@@ -974,7 +967,6 @@ class EditorViewModel : ViewModel() {
     ) {
         appContextRef = context.applicationContext
         persistUriPermission(context, uri)
-        recordSnapshot(context)
 
         val duration = extractDurationMs(context, uri)
 
@@ -984,6 +976,8 @@ class EditorViewModel : ViewModel() {
             title = title,
             durationMs = duration
         )
+
+        recordSnapshot(context)
 
         _uiState.update { state ->
             state.copy(
@@ -996,8 +990,7 @@ class EditorViewModel : ViewModel() {
         id: String,
         transform: (PipLayerItem) -> PipLayerItem
     ) {
-        val current = _uiState.value.pipLayers
-        if (current.none { it.id == id }) return
+        if (_uiState.value.pipLayers.none { it.id == id }) return
 
         recordSnapshot()
 
@@ -1035,7 +1028,6 @@ class EditorViewModel : ViewModel() {
     ) {
         appContextRef = context.applicationContext
         persistUriPermission(context, uri)
-        recordSnapshot(context)
 
         val duration = extractDurationMs(context, uri)
 
@@ -1049,6 +1041,8 @@ class EditorViewModel : ViewModel() {
             trimEndMs = duration
         )
 
+        recordSnapshot(context)
+
         _uiState.update { state ->
             state.copy(
                 audioTracks = state.audioTracks + audio
@@ -1060,8 +1054,7 @@ class EditorViewModel : ViewModel() {
         id: String,
         positionMs: Long
     ) {
-        val current = _uiState.value.audioTracks
-        if (current.none { it.id == id }) return
+        if (_uiState.value.audioTracks.none { it.id == id }) return
 
         recordSnapshot()
 
@@ -1088,15 +1081,22 @@ class EditorViewModel : ViewModel() {
         val audio = _uiState.value.audioTracks
             .firstOrNull { it.id == id } ?: return
 
+        if (audio.durationMs < MIN_AUDIO_SEGMENT_MS * 2) return
+
         val safeStart = startMs.coerceIn(
             0L,
-            audio.durationMs - 100L
+            audio.durationMs - MIN_AUDIO_SEGMENT_MS
         )
 
         val safeEnd = endMs.coerceIn(
-            safeStart + 100L,
+            safeStart + MIN_AUDIO_SEGMENT_MS,
             audio.durationMs
         )
+
+        if (
+            safeStart == audio.trimStartMs &&
+            safeEnd == audio.trimEndMs
+        ) return
 
         recordSnapshot()
 
@@ -1123,14 +1123,17 @@ class EditorViewModel : ViewModel() {
         val audio = _uiState.value.audioTracks
             .firstOrNull { it.id == id } ?: return
 
+        if (
+            audio.trimEndMs - audio.trimStartMs <
+            MIN_AUDIO_SEGMENT_MS * 2
+        ) return
+
         val split = splitOffsetMs.coerceIn(
-            audio.trimStartMs + 100L,
-            audio.trimEndMs - 100L
+            audio.trimStartMs + MIN_AUDIO_SEGMENT_MS,
+            audio.trimEndMs - MIN_AUDIO_SEGMENT_MS
         )
 
-        if (split <= audio.trimStartMs || split >= audio.trimEndMs) {
-            return
-        }
+        if (split <= audio.trimStartMs || split >= audio.trimEndMs) return
 
         recordSnapshot()
 
@@ -1180,10 +1183,7 @@ class EditorViewModel : ViewModel() {
             }
 
             val updated = state.audioTracks.toMutableList().apply {
-                add(
-                    if (index >= 0) index + 1 else size,
-                    duplicate
-                )
+                add(if (index >= 0) index + 1 else size, duplicate)
             }
 
             state.copy(audioTracks = updated)
@@ -1246,10 +1246,10 @@ class EditorViewModel : ViewModel() {
                         audio.copy(
                             fadeInSec = (
                                 fadeInSec ?: audio.fadeInSec
-                                ).coerceAtLeast(0f),
+                            ).coerceAtLeast(0f),
                             fadeOutSec = (
                                 fadeOutSec ?: audio.fadeOutSec
-                                ).coerceAtLeast(0f)
+                            ).coerceAtLeast(0f)
                         )
                     } else {
                         audio
@@ -1274,7 +1274,7 @@ class EditorViewModel : ViewModel() {
                         audio.copy(
                             beatMarkersMs = (
                                 audio.beatMarkersMs + timeMs.coerceAtLeast(0L)
-                                ).distinct().sorted()
+                            ).distinct().sorted()
                         )
                     } else {
                         audio
@@ -1357,18 +1357,9 @@ class EditorViewModel : ViewModel() {
                 MediaRecorder()
             }
 
-            recorder.setAudioSource(
-                MediaRecorder.AudioSource.MIC
-            )
-
-            recorder.setOutputFormat(
-                MediaRecorder.OutputFormat.MPEG_4
-            )
-
-            recorder.setAudioEncoder(
-                MediaRecorder.AudioEncoder.AAC
-            )
-
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             recorder.setAudioEncodingBitRate(128_000)
             recorder.setAudioSamplingRate(44_100)
             recorder.setOutputFile(outputFile.absolutePath)
@@ -1383,9 +1374,9 @@ class EditorViewModel : ViewModel() {
                 it.copy(isRecordingVoiceover = true)
             }
         } catch (error: Exception) {
-            voiceRecorder?.runCatching {
-                reset()
-                release()
+            runCatching {
+                voiceRecorder?.reset()
+                voiceRecorder?.release()
             }
 
             voiceRecorder = null
@@ -1412,10 +1403,9 @@ class EditorViewModel : ViewModel() {
         } catch (_: RuntimeException) {
             outputFile?.delete()
         } finally {
-            try {
+            runCatching {
                 recorder.reset()
                 recorder.release()
-            } catch (_: Exception) {
             }
 
             voiceRecorder = null
@@ -1426,7 +1416,9 @@ class EditorViewModel : ViewModel() {
             }
         }
 
-        if (outputFile == null || !outputFile.exists() ||
+        if (
+            outputFile == null ||
+            !outputFile.exists() ||
             outputFile.length() <= 0L
         ) {
             Toast.makeText(
@@ -1438,9 +1430,6 @@ class EditorViewModel : ViewModel() {
         }
 
         val uri = Uri.fromFile(outputFile)
-
-        recordSnapshot(context)
-
         val duration = extractDurationMs(context, uri)
 
         val audio = AudioTrackItem(
@@ -1453,6 +1442,8 @@ class EditorViewModel : ViewModel() {
             trimStartMs = 0L,
             trimEndMs = duration
         )
+
+        recordSnapshot(context)
 
         _uiState.update { state ->
             state.copy(
@@ -1475,9 +1466,7 @@ class EditorViewModel : ViewModel() {
         recordSnapshot()
 
         _uiState.update { state ->
-            state.copy(
-                overlays = state.overlays + overlay
-            )
+            state.copy(overlays = state.overlays + overlay)
         }
     }
 
@@ -1489,12 +1478,13 @@ class EditorViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 overlays = state.overlays.filterNot {
-                    it.id == id
+                    it.id != id
                 }
             )
         }
     }
-        // ---------------------------------------------------------
+
+    // ---------------------------------------------------------
     // EXPORT SETTINGS
     // ---------------------------------------------------------
 
@@ -1524,16 +1514,13 @@ class EditorViewModel : ViewModel() {
         return TimelineClip(
             id = id,
             uri = uri,
-            title = title,
             startMs = trimStartMs,
             endMs = trimEndMs,
-            trimStartMs = trimStartMs,
-            trimEndMs = trimEndMs,
-            durationMs = sourceDurationMs,
             speed = speed,
             volume = volume,
-            rotation = rotationDeg.toFloat(),
-            isMuted = isMuted || volume <= 0f
+            isMuted = isMuted || volume <= 0f,
+            isReversed = reverse,
+            durationMs = sourceDurationMs
         )
     }
 
@@ -1548,6 +1535,8 @@ class EditorViewModel : ViewModel() {
         val timelineClips = state.clips.map {
             it.toTimelineClip()
         }
+
+        appContextRef = context.applicationContext
 
         viewModelScope.launch {
             _uiState.update {
@@ -1599,8 +1588,8 @@ class EditorViewModel : ViewModel() {
 
                             Toast.makeText(
                                 context,
-                                "Export status: $message",
-                                Toast.LENGTH_SHORT
+                                "Export failed: $message",
+                                Toast.LENGTH_LONG
                             ).show()
                         }
                     }
@@ -1615,8 +1604,8 @@ class EditorViewModel : ViewModel() {
 
                 Toast.makeText(
                     context,
-                    "Export status: ${e.message}",
-                    Toast.LENGTH_SHORT
+                    "Export failed: ${e.message}",
+                    Toast.LENGTH_LONG
                 ).show()
             }
         }
@@ -1653,12 +1642,17 @@ class EditorViewModel : ViewModel() {
     }
 
     override fun onCleared() {
-        try {
+        runCatching {
+            voiceRecorder?.stop()
+        }
+
+        runCatching {
             voiceRecorder?.release()
-        } catch (_: Exception) {
         }
 
         voiceRecorder = null
+        currentVoiceFile = null
+
         super.onCleared()
     }
 }
