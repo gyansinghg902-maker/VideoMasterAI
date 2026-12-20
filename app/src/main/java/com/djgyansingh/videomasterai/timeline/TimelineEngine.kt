@@ -23,6 +23,7 @@ data class TimelineClip(
 object TimelineEngine {
 
     private const val MIN_DURATION_MS = 100L
+    private const val SNAP_THRESHOLD_MS = 120L
 
     fun totalDurationMs(clips: List<TimelineClip>): Long =
         clips.maxOfOrNull { it.endMs } ?: 0L
@@ -40,7 +41,6 @@ object TimelineEngine {
         playheadMs: Long = 0L
     ): List<TimelineClip> {
         val target = findClip(clips, clipId) ?: return clips
-
         val others = clips.filterNot { it.id == clipId }
 
         val snapped = snapTimeMs(
@@ -50,11 +50,11 @@ object TimelineEngine {
             editorSettings = editorSettings
         )
 
-        return clips.map {
-            if (it.id == clipId) {
-                it.copy(startMs = snapped)
+        return clips.map { clip ->
+            if (clip.id == target.id) {
+                clip.copy(startMs = snapped)
             } else {
-                it
+                clip
             }
         }
     }
@@ -65,10 +65,7 @@ object TimelineEngine {
         editorSettings: EditorSettings
     ): List<TimelineClip> {
         val target = findClip(clips, clipIdToDelete) ?: return clips
-
-        val remaining = clips.filterNot {
-            it.id == clipIdToDelete
-        }
+        val remaining = clips.filterNot { it.id == clipIdToDelete }
 
         if (!editorSettings.autoRipple) return remaining
 
@@ -78,7 +75,9 @@ object TimelineEngine {
                     startMs = (clip.startMs - target.durationMs)
                         .coerceAtLeast(0L)
                 )
-            } else clip
+            } else {
+                clip
+            }
         }
     }
 
@@ -89,11 +88,7 @@ object TimelineEngine {
         editorSettings: EditorSettings
     ): List<TimelineClip> {
         val target = findClip(clips, clipId) ?: return clips
-
-        val safeDuration = newDurationMs.coerceAtLeast(
-            MIN_DURATION_MS
-        )
-
+        val safeDuration = newDurationMs.coerceAtLeast(MIN_DURATION_MS)
         val delta = safeDuration - target.durationMs
 
         return clips.map { clip ->
@@ -104,8 +99,7 @@ object TimelineEngine {
                 editorSettings.autoRipple &&
                     clip.startMs >= target.endMs ->
                     clip.copy(
-                        startMs = (clip.startMs + delta)
-                            .coerceAtLeast(0L)
+                        startMs = (clip.startMs + delta).coerceAtLeast(0L)
                     )
 
                 else -> clip
@@ -122,6 +116,8 @@ object TimelineEngine {
     ): List<TimelineClip> {
         val target = findClip(clips, clipId) ?: return clips
 
+        if (target.durationMs < MIN_DURATION_MS * 2L) return clips
+
         val start = trimStartMs.coerceIn(
             0L,
             target.durationMs - MIN_DURATION_MS
@@ -132,19 +128,20 @@ object TimelineEngine {
             target.durationMs
         )
 
-        val removed = target.durationMs - (end - start)
+        val removedDuration = target.durationMs - (end - start)
 
         return clips.map { clip ->
             when {
-                clip.id == clipId -> clip.copy(
-                    startMs = clip.startMs + start,
-                    durationMs = end - start
-                )
+                clip.id == clipId ->
+                    clip.copy(
+                        startMs = clip.startMs + start,
+                        durationMs = end - start
+                    )
 
                 editorSettings.autoRipple &&
                     clip.startMs >= target.endMs ->
                     clip.copy(
-                        startMs = (clip.startMs - removed)
+                        startMs = (clip.startMs - removedDuration)
                             .coerceAtLeast(0L)
                     )
 
@@ -160,26 +157,26 @@ object TimelineEngine {
     ): List<TimelineClip> {
         val target = findClip(clips, clipId) ?: return clips
 
-        if (target.durationMs < MIN_DURATION_MS * 2) {
-            return clips
-        }
+        if (target.durationMs < MIN_DURATION_MS * 2L) return clips
 
         val split = splitOffsetMs.coerceIn(
             MIN_DURATION_MS,
             target.durationMs - MIN_DURATION_MS
         )
 
-        val first = target.copy(
-            durationMs = split
-        )
+        val existingIds = clips.map { it.id }.toSet()
+        val newId = uniqueId("${target.id}_split", existingIds)
+
+        val first = target.copy(durationMs = split)
 
         val second = target.copy(
-            id = "${target.id}_split_${target.endMs}",
+            id = newId,
             startMs = target.startMs + split,
             durationMs = target.durationMs - split
         )
 
         val index = clips.indexOfFirst { it.id == clipId }
+        if (index < 0) return clips
 
         return clips.toMutableList().apply {
             set(index, first)
@@ -192,9 +189,10 @@ object TimelineEngine {
         clipId: String
     ): List<TimelineClip> {
         val target = findClip(clips, clipId) ?: return clips
+        val existingIds = clips.map { it.id }.toSet()
 
         val duplicate = target.copy(
-            id = "${target.id}_copy_${target.endMs}",
+            id = uniqueId("${target.id}_copy", existingIds),
             startMs = target.endMs
         )
 
@@ -206,7 +204,7 @@ object TimelineEngine {
         otherClips: List<TimelineClip>,
         playheadMs: Long,
         editorSettings: EditorSettings,
-        snapThresholdMs: Long = 120L
+        snapThresholdMs: Long = SNAP_THRESHOLD_MS
     ): Long {
         val candidate = candidateTimeMs.coerceAtLeast(0L)
 
@@ -218,29 +216,46 @@ object TimelineEngine {
             add(0L)
             add(playheadMs.coerceAtLeast(0L))
 
-            otherClips.forEach {
-                add(it.startMs)
-                add(it.endMs)
+            otherClips.forEach { clip ->
+                add(clip.startMs)
+                add(clip.endMs)
             }
         }
 
-        val nearest = targets.minByOrNull {
-            abs(candidate - it)
+        val nearest = targets.minByOrNull { target ->
+            abs(candidate - target)
         } ?: return candidate
 
         return if (abs(candidate - nearest) <= threshold) {
             nearest
-        } else candidate
+        } else {
+            candidate
+        }
     }
 
     fun overlayTrackHeightDp(
         height: OverlayTrackHeight
-    ): Float {
-        return when (height) {
-            OverlayTrackHeight.COMPACT -> 36f
-            OverlayTrackHeight.SMALL -> 48f
-            OverlayTrackHeight.MEDIUM -> 64f
-            OverlayTrackHeight.LARGE -> 84f
+    ): Float = when (height) {
+        OverlayTrackHeight.COMPACT -> 36f
+        OverlayTrackHeight.SMALL -> 48f
+        OverlayTrackHeight.MEDIUM -> 64f
+        OverlayTrackHeight.LARGE -> 84f
+    }
+
+    private fun uniqueId(
+        base: String,
+        existingIds: Set<String>
+    ): String {
+        if (base !in existingIds) return base
+
+        var index = 2
+        var candidate = "${base}_$index"
+
+        while (candidate in existingIds) {
+            index++
+            candidate = "${base}_$index"
         }
+
+        return candidate
     }
 }
