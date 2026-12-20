@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.model
 
 enum class LayerType {
@@ -6,12 +7,15 @@ enum class LayerType {
     IMAGE,
     TEXT,
     STICKER,
-    PIP
+    PIP,
+    VOICEOVER,
+    SFX
 }
 
 enum class MediaSourceType {
     LOCAL,
     GENERATED_AI,
     ONLINE,
-    IMPORTED
+    IMPORTED,
+    FREEZE_FRAME
 }
