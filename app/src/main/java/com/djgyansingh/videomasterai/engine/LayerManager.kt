@@ -51,42 +51,39 @@ class LayerManager {
         state: TimelineState,
         trackId: String
     ): TimelineState {
-        val updated = state.tracks.map { track ->
-            if (track.id == trackId) {
-                track.copy(isLocked = !track.isLocked)
-            } else {
-                track
+        return state.copy(
+            tracks = state.tracks.map { track ->
+                if (track.id == trackId) {
+                    track.copy(isLocked = !track.isLocked)
+                } else track
             }
-        }
-        return state.copy(tracks = updated)
+        )
     }
 
     fun toggleTrackVisibility(
         state: TimelineState,
         trackId: String
     ): TimelineState {
-        val updated = state.tracks.map { track ->
-            if (track.id == trackId) {
-                track.copy(isVisible = !track.isVisible)
-            } else {
-                track
+        return state.copy(
+            tracks = state.tracks.map { track ->
+                if (track.id == trackId) {
+                    track.copy(isVisible = !track.isVisible)
+                } else track
             }
-        }
-        return state.copy(tracks = updated)
+        )
     }
 
     fun toggleTrackMute(
         state: TimelineState,
         trackId: String
     ): TimelineState {
-        val updated = state.tracks.map { track ->
-            if (track.id == trackId) {
-                track.copy(isMuted = !track.isMuted)
-            } else {
-                track
+        return state.copy(
+            tracks = state.tracks.map { track ->
+                if (track.id == trackId) {
+                    track.copy(isMuted = !track.isMuted)
+                } else track
             }
-        }
-        return state.copy(tracks = updated)
+        )
     }
 
     fun moveTrackOrder(
@@ -126,16 +123,21 @@ class LayerManager {
         state: TimelineState,
         timeMs: Long
     ): List<Pair<TimelineTrack, Clip>> {
+        if (timeMs < 0L) return emptyList()
+
         return state.tracks
-            .sortedBy { it.index }
+            .asSequence()
             .filter { it.isVisible }
+            .sortedBy { it.index }
             .flatMap { track ->
                 track.clips
+                    .asSequence()
                     .filter { clip ->
                         timeMs >= clip.startTimeMs &&
                             timeMs < clip.endTimeMs
                     }
                     .map { clip -> track to clip }
             }
+            .toList()
     }
 }
