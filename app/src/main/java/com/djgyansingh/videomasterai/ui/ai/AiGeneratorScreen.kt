@@ -46,7 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.djgyansingh.videomasterai.billing.BillingState
-import com.djgyansingh.videomasterai.ui.theme.AmethystBright
+import com.djgyansingh.videomasterai.ui.theme.PurpleLight
 import com.djgyansingh.videomasterai.ui.theme.DjGyanGold
 import com.djgyansingh.videomasterai.ui.theme.RoyalPurple
 import com.djgyansingh.videomasterai.ui.theme.StudioElevated
