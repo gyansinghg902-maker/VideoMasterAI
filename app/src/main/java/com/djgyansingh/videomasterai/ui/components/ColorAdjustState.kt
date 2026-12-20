@@ -1,7 +1,4 @@
-package com.djgyansingh.videomasterai.ui.components
+package com.djgyansingh.videomasterai.engine
 
-data class ColorAdjustState(
-    val brightness: Float = 0f,
-    val contrast: Float = 1f,
-    val saturation: Float = 1f
-)
+typealias ColorAdjustState =
+    com.djgyansingh.videomasterai.ui.components.ColorAdjustState
