@@ -107,15 +107,6 @@ enum class CanvasBackgroundType {
     TRANSPARENT
 }
 
-enum class ClipTransitionType {
-    NONE,
-    FADE,
-    DISSOLVE,
-    WIPE,
-    SLIDE,
-    ZOOM,
-    SPIN
-}
 enum class SpeedCurvePreset(val points: List<Float>) {
     NORMAL(listOf(1f, 1f, 1f)),
     MONTAGE(listOf(1f, 2f, 1f)),
