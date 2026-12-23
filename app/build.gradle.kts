@@ -89,6 +89,19 @@ android {
     }
 }
 
+// Razorpay dynamic LATEST version fix
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (
+            requested.group == "com.razorpay" &&
+            requested.name == "standard-core"
+        ) {
+            useVersion("1.7.23")
+            because("Avoid dynamic LATEST version resolution for Razorpay")
+        }
+    }
+}
+
 dependencies {
     // Jetpack Compose
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
@@ -134,6 +147,6 @@ dependencies {
     // Image Loading
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Razorpay
+    // Razorpay Checkout - retained
     implementation("com.razorpay:checkout:1.6.41")
 }
