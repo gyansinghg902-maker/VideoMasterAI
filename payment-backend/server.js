@@ -1,4 +1,3 @@
-
 async function reserveCredit(userRef, owner) {
   return db.runTransaction(async tx => {
     const snap = await tx.get(userRef);
@@ -8,11 +7,14 @@ async function reserveCredit(userRef, owner) {
     }
 
     const user = snap.data() || {};
-    const unlimited = owner || hasUnlimited(user);
+    const unlimited = Boolean(owner || hasUnlimited(user));
 
-    const credits = Number(user.credits || 0);
-    const pending = Number(user.pendingAi || 0);
-    const pendingSongs = Number(user.pendingSongCredits || 0);
+    const credits = Math.max(0, Number(user.credits || 0));
+    const pending = Math.max(0, Number(user.pendingAi || 0));
+    const pendingSongs = Math.max(
+      0,
+      Number(user.pendingSongCredits || 0)
+    );
 
     const available =
       credits -
