@@ -1,0 +1,104 @@
+Branch: feature/vn-pro-upgrade
+Main HEAD: c3e2d9b806519af2902a91c7f77eab523cd792eb
+
+ M .github/workflows/build-apk.yml
+ M app/build.gradle.kts
+ M app/src/main/AndroidManifest.xml
+ M app/src/main/java/com/djgyansingh/videomasterai/BackendApi.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/MainActivity.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/RazorpayPaymentManager.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/VideoMasterRoot.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/auth/FirebaseAuthService.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/export/ExportCoordinator.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/export/ExportForegroundService.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/export/ExportNotificationController.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/export/GainAudioProcessor.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/export/VideoExportEngine.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/export/VideoExportService.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/media/Media3ExportEngine.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/AudioTrackItem.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/DraftStorage.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/ExportModels.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/ExportResolution.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/SpeedAndTransitionModels.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/StudioModels.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/TimelineClip.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/model/VideoClipItem.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/settings/SettingsRepository.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/settings/SettingsScreen.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/settings/SettingsViewModel.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/settings/VideoMasterSettings.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/timeline/TimelineTrackSection.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/LivePreviewBox.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/billing/BillingAndCreditsScreen.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/components/BrandHeader.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/screens/EditorScreen.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/screens/EditorSubPanels.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/theme/Color.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/theme/Theme.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/ui/theme/Type.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/viewmodel/EditorUiState.kt
+ M app/src/main/java/com/djgyansingh/videomasterai/viewmodel/EditorViewModel.kt
+ M app/src/main/res/values/themes.xml
+ M gradle-wrapper.properties
+ M gradlew
+ M payment-backend/.env.example
+ M payment-backend/server.js
+?? app/proguard-rules.pro
+?? app/src/main/java/com/djgyansingh/videomasterai/ai/AiBackgroundRemovalProcessor.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ai/AiStudioBackendClient.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ai/AiStudioHistoryStore.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ai/AiVideoEnhancerEngine.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ai/AiVoiceoverTtsEngine.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/audio/AudioMixdownAndExportEngine.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/audio/AudioSyncEngine.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/audio/MultiTrackAudioPreviewEngine.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/audio/ProAudioDspProcessor.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/audio/SfxLibraryGenerator.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/audio/VideoAudioExtractor.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/captions/
+?? app/src/main/java/com/djgyansingh/videomasterai/creative/
+?? app/src/main/java/com/djgyansingh/videomasterai/effects/CubeLutParser.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/effects/ProPresetCatalog.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/effects/ProTransitionCatalog.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/effects/ProVideoGlEffect.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/export/ExportDeviceCapabilities.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/export/ExportHistoryStore.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/AiSongStudioModels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/CreativeStudioModels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/Phase13EditorModels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/ProAiStudioModels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/ProAudioConfig.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/ProColorAndFxConfig.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/ProOverlayConfig.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/model/WalletModels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/settings/StorageDiagnosticsHelper.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/song/
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/components/Phase13EditorToolbar.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/components/RoyalUiComponents.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/CreativeImageAndTemplatesPanels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/CreativeMemeAndThumbPanels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/CreativePhotoVideoAndUtilsPanels.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProAccountBillingSheet.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProAiSongStudioScreen.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProAiStudioSheet.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProAudioStudioSheet.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProCreativeStudioHub.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProEffectsStudioSheet.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProExportStudioSheet.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProHomeScreen.kt
+?? app/src/main/java/com/djgyansingh/videomasterai/ui/screens/ProOverlayStudioSheet.kt
+?? app/src/main/res/drawable/
+?? app/src/main/res/mipmap-anydpi-v26/
+?? app/src/main/res/mipmap-hdpi/
+?? app/src/main/res/mipmap-mdpi/
+?? app/src/main/res/mipmap-xhdpi/
+?? app/src/main/res/mipmap-xxhdpi/
+?? app/src/main/res/mipmap-xxxhdpi/
+?? app/src/main/res/values-v31/
+?? app/src/main/res/values/colors.xml
+?? app/src/main/res/values/strings.xml
+?? docs/
+?? gradle/
+?? payment-backend/aiSongRoutes.js
+?? payment-backend/test_ai_song_routes.js
