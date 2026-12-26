@@ -19,8 +19,8 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Detect and Extract Phase 1-13 ZIP
-        if: github.ref_name == 'feature/vn-pro-upgrade'
+            - name: Detect and Extract Phase 1-13 ZIP
+        if: false
         shell: bash
         run: |
           python3 - <<'PY'
