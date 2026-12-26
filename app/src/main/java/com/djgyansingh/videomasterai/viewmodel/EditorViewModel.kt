@@ -1001,32 +1001,34 @@ class EditorViewModel : ViewModel() {
     // AUDIO TRACKS
 
     fun addAudioTrack(
-        context: Context,
-        uri: Uri,
-        title: String
-    ) {
-        appContextRef = context.applicationContext
-        persistUriPermission(context, uri)
+    context: Context,
+    uri: Uri,
+    title: String,
+    type: String = "music"
+) {
+    appContextRef = context.applicationContext
+    persistUriPermission(context, uri)
 
-        val duration = extractDurationMs(context, uri)
+    val duration = extractDurationMs(context, uri)
 
-        val audio = AudioTrackItem(
-            title = title,
-            uri = uri,
-            uriString = uri.toString(),
-            durationMs = duration,
-            positionMs = 0L,
-            trimStartMs = 0L,
-            trimEndMs = duration
+    val audio = AudioTrackItem(
+        title = title,
+        uri = uri,
+        uriString = uri.toString(),
+        type = type,
+        durationMs = duration,
+        positionMs = 0L,
+        trimStartMs = 0L,
+        trimEndMs = duration
+    )
+
+    recordSnapshot(context)
+
+    _uiState.update { state ->
+        state.copy(
+            audioTracks = state.audioTracks + audio
         )
-
-        recordSnapshot(context)
-
-        _uiState.update { state ->
-            state.copy(
-                audioTracks = state.audioTracks + audio
-            )
-        }
+    }
     }
 
     fun moveAudioTrack(
