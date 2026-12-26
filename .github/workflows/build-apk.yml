@@ -58,7 +58,9 @@ jobs:
                   print(f"ERROR: ZIP corrupt है (entry: {corrupt})", file=sys.stderr)
                   sys.exit(1)
 
-              entries = [n for n in zf.namelist() if n.startswith("files/") and not n.endswith("/")]
+              if not entries:
+    print("ERROR: ZIP के अंदर 'files/' folder में कोई file नहीं मिली।", file=sys.stderr)
+    sys.exit(1)
               if not entries:
                   print("ERROR: ZIP के अंदर 'files/' folder में कोई file नहीं मिली।", file=sys.stderr)
                   sys.exit(1)
