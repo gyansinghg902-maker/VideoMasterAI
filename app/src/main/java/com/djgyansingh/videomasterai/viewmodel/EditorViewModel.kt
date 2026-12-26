@@ -1191,24 +1191,25 @@ class EditorViewModel : ViewModel() {
     }
 
     fun updateAudioVolume(
-        id: String,
-        volume: Float
-    ) {
-        if (_uiState.value.audioTracks.none { it.id == id }) return
+    id: String,
+    volume: Float,
+    commitUndo: Boolean = true
+) {
+    if (_uiState.value.audioTracks.none { it.id == id }) return
 
-        recordSnapshot()
+    if (commitUndo) recordSnapshot()
 
-        _uiState.update { state ->
-            state.copy(
-                audioTracks = state.audioTracks.map {
-                    if (it.id == id) {
-                        it.copy(volume = volume.coerceIn(0f, 2f))
-                    } else {
-                        it
-                    }
+    _uiState.update { state ->
+        state.copy(
+            audioTracks = state.audioTracks.map {
+                if (it.id == id) {
+                    it.copy(volume = volume.coerceIn(0f, 2f))
+                } else {
+                    it
                 }
-            )
-        }
+            }
+        )
+    }
     }
 
     fun updateAudioFades(
