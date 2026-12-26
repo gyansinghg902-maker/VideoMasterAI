@@ -127,14 +127,9 @@ object Media3ExportEngine {
                 val audioProcessors = mutableListOf<AudioProcessor>()
 
                 if (!muted && volume != 1f) {
-                    val matrix = ChannelMixingMatrix.create(
-                        2,
-                        2,
-                        floatArrayOf(
-                            volume, 0f,
-                            0f, volume
-                        )
-                    )
+                    val matrix = ChannelMixingMatrix
+    .createForConstantGain(2, 2)
+    .scaleBy(volume)
 
                     audioProcessors.add(
                         ChannelMixingAudioProcessor().apply {
