@@ -7,13 +7,17 @@ import com.djgyansingh.videomasterai.media.Media3ExportEngine
 import com.djgyansingh.videomasterai.model.ExportConfig
 import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.model.TimelineState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class ExportCoordinatorState(
     val isRunning: Boolean = false,
@@ -41,7 +45,11 @@ class ExportCoordinator(
         _state.asStateFlow()
 
     private var exportJob: Job? = null
+    private var progressJob: Job? = null
 
+    private val cancellationRequested = AtomicBoolean(false)
+
+    @Synchronized
     fun beginExport(
         scope: CoroutineScope,
         timeline: TimelineState,
@@ -51,6 +59,8 @@ class ExportCoordinator(
         customDisplayName: String? = null
     ) {
         cancelExport()
+
+        cancellationRequested.set(false)
 
         val clips = timeline.tracks
             .filter { it.layerType.name == "VIDEO" }
@@ -86,11 +96,20 @@ class ExportCoordinator(
 
         _state.value = ExportCoordinatorState(
             isRunning = true,
+            progressPercent = 0,
             status = ExportStatus.EXPORTING
         )
 
         if (useForegroundService) {
             ExportForegroundService.startService(appContext, 0)
+        }
+
+        // Poll Media3 progress without blocking the UI thread.
+        progressJob = scope.launch {
+            while (isActive && !cancellationRequested.get()) {
+                Media3ExportEngine.updateExportProgress()
+                delay(250)
+            }
         }
 
         Media3ExportEngine.export(
@@ -100,11 +119,16 @@ class ExportCoordinator(
             callback = object : Media3ExportEngine.ExportCallback {
 
                 override fun onProgress(progress: Int) {
-                    val safeProgress = progress.coerceIn(0, 100)
+                    if (cancellationRequested.get()) return
+
+                    val safeProgress = progress.coerceIn(0, 99)
 
                     _state.value = _state.value.copy(
-                        isRunning = safeProgress < 100,
-                        progressPercent = safeProgress,
+                        isRunning = true,
+                        progressPercent = maxOf(
+                            _state.value.progressPercent,
+                            safeProgress
+                        ),
                         status = ExportStatus.EXPORTING
                     )
 
@@ -117,18 +141,53 @@ class ExportCoordinator(
                 }
 
                 override fun onCompleted(file: File) {
+                    if (cancellationRequested.get()) {
+                        file.delete()
+                        return
+                    }
+
+                    progressJob?.cancel()
+                    progressJob = null
+
                     exportJob = scope.launch {
-                        finishExport(
-                            file = file,
-                            config = config,
-                            useForegroundService = useForegroundService,
-                            autoSaveToGallery = autoSaveToGallery,
-                            customDisplayName = customDisplayName
-                        )
+                        try {
+                            finishExport(
+                                file = file,
+                                config = config,
+                                useForegroundService = useForegroundService,
+                                autoSaveToGallery = autoSaveToGallery,
+                                customDisplayName = customDisplayName
+                            )
+                        } catch (cancelled: CancellationException) {
+                            file.delete()
+                            throw cancelled
+                        } catch (error: Exception) {
+                            if (!cancellationRequested.get()) {
+                                _state.value = _state.value.copy(
+                                    isRunning = false,
+                                    status = ExportStatus.FAILED,
+                                    errorMessage = error.localizedMessage
+                                        ?: "Gallery save failed."
+                                )
+
+                                if (useForegroundService) {
+                                    ExportForegroundService.failExport(
+                                        appContext,
+                                        error.localizedMessage
+                                            ?: "Gallery save failed."
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
                 override fun onError(message: String) {
+                    if (cancellationRequested.get()) return
+
+                    progressJob?.cancel()
+                    progressJob = null
+
                     _state.value = _state.value.copy(
                         isRunning = false,
                         status = ExportStatus.FAILED,
@@ -153,6 +212,11 @@ class ExportCoordinator(
         autoSaveToGallery: Boolean,
         customDisplayName: String?
     ) {
+        if (cancellationRequested.get()) {
+            file.delete()
+            return
+        }
+
         var savedUri: Uri? = null
         var displayName = file.name
 
@@ -169,10 +233,24 @@ class ExportCoordinator(
                 }
             )
 
+            if (cancellationRequested.get()) {
+                file.delete()
+                return
+            }
+
             if (result.success) {
                 savedUri = result.contentUri
                 displayName = result.displayName ?: displayName
+            } else {
+                throw IllegalStateException(
+                    "Video export ho gaya, lekin gallery mein save nahi ho paya."
+                )
             }
+        }
+
+        if (cancellationRequested.get()) {
+            file.delete()
+            return
         }
 
         _state.value = ExportCoordinatorState(
@@ -192,9 +270,17 @@ class ExportCoordinator(
         }
     }
 
+    @Synchronized
     fun cancelExport() {
+        cancellationRequested.set(true)
+
+        progressJob?.cancel()
+        progressJob = null
+
         exportJob?.cancel()
         exportJob = null
+
+        Media3ExportEngine.cancelExport()
 
         if (_state.value.isRunning) {
             _state.value = _state.value.copy(
