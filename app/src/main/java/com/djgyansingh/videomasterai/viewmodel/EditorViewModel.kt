@@ -1213,32 +1213,31 @@ class EditorViewModel : ViewModel() {
     }
 
     fun updateAudioFades(
-        id: String,
-        fadeInSec: Float? = null,
-        fadeOutSec: Float? = null
-    ) {
-        if (_uiState.value.audioTracks.none { it.id == id }) return
+    id: String,
+    fadeInSec: Float? = null,
+    fadeOutSec: Float? = null,
+    commitUndo: Boolean = true
+) {
+    if (_uiState.value.audioTracks.none { it.id == id }) return
 
-        recordSnapshot()
+    if (commitUndo) recordSnapshot()
 
-        _uiState.update { state ->
-            state.copy(
-                audioTracks = state.audioTracks.map { audio ->
-                    if (audio.id == id) {
-                        audio.copy(
-                            fadeInSec = (
-                                fadeInSec ?: audio.fadeInSec
-                            ).coerceAtLeast(0f),
-                            fadeOutSec = (
-                                fadeOutSec ?: audio.fadeOutSec
-                            ).coerceAtLeast(0f)
-                        )
-                    } else {
-                        audio
-                    }
+    _uiState.update { state ->
+        state.copy(
+            audioTracks = state.audioTracks.map { audio ->
+                if (audio.id == id) {
+                    audio.copy(
+                        fadeInSec = (fadeInSec ?: audio.fadeInSec)
+                            .coerceAtLeast(0f),
+                        fadeOutSec = (fadeOutSec ?: audio.fadeOutSec)
+                            .coerceAtLeast(0f)
+                    )
+                } else {
+                    audio
                 }
-            )
-        }
+            }
+        )
+    }
     }
 
     fun addBeatMarker(
