@@ -3,6 +3,7 @@ package com.djgyansingh.videomasterai.export
 
 import android.content.Context
 import android.net.Uri
+import com.djgyansingh.videomasterai.media.Media3ExportEngine
 import com.djgyansingh.videomasterai.model.ExportConfig
 import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.model.TimelineState
@@ -99,16 +100,18 @@ class ExportCoordinator(
             callback = object : Media3ExportEngine.ExportCallback {
 
                 override fun onProgress(progress: Int) {
+                    val safeProgress = progress.coerceIn(0, 100)
+
                     _state.value = _state.value.copy(
-                        isRunning = progress < 100,
-                        progressPercent = progress.coerceIn(0, 100),
+                        isRunning = safeProgress < 100,
+                        progressPercent = safeProgress,
                         status = ExportStatus.EXPORTING
                     )
 
                     if (useForegroundService) {
                         ExportForegroundService.updateProgress(
                             appContext,
-                            progress.coerceIn(0, 100)
+                            safeProgress
                         )
                     }
                 }
@@ -116,11 +119,11 @@ class ExportCoordinator(
                 override fun onCompleted(file: File) {
                     exportJob = scope.launch {
                         finishExport(
-                            file,
-                            config,
-                            useForegroundService,
-                            autoSaveToGallery,
-                            customDisplayName
+                            file = file,
+                            config = config,
+                            useForegroundService = useForegroundService,
+                            autoSaveToGallery = autoSaveToGallery,
+                            customDisplayName = customDisplayName
                         )
                     }
                 }
