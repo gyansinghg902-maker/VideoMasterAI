@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.Environment
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -21,6 +24,7 @@ import androidx.media3.transformer.VideoEncoderSettings
 import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.model.TimelineClip
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 object Media3ExportEngine {
 
@@ -30,12 +34,37 @@ object Media3ExportEngine {
         fun onError(message: String)
     }
 
+    private var activeTransformer: Transformer? = null
+    private var activeOutputFile: File? = null
+    private var activeCallback: ExportCallback? = null
+
+    private val cancelled = AtomicBoolean(false)
+
+    @Synchronized
+    fun cancelExport() {
+        cancelled.set(true)
+
+        runCatching {
+            activeTransformer?.cancel()
+        }
+
+        activeOutputFile?.delete()
+
+        activeTransformer = null
+        activeOutputFile = null
+        activeCallback = null
+    }
+
+    @Synchronized
     fun export(
         context: Context,
         clips: List<TimelineClip>,
         resolution: ExportResolution,
         callback: ExportCallback
     ) {
+        cancelExport()
+        cancelled.set(false)
+
         if (clips.isEmpty()) {
             callback.onError("Export ke liye video nahi hai.")
             return
@@ -52,12 +81,12 @@ object Media3ExportEngine {
             return
         }
 
-        var outputFile: File? = null
+        val appContext = context.applicationContext
 
         try {
-            val baseDir = context.getExternalFilesDir(
+            val baseDir = appContext.getExternalFilesDir(
                 Environment.DIRECTORY_MOVIES
-            ) ?: context.filesDir
+            ) ?: appContext.filesDir
 
             val outputDir = File(baseDir, "VideoMasterAI")
 
@@ -66,10 +95,13 @@ object Media3ExportEngine {
                 return
             }
 
-            outputFile = File(
+            val outputFile = File(
                 outputDir,
                 "VMAI_${System.currentTimeMillis()}.mp4"
             )
+
+            activeOutputFile = outputFile
+            activeCallback = callback
 
             val presentation = Presentation.createForWidthAndHeight(
                 resolution.width,
@@ -89,10 +121,30 @@ object Media3ExportEngine {
                     )
                     .build()
 
-                val muted = clip.isMuted || clip.volume <= 0f
+                val volume = clip.volume.coerceIn(0f, 2f)
+                val muted = clip.isMuted || volume <= 0f
+
+                val audioProcessors = mutableListOf<AudioProcessor>()
+
+                if (!muted && volume != 1f) {
+                    val matrix = ChannelMixingMatrix.create(
+                        2,
+                        2,
+                        floatArrayOf(
+                            volume, 0f,
+                            0f, volume
+                        )
+                    )
+
+                    audioProcessors.add(
+                        ChannelMixingAudioProcessor().apply {
+                            putChannelMixingMatrix(matrix)
+                        }
+                    )
+                }
 
                 val effects = Effects(
-                    emptyList(),
+                    audioProcessors,
                     listOf(presentation)
                 )
 
@@ -110,21 +162,22 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val bitrate = resolution.width.toLong() *
-                resolution.height.toLong() *
-                5L
+            val bitrate = resolution.bitrate.coerceIn(
+                1_000_000,
+                50_000_000
+            )
 
             val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(
-                    bitrate.coerceIn(2_500_000L, 40_000_000L).toInt()
-                )
+                .setBitrate(bitrate)
                 .build()
 
-            val encoderFactory = DefaultEncoderFactory.Builder(context)
+            val encoderFactory = DefaultEncoderFactory.Builder(
+                appContext
+            )
                 .setRequestedVideoEncoderSettings(encoderSettings)
                 .build()
 
-            val transformer = Transformer.Builder(context)
+            val transformer = Transformer.Builder(appContext)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .setEncoderFactory(encoderFactory)
@@ -134,15 +187,25 @@ object Media3ExportEngine {
                         composition: Composition,
                         exportResult: ExportResult
                     ) {
-                        callback.onProgress(100)
-
-                        val file = outputFile
-
-                        if (file != null && file.exists() && file.length() > 0L) {
-                            callback.onCompleted(file)
-                        } else {
-                            callback.onError("Export file nahi mili.")
+                        if (cancelled.get()) {
+                            outputFile.delete()
+                            return
                         }
+
+                        val fileValid =
+                            outputFile.exists() &&
+                                outputFile.length() > 0L
+
+                        if (fileValid) {
+                            callback.onProgress(100)
+                            callback.onCompleted(outputFile)
+                        } else {
+                            callback.onError(
+                                "Export file nahi mili."
+                            )
+                        }
+
+                        clearActiveExport()
                     }
 
                     override fun onError(
@@ -150,29 +213,71 @@ object Media3ExportEngine {
                         exportResult: ExportResult,
                         exportException: ExportException
                     ) {
-                        outputFile?.delete()
+                        outputFile.delete()
 
-                        callback.onError(
-                            exportException.localizedMessage
-                                ?: "Video export failed."
-                        )
+                        if (!cancelled.get()) {
+                            callback.onError(
+                                exportException.localizedMessage
+                                    ?: "Video export failed."
+                            )
+                        }
+
+                        clearActiveExport()
                     }
                 })
                 .build()
 
-            callback.onProgress(5)
+            activeTransformer = transformer
+
+            callback.onProgress(1)
 
             transformer.start(
                 composition,
                 outputFile.absolutePath
             )
 
-        } catch (e: Exception) {
-            outputFile?.delete()
+            callback.onProgress(5)
 
-            callback.onError(
-                e.localizedMessage ?: "Export start nahi ho paya."
-            )
+        } catch (error: Exception) {
+            activeOutputFile?.delete()
+            clearActiveExport()
+
+            if (!cancelled.get()) {
+                callback.onError(
+                    error.localizedMessage
+                        ?: "Export start nahi ho paya."
+                )
+            }
         }
+    }
+
+    fun updateExportProgress() {
+        val transformer = activeTransformer ?: return
+        val callback = activeCallback ?: return
+
+        if (cancelled.get()) return
+
+        try {
+            val progressHolder =
+                androidx.media3.transformer.ProgressHolder()
+
+            val result = transformer.getProgress(progressHolder)
+
+            if (
+                result == Transformer.PROGRESS_STATE_AVAILABLE
+            ) {
+                callback.onProgress(
+                    progressHolder.progress.coerceIn(0, 99)
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    private fun clearActiveExport() {
+        activeTransformer = null
+        activeOutputFile = null
+        activeCallback = null
     }
 }
