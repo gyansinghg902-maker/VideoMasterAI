@@ -1,6 +1,10 @@
 
 package com.djgyansingh.videomasterai
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,13 +33,29 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
+import com.djgyansingh.videomasterai.billing.BillingState
+import com.djgyansingh.videomasterai.ui.billing.BillingAndCreditsScreen
 import com.djgyansingh.videomasterai.export.ExportScreen
+import com.djgyansingh.videomasterai.RazorpayPaymentManager
 import com.djgyansingh.videomasterai.settings.SettingsScreen
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
+import com.djgyansingh.videomasterai.ui.screens.AISongStudioScreen
+import com.djgyansingh.videomasterai.ui.screens.SocialMediaStudioScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
+}
 
 private val Purple = Color(0xFF8B5CF6)
 private val Gold = Color(0xFFD6B66A)
@@ -48,6 +68,7 @@ private data class StudioTool(
 )
 
 private val studioTools = listOf(
+    StudioTool("AI Song Generator", "🎵"),
     StudioTool("DJ Remix Studio", "🎧"),
     StudioTool("Pro Audio Editor", "🎚️"),
     StudioTool("Video Editor", "🎬"),
@@ -81,6 +102,7 @@ fun VideoMasterRoot(
 
     var credits by remember { mutableIntStateOf(5) }
     var activePlan by remember { mutableStateOf("free") }
+    var subscriptionExpiryEpochMs by remember { mutableLongStateOf(0L) }
 
     var showHome by remember { mutableStateOf(true) }
     var selectedTool by remember {
@@ -89,6 +111,30 @@ fun VideoMasterRoot(
 
     val editorState by vm.uiState.collectAsState()
 
+    fun refreshAccountState() {
+        if (FirebaseAuthService.isOwner()) {
+            credits = 0
+            activePlan = "owner"
+            subscriptionExpiryEpochMs = Long.MAX_VALUE
+            return
+        }
+
+        BackendApi.get("/api/credits") { response ->
+            runCatching {
+                val json = JSONObject(response)
+                credits = json.optInt("credits", credits).coerceAtLeast(0)
+                activePlan = json.optString("activePlan", "free").ifBlank { "free" }
+                subscriptionExpiryEpochMs = json.optLong("unlimitedUntilEpochMs", 0L)
+            }.onFailure {
+                FirebaseAuthService.getUserCredits { result, _ ->
+                    credits = result ?: credits
+                    activePlan = "free"
+                    subscriptionExpiryEpochMs = 0L
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         vm.attachContextAndLoadPersistedDrafts(context)
         delay(1200)
@@ -96,11 +142,7 @@ fun VideoMasterRoot(
     }
 
     LaunchedEffect(authenticated) {
-        if (authenticated) {
-            FirebaseAuthService.getUserCredits { result, _ ->
-                credits = result ?: 5
-            }
-        }
+        if (authenticated) refreshAccountState()
     }
 
     when {
@@ -146,11 +188,18 @@ fun VideoMasterRoot(
                                 authenticated = false
                                 credits = 5
                                 activePlan = "free"
+                                subscriptionExpiryEpochMs = 0L
                                 showHome = true
                             }
                         )
                     } else {
                         when (selectedTool) {
+
+                            "AI Song Generator" -> {
+                                AISongStudioScreen(
+                                    onBack = { showHome = true }
+                                )
+                            }
 
                             "Export Studio" -> {
                                 ExportScreen(
@@ -163,6 +212,64 @@ fun VideoMasterRoot(
                             "Settings" -> {
                                 SettingsScreen(
                                     onBackClick = {
+                                        showHome = true
+                                    }
+                                )
+                            }
+
+                            "Wallet & Credits", "Subscription & Plans" -> {
+                                BillingAndCreditsScreen(
+                                    billingState = BillingState(
+                                        isOwnerFreeAccess = FirebaseAuthService.isOwner(),
+                                        creditBalance = credits,
+                                        subscriptionExpiryEpochMs = subscriptionExpiryEpochMs,
+                                        activePlanTitle = when (activePlan) {
+                                            "p_200" -> "Unlimited Monthly"
+                                            "p_999" -> "Unlimited Yearly"
+                                            else -> activePlan.takeIf { it != "free" && it != "owner" }
+                                        }
+                                    ),
+                                    onBack = { showHome = true },
+                                    onSelectCreditPack = { offer ->
+                                        val planId = when (offer.id) {
+                                            "pack_20" -> "p_20"
+                                            "pack_50" -> "p_50"
+                                            "pack_100" -> "p_100"
+                                            "pack_150" -> "p_150"
+                                            else -> ""
+                                        }
+                                        val activity = context.findActivity()
+                                        if (planId.isBlank() || activity == null) {
+                                            Toast.makeText(context, "Payment screen उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            RazorpayPaymentManager.startPayment(activity, planId) { success, message ->
+                                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                                if (success) refreshAccountState()
+                                            }
+                                        }
+                                    },
+                                    onSelectUnlimitedPlan = { offer ->
+                                        val planId = when (offer.id) {
+                                            "sub_200_1m" -> "p_200"
+                                            "sub_999_1y" -> "p_999"
+                                            else -> ""
+                                        }
+                                        val activity = context.findActivity()
+                                        if (planId.isBlank() || activity == null) {
+                                            Toast.makeText(context, "Payment screen उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            RazorpayPaymentManager.startPayment(activity, planId) { success, message ->
+                                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                                if (success) refreshAccountState()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
+                            "Social Media Title & Hashtag Studio" -> {
+                                SocialMediaStudioScreen(
+                                    onBack = {
                                         showHome = true
                                     }
                                 )
