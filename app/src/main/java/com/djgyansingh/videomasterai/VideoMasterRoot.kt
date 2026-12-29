@@ -108,6 +108,7 @@ fun VideoMasterRoot(
             FirebaseLoginScreen(
                 onLoginSuccess = {
                     authenticated = true
+                    showHome = true
                 }
             )
         }
@@ -130,7 +131,6 @@ fun VideoMasterRoot(
                         .background(DarkBackground)
                         .padding(padding)
                 ) {
-
                     if (showHome) {
                         VideoMasterHomeScreen(
                             credits = credits,
@@ -144,47 +144,37 @@ fun VideoMasterRoot(
                                 authenticated = false
                                 credits = 5
                                 activePlan = "free"
+                                showHome = true
                             }
                         )
                     } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp),
-                            horizontalArrangement =
-                                Arrangement.SpaceBetween,
-                            verticalAlignment =
-                                Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    showHome = true
-                                }
-                            ) {
-                                Text("‹ Home", color = Purple)
-                            }
-
-                            Text(
-                                selectedTool,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        EditorScreen(
-                            state = editorState,
-                            vm = vm,
-                            onBack = {
-                                showHome = true
-                            },
-                            onExport = {
-                                vm.exportToMp4(
-                                    context = context,
-                                    resolution = editorState
-                                        .settings.defaultResolution
+                        when (selectedTool) {
+                            "Video Editor" -> {
+                                EditorScreen(
+                                    state = editorState,
+                                    vm = vm,
+                                    onBack = {
+                                        showHome = true
+                                    },
+                                    onExport = {
+                                        vm.exportToMp4(
+                                            context = context,
+                                            resolution = editorState
+                                                .settings.defaultResolution
+                                        )
+                                    }
                                 )
                             }
-                        )
+
+                            else -> {
+                                StudioFeatureRoute(
+                                    toolName = selectedTool,
+                                    onBack = {
+                                        showHome = true
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -218,6 +208,7 @@ private fun VideoMasterHomeScreen(
                     color = Gold,
                     fontWeight = FontWeight.Bold
                 )
+
                 Text(
                     "ALL-IN-ONE PRO STUDIO",
                     color = Color.LightGray,
@@ -245,6 +236,7 @@ private fun VideoMasterHomeScreen(
                 color = Gold,
                 fontWeight = FontWeight.Bold
             )
+
             Text(
                 "Plan: $activePlan",
                 color = Color.White
@@ -275,7 +267,6 @@ private fun VideoMasterHomeScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(studioTools) { tool ->
-
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -314,6 +305,47 @@ private fun VideoMasterHomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StudioFeatureRoute(
+    toolName: String,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .padding(20.dp)
+    ) {
+        TextButton(onClick = onBack) {
+            Text("‹ Home", color = Purple)
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            toolName,
+            color = Gold,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            "Welcome to $toolName",
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            "इस फीचर का वास्तविक module अभी integrate करना बाकी है।",
+            color = Color.LightGray
+        )
     }
 }
 
@@ -405,6 +437,7 @@ private fun FirebaseLoginScreen(
                             },
                             singleLine = true
                         )
+
                         Spacer(Modifier.height(12.dp))
                     }
 
@@ -450,14 +483,18 @@ private fun FirebaseLoginScreen(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("Forgot Password?", color = Purple)
+                            Text(
+                                "Forgot Password?",
+                                color = Purple
+                            )
                         }
                     }
 
                     if (message.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
+
                         Text(
-                            text = message,
+                            message,
                             color = if (isError) {
                                 Color(0xFFFF7777)
                             } else {
@@ -557,7 +594,8 @@ private fun FirebaseLoginScreen(
                         } else {
                             Text(
                                 text = when {
-                                    isForgotPassword -> "Send Reset Link"
+                                    isForgotPassword ->
+                                        "Send Reset Link"
                                     isSignUp -> "Create Account"
                                     else -> "Login"
                                 },
@@ -575,6 +613,7 @@ private fun FirebaseLoginScreen(
                             } else {
                                 isSignUp = !isSignUp
                             }
+
                             message = ""
                             isError = false
                         }
