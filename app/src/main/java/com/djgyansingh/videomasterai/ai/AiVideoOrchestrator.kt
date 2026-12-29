@@ -1,8 +1,10 @@
+
 package com.djgyansingh.videomasterai.ai
 
 import com.djgyansingh.videomasterai.model.AiGenerationMode
 import com.djgyansingh.videomasterai.model.AiGenerationResult
 import com.djgyansingh.videomasterai.model.AiGenerationStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,12 +26,17 @@ data class AiOrchestratorUiState(
 )
 
 class AiVideoOrchestrator(
-    private val repository: AiGenerationRepository = AiGenerationRepository(),
-    private val billingManager: AiBillingAndFirebaseManager = AiBillingAndFirebaseManager()
+    private val repository: AiGenerationRepository =
+        AiGenerationRepository(),
+    private val billingManager: AiBillingAndFirebaseManager =
+        AiBillingAndFirebaseManager()
 ) {
 
-    private val _uiState = MutableStateFlow(AiOrchestratorUiState())
-    val uiState: StateFlow<AiOrchestratorUiState> = _uiState.asStateFlow()
+    private val _uiState =
+        MutableStateFlow(AiOrchestratorUiState())
+
+    val uiState: StateFlow<AiOrchestratorUiState> =
+        _uiState.asStateFlow()
 
     private var generationJob: Job? = null
 
@@ -38,24 +45,49 @@ class AiVideoOrchestrator(
         razorpayKeyId: String? = null
     ) {
         repository.ensureWelcomeBonus()
+
         billingManager.initializeServices(
             firebaseAppId = firebaseAppId,
             razorpayKeyId = razorpayKeyId
         )
+
         syncFromState()
     }
 
     fun startGeneration(
         scope: CoroutineScope,
         prompt: String,
-        mode: AiGenerationMode = AiGenerationMode.TEXT_TO_VIDEO,
-        style: AiVisualStyle = AiVisualStyle.CINEMATIC_REALISTIC,
+        mode: AiGenerationMode =
+            AiGenerationMode.TEXT_TO_VIDEO,
+        style: AiVisualStyle =
+            AiVisualStyle.CINEMATIC_REALISTIC,
         sourceImageUri: String? = null,
         aspectRatio: String = "9:16",
         durationSeconds: Int = 6,
         languageCode: String = "hi"
     ) {
+        if (prompt.isBlank()) {
+            _uiState.value = _uiState.value.copy(
+                isGenerating = false,
+                status = AiGenerationStatus.FAILED,
+                errorMessage = "Please enter a video prompt."
+            )
+            return
+        }
+
+        if (mode == AiGenerationMode.IMAGE_TO_VIDEO &&
+            sourceImageUri.isNullOrBlank()
+        ) {
+            _uiState.value = _uiState.value.copy(
+                isGenerating = false,
+                status = AiGenerationStatus.FAILED,
+                errorMessage = "Please select a source image."
+            )
+            return
+        }
+
         generationJob?.cancel()
+
         repository.ensureWelcomeBonus()
 
         _uiState.value = _uiState.value.copy(
@@ -63,48 +95,86 @@ class AiVideoOrchestrator(
             progressPercent = 0,
             status = AiGenerationStatus.QUEUED,
             outputUri = null,
-            statusMessage = "Preparing AI video generation...",
+            statusMessage = "Preparing real AI video generation...",
             errorMessage = null
         )
 
         generationJob = scope.launch {
-            val result: AiGenerationResult = repository.submitGeneration(
-                rawPrompt = prompt,
-                mode = mode,
-                style = style,
-                sourceImageUri = sourceImageUri,
-                aspectRatio = aspectRatio,
-                durationSeconds = durationSeconds,
-                languageCode = languageCode
-            )
+            try {
+                val result: AiGenerationResult =
+                    repository.submitGeneration(
+                        rawPrompt = prompt,
+                        mode = mode,
+                        style = style,
+                        sourceImageUri = sourceImageUri,
+                        aspectRatio = aspectRatio,
+                        durationSeconds = durationSeconds,
+                        languageCode = languageCode
+                    )
 
-            val credits = repository.creditState.value
-            val isSuccess = result.status == AiGenerationStatus.COMPLETED
+                val credits = repository.creditState.value
 
-            _uiState.value = _uiState.value.copy(
-                isGenerating = false,
-                progressPercent = result.progressPercent,
-                status = result.status,
-                availableCredits = credits.availableCredits,
-                hasUnlimitedPass = credits.hasUnlimitedPass,
-                outputUri = result.outputUri,
-                statusMessage = if (isSuccess) {
-                    "AI video generated (${result.creditsUsed} credits used)"
-                } else {
-                    null
-                },
-                errorMessage = if (isSuccess) null else (result.errorMessage ?: "Generation failed")
-            )
+                val success =
+                    result.status == AiGenerationStatus.COMPLETED
+
+                _uiState.value = _uiState.value.copy(
+                    isGenerating = false,
+                    progressPercent = result.progressPercent,
+                    status = result.status,
+                    availableCredits = credits.availableCredits,
+                    hasUnlimitedPass = credits.hasUnlimitedPass,
+                    outputUri = result.outputUri,
+                    statusMessage = if (success) {
+                        "AI video generated successfully. " +
+                            "${result.creditsUsed} credits used."
+                    } else {
+                        null
+                    },
+                    errorMessage = if (success) {
+                        null
+                    } else {
+                        result.errorMessage ?: "Generation failed."
+                    }
+                )
+
+            } catch (e: CancellationException) {
+                _uiState.value = _uiState.value.copy(
+                    isGenerating = false,
+                    status = AiGenerationStatus.CANCELLED,
+                    statusMessage = "AI generation cancelled.",
+                    errorMessage = null
+                )
+
+                throw e
+
+            } catch (e: Exception) {
+                syncFromState()
+
+                _uiState.value = _uiState.value.copy(
+                    isGenerating = false,
+                    status = AiGenerationStatus.FAILED,
+                    outputUri = null,
+                    statusMessage = null,
+                    errorMessage = e.message
+                        ?: "Unexpected AI generation error."
+                )
+            }
         }
     }
 
-    fun initiatePlanCheckout(plan: CreditPlan): PaymentOrderRequest {
+    fun initiatePlanCheckout(
+        plan: CreditPlan
+    ): PaymentOrderRequest {
+
         val order = billingManager.createRazorpayOrder(plan)
+
         _uiState.value = _uiState.value.copy(
             lastOrderId = order.orderId,
-            statusMessage = "Created order ${order.orderId} for ₹${plan.priceInr}",
+            statusMessage =
+                "Created order ${order.orderId} for ₹${plan.priceInr}",
             errorMessage = null
         )
+
         return order
     }
 
@@ -112,13 +182,17 @@ class AiVideoOrchestrator(
         order: PaymentOrderRequest,
         razorpayPaymentId: String
     ): PaymentResult {
-        val paymentResult = billingManager.handlePaymentSuccess(
-            order = order,
-            razorpayPaymentId = razorpayPaymentId
-        )
+
+        val paymentResult =
+            billingManager.handlePaymentSuccess(
+                order = order,
+                razorpayPaymentId = razorpayPaymentId
+            )
+
         if (paymentResult.success) {
             repository.applyPlanPurchase(order.plan)
         }
+
         syncFromState(
             lastOrderId = paymentResult.orderId,
             lastPaymentId = paymentResult.paymentId,
@@ -129,6 +203,7 @@ class AiVideoOrchestrator(
             },
             errorMessage = paymentResult.errorMessage
         )
+
         return paymentResult
     }
 
@@ -136,27 +211,33 @@ class AiVideoOrchestrator(
         order: PaymentOrderRequest,
         reason: String
     ): PaymentResult {
-        val failure = billingManager.handlePaymentFailure(
-            orderId = order.orderId,
-            plan = order.plan,
-            errorMessage = reason
-        )
+
+        val failure =
+            billingManager.handlePaymentFailure(
+                orderId = order.orderId,
+                plan = order.plan,
+                errorMessage = reason
+            )
+
         syncFromState(
             lastOrderId = failure.orderId,
             lastPaymentId = null,
             statusMessage = null,
             errorMessage = failure.errorMessage
         )
+
         return failure
     }
 
     fun cancelGeneration() {
         generationJob?.cancel()
         generationJob = null
+
         _uiState.value = _uiState.value.copy(
             isGenerating = false,
             status = AiGenerationStatus.CANCELLED,
-            statusMessage = "AI generation cancelled"
+            statusMessage = "AI generation cancelled.",
+            errorMessage = null
         )
     }
 
@@ -167,6 +248,7 @@ class AiVideoOrchestrator(
         errorMessage: String? = _uiState.value.errorMessage
     ) {
         val credits = repository.creditState.value
+
         _uiState.value = _uiState.value.copy(
             availableCredits = credits.availableCredits,
             hasUnlimitedPass = credits.hasUnlimitedPass,
