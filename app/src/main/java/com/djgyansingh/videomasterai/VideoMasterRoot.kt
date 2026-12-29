@@ -36,7 +36,6 @@ import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import com.djgyansingh.videomasterai.billing.BillingState
 import com.djgyansingh.videomasterai.ui.billing.BillingAndCreditsScreen
 import com.djgyansingh.videomasterai.export.ExportScreen
-import com.djgyansingh.videomasterai.RazorpayPaymentManager
 import com.djgyansingh.videomasterai.settings.SettingsScreen
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
@@ -47,13 +46,14 @@ import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-
 private fun Context.findActivity(): Activity? {
     var current: Context? = this
+
     while (current is ContextWrapper) {
         if (current is Activity) return current
         current = current.baseContext
     }
+
     return current as? Activity
 }
 
@@ -94,17 +94,30 @@ fun VideoMasterRoot(
 ) {
     val context = LocalContext.current
 
-    var showSplash by remember { mutableStateOf(true) }
+    var showSplash by remember {
+        mutableStateOf(true)
+    }
 
     var authenticated by remember {
         mutableStateOf(FirebaseAuthService.isLoggedIn())
     }
 
-    var credits by remember { mutableIntStateOf(5) }
-    var activePlan by remember { mutableStateOf("free") }
-    var subscriptionExpiryEpochMs by remember { mutableLongStateOf(0L) }
+    var credits by remember {
+        mutableIntStateOf(5)
+    }
 
-    var showHome by remember { mutableStateOf(true) }
+    var activePlan by remember {
+        mutableStateOf("free")
+    }
+
+    var subscriptionExpiryEpochMs by remember {
+        mutableLongStateOf(0L)
+    }
+
+    var showHome by remember {
+        mutableStateOf(true)
+    }
+
     var selectedTool by remember {
         mutableStateOf("Video Editor")
     }
@@ -122,9 +135,21 @@ fun VideoMasterRoot(
         BackendApi.get("/api/credits") { response ->
             runCatching {
                 val json = JSONObject(response)
-                credits = json.optInt("credits", credits).coerceAtLeast(0)
-                activePlan = json.optString("activePlan", "free").ifBlank { "free" }
-                subscriptionExpiryEpochMs = json.optLong("unlimitedUntilEpochMs", 0L)
+
+                credits = json.optInt(
+                    "credits",
+                    credits
+                ).coerceAtLeast(0)
+
+                activePlan = json.optString(
+                    "activePlan",
+                    "free"
+                ).ifBlank { "free" }
+
+                subscriptionExpiryEpochMs = json.optLong(
+                    "unlimitedUntilEpochMs",
+                    0L
+                )
             }.onFailure {
                 FirebaseAuthService.getUserCredits { result, _ ->
                     credits = result ?: credits
@@ -137,16 +162,22 @@ fun VideoMasterRoot(
 
     LaunchedEffect(Unit) {
         vm.attachContextAndLoadPersistedDrafts(context)
+
         delay(1200)
+
         showSplash = false
     }
 
     LaunchedEffect(authenticated) {
-        if (authenticated) refreshAccountState()
+        if (authenticated) {
+            refreshAccountState()
+        }
     }
 
     when {
-        showSplash -> StudioSplashOverlay()
+        showSplash -> {
+            StudioSplashOverlay()
+        }
 
         !authenticated -> {
             FirebaseLoginScreen(
@@ -185,6 +216,7 @@ fun VideoMasterRoot(
                             },
                             onLogout = {
                                 FirebaseAuthService.signOut()
+
                                 authenticated = false
                                 credits = 5
                                 activePlan = "free"
@@ -197,7 +229,9 @@ fun VideoMasterRoot(
 
                             "AI Song Generator" -> {
                                 AISongStudioScreen(
-                                    onBack = { showHome = true }
+                                    onBack = {
+                                        showHome = true
+                                    }
                                 )
                             }
 
@@ -217,20 +251,36 @@ fun VideoMasterRoot(
                                 )
                             }
 
-                            "Wallet & Credits", "Subscription & Plans" -> {
+                            "Wallet & Credits",
+                            "Subscription & Plans" -> {
+
                                 BillingAndCreditsScreen(
                                     billingState = BillingState(
-                                        isOwnerFreeAccess = FirebaseAuthService.isOwner(),
+                                        isOwnerFreeAccess =
+                                            FirebaseAuthService.isOwner(),
+
                                         creditBalance = credits,
-                                        subscriptionExpiryEpochMs = subscriptionExpiryEpochMs,
+
+                                        subscriptionExpiryEpochMs =
+                                            subscriptionExpiryEpochMs,
+
                                         activePlanTitle = when (activePlan) {
                                             "p_200" -> "Unlimited Monthly"
                                             "p_999" -> "Unlimited Yearly"
-                                            else -> activePlan.takeIf { it != "free" && it != "owner" }
+
+                                            else -> activePlan.takeIf {
+                                                it != "free" &&
+                                                it != "owner"
+                                            }
                                         }
                                     ),
-                                    onBack = { showHome = true },
+
+                                    onBack = {
+                                        showHome = true
+                                    },
+
                                     onSelectCreditPack = { offer ->
+
                                         val planId = when (offer.id) {
                                             "pack_20" -> "p_20"
                                             "pack_50" -> "p_50"
@@ -238,29 +288,73 @@ fun VideoMasterRoot(
                                             "pack_150" -> "p_150"
                                             else -> ""
                                         }
-                                        val activity = context.findActivity()
-                                        if (planId.isBlank() || activity == null) {
-                                            Toast.makeText(context, "Payment screen उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+
+                                        val activity =
+                                            context.findActivity()
+
+                                        if (
+                                            planId.isBlank() ||
+                                            activity == null
+                                        ) {
+                                            Toast.makeText(
+                                                context,
+                                                "Payment screen उपलब्ध नहीं है।",
+                                                Toast.LENGTH_LONG
+                                            ).show()
                                         } else {
-                                            RazorpayPaymentManager.startPayment(activity, planId) { success, message ->
-                                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                                                if (success) refreshAccountState()
+                                            RazorpayPaymentManager.startPayment(
+                                                activity,
+                                                planId
+                                            ) { success, message ->
+
+                                                Toast.makeText(
+                                                    context,
+                                                    message,
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+
+                                                if (success) {
+                                                    refreshAccountState()
+                                                }
                                             }
                                         }
                                     },
+
                                     onSelectUnlimitedPlan = { offer ->
+
                                         val planId = when (offer.id) {
                                             "sub_200_1m" -> "p_200"
                                             "sub_999_1y" -> "p_999"
                                             else -> ""
                                         }
-                                        val activity = context.findActivity()
-                                        if (planId.isBlank() || activity == null) {
-                                            Toast.makeText(context, "Payment screen उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+
+                                        val activity =
+                                            context.findActivity()
+
+                                        if (
+                                            planId.isBlank() ||
+                                            activity == null
+                                        ) {
+                                            Toast.makeText(
+                                                context,
+                                                "Payment screen उपलब्ध नहीं है।",
+                                                Toast.LENGTH_LONG
+                                            ).show()
                                         } else {
-                                            RazorpayPaymentManager.startPayment(activity, planId) { success, message ->
-                                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                                                if (success) refreshAccountState()
+                                            RazorpayPaymentManager.startPayment(
+                                                activity,
+                                                planId
+                                            ) { success, message ->
+
+                                                Toast.makeText(
+                                                    context,
+                                                    message,
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+
+                                                if (success) {
+                                                    refreshAccountState()
+                                                }
                                             }
                                         }
                                     }
@@ -287,12 +381,15 @@ fun VideoMasterRoot(
                             "Video Converter",
                             "Video History",
                             "My Projects" -> {
+
                                 EditorScreen(
                                     state = editorState,
                                     vm = vm,
+
                                     onBack = {
                                         showHome = true
                                     },
+
                                     onExport = {
                                         vm.exportToMp4(
                                             context = context,
@@ -353,8 +450,13 @@ private fun VideoMasterHomeScreen(
                 )
             }
 
-            TextButton(onClick = onLogout) {
-                Text("Logout", color = Color.White)
+            TextButton(
+                onClick = onLogout
+            ) {
+                Text(
+                    "Logout",
+                    color = Color.White
+                )
             }
         }
 
@@ -399,11 +501,14 @@ private fun VideoMasterHomeScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 20.dp),
+            contentPadding = PaddingValues(
+                bottom = 20.dp
+            ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(studioTools) { tool ->
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -456,8 +561,13 @@ private fun StudioFeatureRoute(
             .background(DarkBackground)
             .padding(20.dp)
     ) {
-        TextButton(onClick = onBack) {
-            Text("‹ Home", color = Purple)
+        TextButton(
+            onClick = onBack
+        ) {
+            Text(
+                "‹ Home",
+                color = Purple
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -490,16 +600,37 @@ private fun StudioFeatureRoute(
 private fun FirebaseLoginScreen(
     onLoginSuccess: () -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var name by remember {
+        mutableStateOf("")
+    }
 
-    var isSignUp by remember { mutableStateOf(false) }
-    var isForgotPassword by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    var email by remember {
+        mutableStateOf("")
+    }
 
-    var message by remember { mutableStateOf("") }
-    var isError by remember { mutableStateOf(false) }
+    var password by remember {
+        mutableStateOf("")
+    }
+
+    var isSignUp by remember {
+        mutableStateOf(false)
+    }
+
+    var isForgotPassword by remember {
+        mutableStateOf(false)
+    }
+
+    var loading by remember {
+        mutableStateOf(false)
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
+    var isError by remember {
+        mutableStateOf(false)
+    }
 
     Box(
         modifier = Modifier
@@ -566,11 +697,18 @@ private fun FirebaseLoginScreen(
                     if (isSignUp && !isForgotPassword) {
                         OutlinedTextField(
                             value = name,
-                            onValueChange = { name = it },
+                            onValueChange = {
+                                name = it
+                            },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Full Name") },
+                            label = {
+                                Text("Full Name")
+                            },
                             leadingIcon = {
-                                Icon(Icons.Default.Person, null)
+                                Icon(
+                                    Icons.Default.Person,
+                                    contentDescription = null
+                                )
                             },
                             singleLine = true
                         )
@@ -580,11 +718,18 @@ private fun FirebaseLoginScreen(
 
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = {
+                            email = it
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Email Address") },
+                        label = {
+                            Text("Email Address")
+                        },
                         leadingIcon = {
-                            Icon(Icons.Default.Email, null)
+                            Icon(
+                                Icons.Default.Email,
+                                contentDescription = null
+                            )
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email
@@ -597,11 +742,18 @@ private fun FirebaseLoginScreen(
 
                         OutlinedTextField(
                             value = password,
-                            onValueChange = { password = it },
+                            onValueChange = {
+                                password = it
+                            },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Password") },
+                            label = {
+                                Text("Password")
+                            },
                             leadingIcon = {
-                                Icon(Icons.Default.Lock, null)
+                                Icon(
+                                    Icons.Default.Lock,
+                                    contentDescription = null
+                                )
                             },
                             visualTransformation =
                                 PasswordVisualTransformation(),
@@ -650,7 +802,8 @@ private fun FirebaseLoginScreen(
                                 return@Button
                             }
 
-                            if (!isForgotPassword &&
+                            if (
+                                !isForgotPassword &&
                                 password.isBlank()
                             ) {
                                 message = "Password भरें"
@@ -658,7 +811,10 @@ private fun FirebaseLoginScreen(
                                 return@Button
                             }
 
-                            if (isSignUp && name.isBlank()) {
+                            if (
+                                isSignUp &&
+                                name.isBlank()
+                            ) {
                                 message = "Name भरें"
                                 isError = true
                                 return@Button
@@ -669,8 +825,10 @@ private fun FirebaseLoginScreen(
 
                             when {
                                 isForgotPassword -> {
-                                    FirebaseAuthService.resetPassword(email) {
-                                            success, result ->
+                                    FirebaseAuthService.resetPassword(
+                                        email
+                                    ) { success, result ->
+
                                         loading = false
                                         isError = !success
                                         message = result.toString()
@@ -687,6 +845,7 @@ private fun FirebaseLoginScreen(
                                         email,
                                         password
                                     ) { success, result ->
+
                                         loading = false
                                         isError = !success
                                         message = result.toString()
@@ -702,6 +861,7 @@ private fun FirebaseLoginScreen(
                                         email,
                                         password
                                     ) { success, result ->
+
                                         loading = false
                                         isError = !success
                                         message = result.toString()
@@ -733,8 +893,12 @@ private fun FirebaseLoginScreen(
                                 text = when {
                                     isForgotPassword ->
                                         "Send Reset Link"
-                                    isSignUp -> "Create Account"
-                                    else -> "Login"
+
+                                    isSignUp ->
+                                        "Create Account"
+
+                                    else ->
+                                        "Login"
                                 },
                                 fontWeight = FontWeight.Bold
                             )
@@ -757,10 +921,14 @@ private fun FirebaseLoginScreen(
                     ) {
                         Text(
                             text = when {
-                                isForgotPassword -> "Back to Login"
+                                isForgotPassword ->
+                                    "Back to Login"
+
                                 isSignUp ->
                                     "Already have an account? Login"
-                                else -> "New user? Create Account"
+
+                                else ->
+                                    "New user? Create Account"
                             },
                             color = Purple
                         )
