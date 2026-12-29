@@ -29,6 +29,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
+import com.djgyansingh.videomasterai.export.ExportScreen
+import com.djgyansingh.videomasterai.settings.SettingsScreen
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
@@ -149,7 +151,35 @@ fun VideoMasterRoot(
                         )
                     } else {
                         when (selectedTool) {
-                            "Video Editor" -> {
+
+                            "Export Studio" -> {
+                                ExportScreen(
+                                    onBackClick = {
+                                        showHome = true
+                                    }
+                                )
+                            }
+
+                            "Settings" -> {
+                                SettingsScreen(
+                                    onBackClick = {
+                                        showHome = true
+                                    }
+                                )
+                            }
+
+                            "Video Editor",
+                            "Pro Audio Editor",
+                            "DJ Remix Studio",
+                            "Video Background Remover",
+                            "Effects & Filters",
+                            "Transitions Studio",
+                            "Text & Subtitle Editor",
+                            "Thumbnail Maker",
+                            "Video Compressor",
+                            "Video Converter",
+                            "Video History",
+                            "My Projects" -> {
                                 EditorScreen(
                                     state = editorState,
                                     vm = vm,
