@@ -14,8 +14,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
@@ -42,6 +42,7 @@ import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.AISongStudioScreen
 import com.djgyansingh.videomasterai.ui.screens.DJRemixStudioScreen
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
+import com.djgyansingh.videomasterai.ui.screens.ProAudioEditorScreen
 import com.djgyansingh.videomasterai.ui.screens.SocialMediaStudioScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
@@ -95,30 +96,19 @@ fun VideoMasterRoot(
 ) {
     val context = LocalContext.current
 
-    var showSplash by remember {
-        mutableStateOf(true)
-    }
+    var showSplash by remember { mutableStateOf(true) }
 
     var authenticated by remember {
         mutableStateOf(FirebaseAuthService.isLoggedIn())
     }
 
-    var credits by remember {
-        mutableIntStateOf(5)
-    }
-
-    var activePlan by remember {
-        mutableStateOf("free")
-    }
-
+    var credits by remember { mutableIntStateOf(5) }
+    var activePlan by remember { mutableStateOf("free") }
     var subscriptionExpiryEpochMs by remember {
         mutableLongStateOf(0L)
     }
 
-    var showHome by remember {
-        mutableStateOf(true)
-    }
-
+    var showHome by remember { mutableStateOf(true) }
     var selectedTool by remember {
         mutableStateOf("Video Editor")
     }
@@ -153,9 +143,7 @@ fun VideoMasterRoot(
                 activePlan = json.optString(
                     "activePlan",
                     "free"
-                ).ifBlank {
-                    "free"
-                }
+                ).ifBlank { "free" }
 
                 subscriptionExpiryEpochMs = json.optLong(
                     "unlimitedUntilEpochMs",
@@ -225,7 +213,6 @@ fun VideoMasterRoot(
                             },
                             onLogout = {
                                 FirebaseAuthService.signOut()
-
                                 authenticated = false
                                 credits = 5
                                 activePlan = "free"
@@ -246,6 +233,14 @@ fun VideoMasterRoot(
 
                             "DJ Remix Studio" -> {
                                 DJRemixStudioScreen(
+                                    onBack = {
+                                        showHome = true
+                                    }
+                                )
+                            }
+
+                            "Pro Audio Editor" -> {
+                                ProAudioEditorScreen(
                                     onBack = {
                                         showHome = true
                                     }
@@ -315,9 +310,7 @@ fun VideoMasterRoot(
                                         val activity =
                                             context.findActivity()
 
-                                        if (
-                                            FirebaseAuthService.isOwner()
-                                        ) {
+                                        if (FirebaseAuthService.isOwner()) {
                                             Toast.makeText(
                                                 context,
                                                 "Owner को सभी सुविधाएँ मुफ्त हैं।",
@@ -362,9 +355,7 @@ fun VideoMasterRoot(
                                         val activity =
                                             context.findActivity()
 
-                                        if (
-                                            FirebaseAuthService.isOwner()
-                                        ) {
+                                        if (FirebaseAuthService.isOwner()) {
                                             Toast.makeText(
                                                 context,
                                                 "Owner को Unlimited access पहले से है।",
@@ -409,7 +400,6 @@ fun VideoMasterRoot(
                             }
 
                             "Video Editor",
-                            "Pro Audio Editor",
                             "Video Background Remover",
                             "Effects & Filters",
                             "Transitions Studio",
@@ -423,11 +413,9 @@ fun VideoMasterRoot(
                                 EditorScreen(
                                     state = editorState,
                                     vm = vm,
-
                                     onBack = {
                                         showHome = true
                                     },
-
                                     onExport = {
                                         vm.exportToMp4(
                                             context = context,
@@ -489,9 +477,7 @@ private fun VideoMasterHomeScreen(
                 )
             }
 
-            TextButton(
-                onClick = onLogout
-            ) {
+            TextButton(onClick = onLogout) {
                 Text(
                     "Logout",
                     color = Color.White
@@ -617,6 +603,14 @@ private fun StudioFeatureRoute(
         Spacer(Modifier.height(16.dp))
 
         Text(
+            "Welcome to $toolName",
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
             "इस फीचर का वास्तविक module अभी integrate करना बाकी है।",
             color = Color.LightGray
         )
@@ -627,37 +621,16 @@ private fun StudioFeatureRoute(
 private fun FirebaseLoginScreen(
     onLoginSuccess: () -> Unit
 ) {
-    var name by remember {
-        mutableStateOf("")
-    }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
 
-    var email by remember {
-        mutableStateOf("")
-    }
+    var isSignUp by remember { mutableStateOf(false) }
+    var isForgotPassword by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
 
-    var password by remember {
-        mutableStateOf("")
-    }
-
-    var isSignUp by remember {
-        mutableStateOf(false)
-    }
-
-    var isForgotPassword by remember {
-        mutableStateOf(false)
-    }
-
-    var loading by remember {
-        mutableStateOf(false)
-    }
-
-    var message by remember {
-        mutableStateOf("")
-    }
-
-    var isError by remember {
-        mutableStateOf(false)
-    }
+    var message by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -724,13 +697,9 @@ private fun FirebaseLoginScreen(
                     if (isSignUp && !isForgotPassword) {
                         OutlinedTextField(
                             value = name,
-                            onValueChange = {
-                                name = it
-                            },
+                            onValueChange = { name = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = {
-                                Text("Full Name")
-                            },
+                            label = { Text("Full Name") },
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.Person,
@@ -745,13 +714,9 @@ private fun FirebaseLoginScreen(
 
                     OutlinedTextField(
                         value = email,
-                        onValueChange = {
-                            email = it
-                        },
+                        onValueChange = { email = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text("Email Address")
-                        },
+                        label = { Text("Email Address") },
                         leadingIcon = {
                             Icon(
                                 Icons.Default.Email,
@@ -769,13 +734,9 @@ private fun FirebaseLoginScreen(
 
                         OutlinedTextField(
                             value = password,
-                            onValueChange = {
-                                password = it
-                            },
+                            onValueChange = { password = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = {
-                                Text("Password")
-                            },
+                            label = { Text("Password") },
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.Lock,
