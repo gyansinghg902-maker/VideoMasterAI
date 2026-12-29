@@ -7,9 +7,10 @@ import com.djgyansingh.videomasterai.model.AiGenerationMode
 import com.djgyansingh.videomasterai.model.AiGenerationRequest
 import com.djgyansingh.videomasterai.model.AiGenerationResult
 import com.djgyansingh.videomasterai.model.AiGenerationStatus
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.FirebaseApp
 import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -38,8 +39,12 @@ class AiVideoGeneratorEngine(
         private const val STATUS_ENDPOINT =
             "$BASE_URL/api/ai/status/"
 
-        private const val POLL_INTERVAL_MS = 2000L
+        private const val POLL_INTERVAL_MS = 2500L
         private const val MAX_POLL_ATTEMPTS = 300
+        private const val MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+        private val ALLOWED_RATIOS =
+            listOf("16:9", "9:16", "1:1", "4:5")
     }
 
     private val client = OkHttpClient.Builder()
@@ -59,26 +64,21 @@ class AiVideoGeneratorEngine(
         languageCode: String = "hi"
     ): AiGenerationRequest {
 
-        val cleanedPrompt = prompt.trim()
         val safeDuration = durationSeconds.coerceIn(3, 12)
 
         val safeRatio = aspectRatio
-            .takeIf {
-                it in listOf("16:9", "9:16", "1:1", "4:5")
-            } ?: "9:16"
-
-        val safeLang = languageCode.ifBlank { "hi" }
+            .takeIf { it in ALLOWED_RATIOS }
+            ?: "9:16"
 
         return AiGenerationRequest(
             requestId = UUID.randomUUID().toString(),
-            prompt = cleanedPrompt,
+            prompt = prompt.trim().take(2000),
             mode = mode,
-            sourceImageUri = sourceImageUri?.takeIf {
-                it.isNotBlank()
-            },
+            sourceImageUri = sourceImageUri
+                ?.takeIf { it.isNotBlank() },
             aspectRatio = safeRatio,
             durationSeconds = safeDuration,
-            languageCode = safeLang,
+            languageCode = languageCode.ifBlank { "hi" },
             creditCost = calculateCreditCost(
                 mode,
                 safeDuration
@@ -106,6 +106,10 @@ class AiVideoGeneratorEngine(
             return "Prompt cannot be empty."
         }
 
+        if (request.prompt.length > 2000) {
+            return "Prompt cannot exceed 2000 characters."
+        }
+
         if (
             request.mode == AiGenerationMode.IMAGE_TO_VIDEO &&
             request.sourceImageUri.isNullOrBlank()
@@ -117,31 +121,28 @@ class AiVideoGeneratorEngine(
             return "Duration must be between 3 and 12 seconds."
         }
 
-        if (
-            request.aspectRatio !in
-            listOf("16:9", "9:16", "1:1", "4:5")
-        ) {
+        if (request.aspectRatio !in ALLOWED_RATIOS) {
             return "Unsupported aspect ratio."
         }
 
         return null
     }
 
-    private fun firebaseToken(): String {
-        val user = FirebaseAuth.getInstance().currentUser
-            ?: throw IllegalStateException(
-                "Please login before generating video."
-            )
+    private suspend fun firebaseToken(): String =
+        withContext(Dispatchers.IO) {
 
-        val result = Tasks.await(
-            user.getIdToken(false)
-        )
+            val user = FirebaseAuth.getInstance().currentUser
+                ?: throw IllegalStateException(
+                    "Please login before generating video."
+                )
 
-        return result.token
-            ?: throw IllegalStateException(
-                "Firebase authentication token unavailable."
-            )
-    }
+            val result = Tasks.await(user.getIdToken(false))
+
+            result.token
+                ?: throw IllegalStateException(
+                    "Firebase authentication token unavailable."
+                )
+        }
 
     suspend fun generateVideo(
         request: AiGenerationRequest,
@@ -152,7 +153,6 @@ class AiVideoGeneratorEngine(
 
         if (validationError != null) {
             onProgress(0, AiGenerationStatus.FAILED)
-
             return@withContext failedResult(
                 request,
                 validationError
@@ -178,6 +178,8 @@ class AiVideoGeneratorEngine(
                 onProgress = onProgress
             )
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
 
             onProgress(0, AiGenerationStatus.FAILED)
@@ -189,19 +191,14 @@ class AiVideoGeneratorEngine(
         }
     }
 
-    private fun startGeneration(
+    private suspend fun startGeneration(
         request: AiGenerationRequest,
         token: String
-    ): String {
+    ): String = withContext(Dispatchers.IO) {
 
         val builder = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-
-            .addFormDataPart(
-                "prompt",
-                request.prompt
-            )
-
+            .addFormDataPart("prompt", request.prompt)
             .addFormDataPart(
                 "mode",
                 when (request.mode) {
@@ -209,26 +206,20 @@ class AiVideoGeneratorEngine(
                     AiGenerationMode.IMAGE_TO_VIDEO -> "image"
                 }
             )
-
             .addFormDataPart(
                 "duration",
                 request.durationSeconds.toString()
             )
-
             .addFormDataPart(
                 "aspect_ratio",
                 request.aspectRatio
             )
-
-            .addFormDataPart(
-                "resolution",
-                "480p"
-            )
+            .addFormDataPart("resolution", "480p")
 
         if (request.mode == AiGenerationMode.IMAGE_TO_VIDEO) {
 
-            val context =
-                FirebaseApp.getInstance().applicationContext
+            val context = FirebaseApp.getInstance()
+                .applicationContext
 
             val imageUri = Uri.parse(
                 request.sourceImageUri!!
@@ -238,9 +229,22 @@ class AiVideoGeneratorEngine(
                 .getType(imageUri)
                 ?: "image/jpeg"
 
+            if (mimeType !in listOf(
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp"
+                )
+            ) {
+                throw IllegalArgumentException(
+                    "Only JPG, PNG and WEBP images are supported."
+                )
+            }
+
             val imageBytes = context.contentResolver
                 .openInputStream(imageUri)
-                ?.use { it.readBytes() }
+                ?.use { input ->
+                    input.readBytes()
+                }
                 ?: throw IllegalStateException(
                     "Unable to read selected image."
                 )
@@ -251,22 +255,21 @@ class AiVideoGeneratorEngine(
                 )
             }
 
-            if (imageBytes.size > 10 * 1024 * 1024) {
+            if (imageBytes.size > MAX_IMAGE_BYTES) {
                 throw IllegalStateException(
                     "Image must be smaller than 10 MB."
                 )
             }
 
-            val fileName = "source_image." +
-                when (mimeType) {
-                    "image/png" -> "png"
-                    "image/webp" -> "webp"
-                    else -> "jpg"
-                }
+            val extension = when (mimeType) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> "jpg"
+            }
 
             builder.addFormDataPart(
                 "image",
-                fileName,
+                "source_image.$extension",
                 imageBytes.toRequestBody(
                     mimeType.toMediaType()
                 )
@@ -276,22 +279,20 @@ class AiVideoGeneratorEngine(
         val httpRequest = Request.Builder()
             .url(GENERATE_ENDPOINT)
             .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
             .post(builder.build())
             .build()
 
         client.newCall(httpRequest).execute().use { response ->
 
             val body = response.body?.string().orEmpty()
-
-            val json = JSONObject(
-                body.ifBlank { "{}" }
-            )
+            val json = JSONObject(body.ifBlank { "{}" })
 
             if (!response.isSuccessful) {
                 throw IllegalStateException(
                     json.optString(
                         "error",
-                        "Generation request failed: ${response.code}"
+                        "Generation request failed: HTTP ${response.code}"
                     )
                 )
             }
@@ -305,15 +306,15 @@ class AiVideoGeneratorEngine(
                 )
             }
 
-            val id = json.optString("predictionId")
+            val predictionId = json.optString("predictionId")
 
-            if (id.isBlank()) {
+            if (predictionId.isBlank()) {
                 throw IllegalStateException(
                     "Backend did not return prediction ID."
                 )
             }
 
-            id
+            predictionId
         }
     }
 
@@ -330,14 +331,15 @@ class AiVideoGeneratorEngine(
 
             val httpRequest = Request.Builder()
                 .url(
-                    STATUS_ENDPOINT +
-                        Uri.encode(predictionId)
+                    STATUS_ENDPOINT + Uri.encode(predictionId)
                 )
                 .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
                 .get()
                 .build()
 
             val json = withContext(Dispatchers.IO) {
+
                 client.newCall(httpRequest).execute().use { response ->
 
                     val body = response.body?.string().orEmpty()
@@ -350,7 +352,7 @@ class AiVideoGeneratorEngine(
                         throw IllegalStateException(
                             result.optString(
                                 "error",
-                                "Status request failed: ${response.code}"
+                                "Status request failed: HTTP ${response.code}"
                             )
                         )
                     }
@@ -359,16 +361,14 @@ class AiVideoGeneratorEngine(
                 }
             }
 
-            val status = json.optString(
-                "status",
-                "starting"
-            ).lowercase()
-
-            when (status) {
+            when (
+                json.optString("status", "starting").lowercase()
+            ) {
 
                 "starting", "processing" -> {
+
                     val progress = (
-                        20 + (attempt * 60 / MAX_POLL_ATTEMPTS)
+                        20 + attempt * 60 / MAX_POLL_ATTEMPTS
                     ).coerceIn(20, 80)
 
                     onProgress(
@@ -379,9 +379,7 @@ class AiVideoGeneratorEngine(
 
                 "succeeded" -> {
 
-                    val videoUrl = json.optString(
-                        "videoUrl"
-                    )
+                    val videoUrl = json.optString("videoUrl")
 
                     if (
                         !videoUrl.startsWith("https://") &&
@@ -417,15 +415,9 @@ class AiVideoGeneratorEngine(
                         "AI video generation failed."
                     )
 
-                    onProgress(
-                        0,
-                        AiGenerationStatus.FAILED
-                    )
+                    onProgress(0, AiGenerationStatus.FAILED)
 
-                    return failedResult(
-                        request,
-                        error
-                    )
+                    return failedResult(request, error)
                 }
 
                 else -> {
@@ -438,7 +430,7 @@ class AiVideoGeneratorEngine(
         }
 
         throw IllegalStateException(
-            "Generation is taking longer than expected. Check Video History for its final status."
+            "Generation is taking longer than expected. Check Video History before retrying."
         )
     }
 
