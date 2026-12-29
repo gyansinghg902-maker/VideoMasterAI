@@ -34,17 +34,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
 import com.djgyansingh.videomasterai.billing.BillingState
-import com.djgyansingh.videomasterai.ui.billing.BillingAndCreditsScreen
 import com.djgyansingh.videomasterai.export.ExportScreen
 import com.djgyansingh.videomasterai.settings.SettingsScreen
+import com.djgyansingh.videomasterai.ui.billing.BillingAndCreditsScreen
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
-import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.ui.screens.AISongStudioScreen
+import com.djgyansingh.videomasterai.ui.screens.DJRemixStudioScreen
+import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.ui.screens.SocialMediaStudioScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+
+private val Purple = Color(0xFF8B5CF6)
+private val Gold = Color(0xFFD6B66A)
+private val DarkBackground = Color(0xFF100B1D)
+private val PanelBackground = Color(0xFF211832)
 
 private fun Context.findActivity(): Activity? {
     var current: Context? = this
@@ -56,11 +62,6 @@ private fun Context.findActivity(): Activity? {
 
     return current as? Activity
 }
-
-private val Purple = Color(0xFF8B5CF6)
-private val Gold = Color(0xFFD6B66A)
-private val DarkBackground = Color(0xFF100B1D)
-private val PanelBackground = Color(0xFF211832)
 
 private data class StudioTool(
     val name: String,
@@ -125,6 +126,8 @@ fun VideoMasterRoot(
     val editorState by vm.uiState.collectAsState()
 
     fun refreshAccountState() {
+        if (!FirebaseAuthService.isLoggedIn()) return
+
         if (FirebaseAuthService.isOwner()) {
             credits = 0
             activePlan = "owner"
@@ -133,8 +136,14 @@ fun VideoMasterRoot(
         }
 
         BackendApi.get("/api/credits") { response ->
-            runCatching {
+            try {
                 val json = JSONObject(response)
+
+                if (json.has("error")) {
+                    throw IllegalStateException(
+                        json.optString("error")
+                    )
+                }
 
                 credits = json.optInt(
                     "credits",
@@ -144,13 +153,15 @@ fun VideoMasterRoot(
                 activePlan = json.optString(
                     "activePlan",
                     "free"
-                ).ifBlank { "free" }
+                ).ifBlank {
+                    "free"
+                }
 
                 subscriptionExpiryEpochMs = json.optLong(
                     "unlimitedUntilEpochMs",
                     0L
                 )
-            }.onFailure {
+            } catch (_: Exception) {
                 FirebaseAuthService.getUserCredits { result, _ ->
                     credits = result ?: credits
                     activePlan = "free"
@@ -162,9 +173,7 @@ fun VideoMasterRoot(
 
     LaunchedEffect(Unit) {
         vm.attachContextAndLoadPersistedDrafts(context)
-
         delay(1200)
-
         showSplash = false
     }
 
@@ -235,6 +244,14 @@ fun VideoMasterRoot(
                                 )
                             }
 
+                            "DJ Remix Studio" -> {
+                                DJRemixStudioScreen(
+                                    onBack = {
+                                        showHome = true
+                                    }
+                                )
+                            }
+
                             "Export Studio" -> {
                                 ExportScreen(
                                     onBackClick = {
@@ -265,13 +282,19 @@ fun VideoMasterRoot(
                                             subscriptionExpiryEpochMs,
 
                                         activePlanTitle = when (activePlan) {
-                                            "p_200" -> "Unlimited Monthly"
-                                            "p_999" -> "Unlimited Yearly"
+                                            "p_200" ->
+                                                "Unlimited Monthly"
 
-                                            else -> activePlan.takeIf {
-                                                it != "free" &&
-                                                it != "owner"
-                                            }
+                                            "p_999" ->
+                                                "Unlimited Yearly"
+
+                                            "owner" ->
+                                                "Owner Free Unlimited"
+
+                                            else ->
+                                                activePlan.takeIf {
+                                                    it != "free"
+                                                }
                                         }
                                     ),
 
@@ -293,12 +316,20 @@ fun VideoMasterRoot(
                                             context.findActivity()
 
                                         if (
+                                            FirebaseAuthService.isOwner()
+                                        ) {
+                                            Toast.makeText(
+                                                context,
+                                                "Owner को सभी सुविधाएँ मुफ्त हैं।",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else if (
                                             planId.isBlank() ||
                                             activity == null
                                         ) {
                                             Toast.makeText(
                                                 context,
-                                                "Payment screen उपलब्ध नहीं है।",
+                                                "Payment शुरू नहीं हो पाया।",
                                                 Toast.LENGTH_LONG
                                             ).show()
                                         } else {
@@ -332,12 +363,20 @@ fun VideoMasterRoot(
                                             context.findActivity()
 
                                         if (
+                                            FirebaseAuthService.isOwner()
+                                        ) {
+                                            Toast.makeText(
+                                                context,
+                                                "Owner को Unlimited access पहले से है।",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else if (
                                             planId.isBlank() ||
                                             activity == null
                                         ) {
                                             Toast.makeText(
                                                 context,
-                                                "Payment screen उपलब्ध नहीं है।",
+                                                "Payment शुरू नहीं हो पाया।",
                                                 Toast.LENGTH_LONG
                                             ).show()
                                         } else {
@@ -371,7 +410,6 @@ fun VideoMasterRoot(
 
                             "Video Editor",
                             "Pro Audio Editor",
-                            "DJ Remix Studio",
                             "Video Background Remover",
                             "Effects & Filters",
                             "Transitions Studio",
@@ -394,7 +432,8 @@ fun VideoMasterRoot(
                                         vm.exportToMp4(
                                             context = context,
                                             resolution = editorState
-                                                .settings.defaultResolution
+                                                .settings
+                                                .defaultResolution
                                         )
                                     }
                                 )
@@ -501,13 +540,14 @@ private fun VideoMasterHomeScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                bottom = 20.dp
-            ),
+            contentPadding = PaddingValues(bottom = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(studioTools) { tool ->
+            items(
+                items = studioTools,
+                key = { it.name }
+            ) { tool ->
 
                 Card(
                     modifier = Modifier
@@ -561,13 +601,8 @@ private fun StudioFeatureRoute(
             .background(DarkBackground)
             .padding(20.dp)
     ) {
-        TextButton(
-            onClick = onBack
-        ) {
-            Text(
-                "‹ Home",
-                color = Purple
-            )
+        TextButton(onClick = onBack) {
+            Text("‹ Home", color = Purple)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -580,14 +615,6 @@ private fun StudioFeatureRoute(
         )
 
         Spacer(Modifier.height(16.dp))
-
-        Text(
-            "Welcome to $toolName",
-            color = Color.White,
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(Modifier.height(8.dp))
 
         Text(
             "इस फीचर का वास्तविक module अभी integrate करना बाकी है।",
@@ -822,6 +849,7 @@ private fun FirebaseLoginScreen(
 
                             loading = true
                             message = ""
+                            isError = false
 
                             when {
                                 isForgotPassword -> {
@@ -831,7 +859,7 @@ private fun FirebaseLoginScreen(
 
                                         loading = false
                                         isError = !success
-                                        message = result.toString()
+                                        message = result
 
                                         if (success) {
                                             isForgotPassword = false
@@ -848,7 +876,7 @@ private fun FirebaseLoginScreen(
 
                                         loading = false
                                         isError = !success
-                                        message = result.toString()
+                                        message = result
 
                                         if (success) {
                                             onLoginSuccess()
@@ -864,7 +892,7 @@ private fun FirebaseLoginScreen(
 
                                         loading = false
                                         isError = !success
-                                        message = result.toString()
+                                        message = result
 
                                         if (success) {
                                             onLoginSuccess()
