@@ -3,7 +3,11 @@ package com.djgyansingh.videomasterai
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +29,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.djgyansingh.videomasterai.auth.FirebaseAuthService
-import com.djgyansingh.videomasterai.model.ExportResolution
 import com.djgyansingh.videomasterai.ui.components.BrandHeader
 import com.djgyansingh.videomasterai.ui.components.StudioSplashOverlay
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
@@ -33,8 +36,34 @@ import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 
 private val Purple = Color(0xFF8B5CF6)
+private val Gold = Color(0xFFD6B66A)
 private val DarkBackground = Color(0xFF100B1D)
 private val PanelBackground = Color(0xFF211832)
+
+private data class StudioTool(
+    val name: String,
+    val icon: String
+)
+
+private val studioTools = listOf(
+    StudioTool("DJ Remix Studio", "🎧"),
+    StudioTool("Pro Audio Editor", "🎚️"),
+    StudioTool("Video Editor", "🎬"),
+    StudioTool("Video Background Remover", "✂️"),
+    StudioTool("Effects & Filters", "✨"),
+    StudioTool("Transitions Studio", "🔀"),
+    StudioTool("Text & Subtitle Editor", "🔤"),
+    StudioTool("Thumbnail Maker", "🖼️"),
+    StudioTool("Video Compressor", "📦"),
+    StudioTool("Video Converter", "🔄"),
+    StudioTool("Video History", "🕘"),
+    StudioTool("My Projects", "📁"),
+    StudioTool("Export Studio", "📤"),
+    StudioTool("Wallet & Credits", "💳"),
+    StudioTool("Subscription & Plans", "👑"),
+    StudioTool("Settings", "⚙️"),
+    StudioTool("Social Media Title & Hashtag Studio", "#️⃣")
+)
 
 @Composable
 fun VideoMasterRoot(
@@ -50,6 +79,11 @@ fun VideoMasterRoot(
 
     var credits by remember { mutableIntStateOf(5) }
     var activePlan by remember { mutableStateOf("free") }
+
+    var showHome by remember { mutableStateOf(true) }
+    var selectedTool by remember {
+        mutableStateOf("Video Editor")
+    }
 
     val editorState by vm.uiState.collectAsState()
 
@@ -68,9 +102,7 @@ fun VideoMasterRoot(
     }
 
     when {
-        showSplash -> {
-            StudioSplashOverlay()
-        }
+        showSplash -> StudioSplashOverlay()
 
         !authenticated -> {
             FirebaseLoginScreen(
@@ -99,44 +131,186 @@ fun VideoMasterRoot(
                         .padding(padding)
                 ) {
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = 12.dp,
-                                vertical = 6.dp
-                            ),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = {
+                    if (showHome) {
+                        VideoMasterHomeScreen(
+                            credits = credits,
+                            activePlan = activePlan,
+                            onOpen = { tool ->
+                                selectedTool = tool
+                                showHome = false
+                            },
+                            onLogout = {
                                 FirebaseAuthService.signOut()
                                 authenticated = false
                                 credits = 5
                                 activePlan = "free"
                             }
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement =
+                                Arrangement.SpaceBetween,
+                            verticalAlignment =
+                                Alignment.CenterVertically
                         ) {
+                            TextButton(
+                                onClick = {
+                                    showHome = true
+                                }
+                            ) {
+                                Text("‹ Home", color = Purple)
+                            }
+
                             Text(
-                                "Logout",
-                                color = Color.White
+                                selectedTool,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
                             )
                         }
+
+                        EditorScreen(
+                            state = editorState,
+                            vm = vm,
+                            onBack = {
+                                showHome = true
+                            },
+                            onExport = {
+                                vm.exportToMp4(
+                                    context = context,
+                                    resolution = editorState
+                                        .settings.defaultResolution
+                                )
+                            }
+                        )
                     }
+                }
+            }
+        }
+    }
+}
 
-                    EditorScreen(
-                        state = editorState,
-                        vm = vm,
-                        onBack = {},
-                        onExport = {
-                            val resolution =
-                                editorState.settings.defaultResolution
+@Composable
+private fun VideoMasterHomeScreen(
+    credits: Int,
+    activePlan: String,
+    onOpen: (String) -> Unit,
+    onLogout: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .padding(horizontal = 14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    "DJ GYAN SINGH",
+                    color = Gold,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "ALL-IN-ONE PRO STUDIO",
+                    color = Color.LightGray,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
-                            vm.exportToMp4(
-                                context = context,
-                                resolution = resolution
-                            )
-                        }
+            TextButton(onClick = onLogout) {
+                Text("Logout", color = Color.White)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    PanelBackground,
+                    RoundedCornerShape(12.dp)
+                )
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "Credits: $credits",
+                color = Gold,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Plan: $activePlan",
+                color = Color.White
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            "VIDEO MASTER AI",
+            color = Color.White,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold
+        )
+
+        Text(
+            "आपका All-in-One Creative Studio",
+            color = Color.LightGray
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(studioTools) { tool ->
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(116.dp)
+                        .clickable {
+                            onOpen(tool.name)
+                        },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = PanelBackground
+                    ),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 3.dp
                     )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            tool.icon,
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+
+                        Spacer(Modifier.height(7.dp))
+
+                        Text(
+                            tool.name,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             }
         }
@@ -171,7 +345,6 @@ private fun FirebaseLoginScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             Image(
                 painter = painterResource(
                     id = R.drawable.dj_gyan_singh_logo
@@ -208,7 +381,6 @@ private fun FirebaseLoginScreen(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-
                     Text(
                         text = when {
                             isForgotPassword -> "Reset Password"
@@ -284,7 +456,6 @@ private fun FirebaseLoginScreen(
 
                     if (message.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
-
                         Text(
                             text = message,
                             color = if (isError) {
@@ -305,7 +476,9 @@ private fun FirebaseLoginScreen(
                                 return@Button
                             }
 
-                            if (!isForgotPassword && password.isBlank()) {
+                            if (!isForgotPassword &&
+                                password.isBlank()
+                            ) {
                                 message = "Password भरें"
                                 isError = true
                                 return@Button
@@ -384,12 +557,9 @@ private fun FirebaseLoginScreen(
                         } else {
                             Text(
                                 text = when {
-                                    isForgotPassword ->
-                                        "Send Reset Link"
-                                    isSignUp ->
-                                        "Create Account"
-                                    else ->
-                                        "Login"
+                                    isForgotPassword -> "Send Reset Link"
+                                    isSignUp -> "Create Account"
+                                    else -> "Login"
                                 },
                                 fontWeight = FontWeight.Bold
                             )
@@ -414,8 +584,7 @@ private fun FirebaseLoginScreen(
                                 isForgotPassword -> "Back to Login"
                                 isSignUp ->
                                     "Already have an account? Login"
-                                else ->
-                                    "New user? Create Account"
+                                else -> "New user? Create Account"
                             },
                             color = Purple
                         )
