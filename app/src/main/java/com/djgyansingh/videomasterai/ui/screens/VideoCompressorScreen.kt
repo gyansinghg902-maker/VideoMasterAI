@@ -1,10 +1,12 @@
 package com.djgyansingh.videomasterai.ui.screens
 
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,217 +21,212 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import java.util.Locale
 
+private val CompressorBackground = Color(0xFF100B1D)
+private val CompressorCard = Color(0xFF211832)
 private val CompressorPurple = Color(0xFF8B5CF6)
 private val CompressorGold = Color(0xFFD6B66A)
-private val CompressorBackground = Color(0xFF100B1D)
-private val CompressorPanel = Color(0xFF211832)
 
-private data class CompressionPreset(
-    val title: String,
-    val description: String,
-    val width: Int,
-    val height: Int,
-    val bitrateMbps: Float
-)
-
-private val compressionPresets = listOf(
-    CompressionPreset("Small Size", "कम फाइल साइज, सामान्य गुणवत्ता", 854, 480, 1.5f),
-    CompressionPreset("Balanced", "साइज और गुणवत्ता का संतुलन", 1280, 720, 3f),
-    CompressionPreset("High Quality", "बेहतर गुणवत्ता", 1920, 1080, 6f),
-    CompressionPreset("Original 4K", "4K आउटपुट के लिए", 3840, 2160, 16f)
-)
-
-/**
- * Dedicated Video Compressor settings screen.
- *
- * The screen selects a video and prepares compression settings.
- * Connect the selected URI and settings to the app's Media3 export
- * coordinator before enabling a real compression/export operation.
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoCompressorScreen(
-    onBack: () -> Unit
-) {
+fun VideoCompressorScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
-    var selectedPreset by remember { mutableStateOf(1) }
-    var bitrate by remember { mutableFloatStateOf(3f) }
-    var keepAudio by remember { mutableStateOf(true) }
+    var fileName by remember { mutableStateOf("कोई वीडियो चुना नहीं गया") }
+    var durationText by remember { mutableStateOf("--:--") }
+    var quality by remember { mutableFloatStateOf(70f) }
+    var resolution by remember { mutableStateOf("720p") }
 
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) selectedVideo = uri
-    }
-
-    val preset = compressionPresets[selectedPreset]
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CompressorBackground)
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        OutlinedButton(
-            onClick = onBack,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = CompressorPurple)
-        ) {
-            Text("‹ Home")
-        }
-
-        Text(
-            text = "Video Compressor",
-            color = CompressorGold,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "वीडियो का resolution और bitrate चुनकर compression तैयार करें।",
-            color = Color.LightGray,
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = CompressorPanel)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("1. वीडियो चुनें", color = Color.White, fontWeight = FontWeight.Bold)
-                Text(
-                    selectedVideo?.lastPathSegment ?: "अभी कोई वीडियो नहीं चुना गया",
-                    color = if (selectedVideo == null) Color.LightGray else CompressorGold
+        if (uri != null) {
+            selectedVideo = uri
+            fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected video"
+            durationText = try {
+                val retriever = MediaMetadataRetriever()
+                retriever.setDataSource(context, uri)
+                val millis = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull() ?: 0L
+                retriever.release()
+                val totalSeconds = millis / 1000
+                String.format(
+                    Locale.getDefault(),
+                    "%02d:%02d",
+                    totalSeconds / 60,
+                    totalSeconds % 60
                 )
-                Button(
-                    onClick = { picker.launch("video/*") },
-                    colors = ButtonDefaults.buttonColors(containerColor = CompressorPurple)
-                ) {
-                    Text("Choose Video")
-                }
+            } catch (_: Exception) {
+                "--:--"
             }
         }
+    }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = CompressorPanel)
+    Scaffold(
+        containerColor = CompressorBackground,
+        topBar = {
+            TopAppBar(
+                title = { Text("Video Compressor", color = Color.White, fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    Text(
+                        "‹",
+                        color = CompressorGold,
+                        style = MaterialTheme.typography.headlineLarge,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .background(CompressorCard, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp)
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CompressorBackground)
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        // Back action is provided as a separate visible control below.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("2. Compression preset", color = Color.White, fontWeight = FontWeight.Bold)
+            Text(
+                "वीडियो का साइज़ कम करने के लिए फ़ाइल चुनें और आउटपुट सेटिंग तय करें।",
+                color = Color(0xFFCDC5D9)
+            )
 
-                compressionPresets.forEachIndexed { index, item ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CompressorCard),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("SOURCE VIDEO", color = CompressorGold, fontWeight = FontWeight.Bold)
+                    Text(fileName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Duration: $durationText", color = Color(0xFFBDB4CA))
                     OutlinedButton(
-                        onClick = {
-                            selectedPreset = index
-                            bitrate = item.bitrateMbps
-                        },
+                        onClick = { picker.launch(arrayOf("video/*")) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (selectedPreset == index) CompressorGold else Color.White
-                        ),
-                        border = ButtonDefaults.outlinedButtonBorder
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CompressorGold)
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = if (selectedPreset == index) "✓ ${item.title}" else item.title,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "${item.description} • ${item.width}×${item.height}",
-                                color = Color.LightGray,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
+                        Text(if (selectedVideo == null) "वीडियो चुनें" else "दूसरा वीडियो चुनें")
                     }
                 }
             }
-        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = CompressorPanel)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CompressorCard),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("3. Output settings", color = Color.White, fontWeight = FontWeight.Bold)
-                Text(
-                    "Video bitrate: ${"%.1f".format(bitrate)} Mbps",
-                    color = CompressorGold
-                )
-                Slider(
-                    value = bitrate,
-                    onValueChange = { bitrate = it },
-                    valueRange = 0.5f..20f
-                )
-                Text(
-                    "Resolution: ${preset.width} × ${preset.height}",
-                    color = Color.White
-                )
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Keep original audio", color = Color.White)
-                    androidx.compose.material3.Switch(
-                        checked = keepAudio,
-                        onCheckedChange = { keepAudio = it }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("OUTPUT RESOLUTION", color = CompressorGold, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("480p", "720p", "1080p").forEach { option ->
+                            val active = resolution == option
+                            OutlinedButton(
+                                onClick = { resolution = option },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = if (active) Color.White else Color(0xFFBDB4CA),
+                                    containerColor = if (active) CompressorPurple else Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(option) }
+                        }
+                    }
+
+                    Text("QUALITY: ${quality.toInt()}%", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = quality,
+                        onValueChange = { quality = it },
+                        valueRange = 20f..100f,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = CompressorGold,
+                            activeTrackColor = CompressorPurple,
+                            inactiveTrackColor = Color(0xFF51465F)
+                        )
+                    )
+                    Text(
+                        "कम quality से फ़ाइल छोटी हो सकती है; वास्तविक output size source वीडियो पर निर्भर करेगा।",
+                        color = Color(0xFFBDB4CA),
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
-        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF382A18))
-        ) {
-            Text(
-                text = "ध्यान दें: यह स्क्रीन वीडियो और compression settings चुनती है। वास्तविक compressed file बनाने के लिए इसे Media3 Export Coordinator से जोड़ना बाकी है।",
-                color = Color(0xFFFFDFA0),
-                modifier = Modifier.padding(14.dp),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF302238)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "ध्यान दें: इस स्क्रीन में फ़ाइल चयन और compression settings तैयार हैं। वास्तविक वीडियो encoding/export engine अभी connect नहीं है; इसलिए यहाँ कोई compressed फ़ाइल बनाई नहीं जाएगी।",
+                    color = Color(0xFFFFDDA0),
+                    modifier = Modifier.padding(14.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
-        Button(
-            onClick = { /* Connect to Media3 ExportCoordinator before enabling export. */ },
-            enabled = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                disabledContainerColor = Color(0xFF51466A),
-                disabledContentColor = Color.LightGray
-            )
-        ) {
-            Text("Compression Export — engine integration pending")
+            Button(
+                onClick = {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (selectedVideo == null) "पहले वीडियो चुनें।"
+                            else "Compression engine integration बाकी है; अभी export उपलब्ध नहीं है।"
+                        )
+                    }
+                },
+                enabled = selectedVideo != null,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CompressorPurple,
+                    contentColor = Color.White,
+                    disabledContainerColor = Color(0xFF40364C)
+                )
+            ) {
+                Text("Compress Video", fontWeight = FontWeight.Bold)
+            }
+
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = CompressorGold)
+            ) {
+                Text("वापस जाएँ")
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
