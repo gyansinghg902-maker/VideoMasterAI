@@ -52,8 +52,8 @@ import com.djgyansingh.videomasterai.ui.screens.TextSubtitleEditorScreen
 import com.djgyansingh.videomasterai.ui.screens.ThumbnailMakerScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoCompressorScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoConverterScreen
-import com.djgyansingh.videomasterai.ui.screens.VideoHistoryScreen
-import com.djgyansingh.videomasterai.ui.screens.MyProjectsScreen
+import com.djgyansingh.videomasterai.ui.screens.VideoHistoryFeatureScreen
+import com.djgyansingh.videomasterai.ui.screens.MyProjectsFeatureScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -417,8 +417,8 @@ fun VideoMasterRoot(
                             "Thumbnail Maker" -> ThumbnailMakerScreen { showHome = true }
                             "Video Compressor" -> VideoCompressorScreen { showHome = true }
                             "Video Converter" -> VideoConverterScreen { showHome = true }
-                            "Video History" -> VideoHistoryScreen { showHome = true }
-                            "My Projects" -> MyProjectsScreen { showHome = true }
+                            "Video History" -> VideoHistoryFeatureScreen { showHome = true }
+                            "My Projects" -> MyProjectsFeatureScreen { showHome = true }
 
                             else -> {
                                 StudioFeatureRoute(
