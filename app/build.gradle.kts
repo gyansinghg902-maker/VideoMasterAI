@@ -1,4 +1,3 @@
-
 import java.util.Properties
 
 plugins {
@@ -24,7 +23,6 @@ android {
         applicationId = "com.djgyansingh.videomasterai"
         minSdk = 26
         targetSdk = 35
-
         versionCode = 1
         versionName = "1.0.0"
 
@@ -36,7 +34,6 @@ android {
     signingConfigs {
         create("release") {
             val storeFilePath = keystoreProps.getProperty("storeFile")
-
             if (!storeFilePath.isNullOrBlank()) {
                 storeFile = rootProject.file(storeFilePath)
                 storePassword = keystoreProps.getProperty("storePassword", "")
@@ -116,7 +113,6 @@ dependencies {
 
     // AndroidX Media3
     val media3Version = "1.5.1"
-
     implementation("androidx.media3:media3-common:$media3Version")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-transformer:$media3Version")
