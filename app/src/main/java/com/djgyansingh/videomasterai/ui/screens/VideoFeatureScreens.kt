@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.LinearProgressIndicator
 import com.djgyansingh.videomasterai.media.FeatureMediaProcessor
+import com.djgyansingh.videomasterai.history.VideoHistoryStore
 import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,12 +40,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val FeatureBackground = Color(0xFF100B1D)
 private val FeatureCard = Color(0xFF211832)
@@ -241,20 +249,101 @@ private fun FilterChoice(label: String, selected: Boolean, enabled: Boolean, onC
     else OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(label) }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoHistoryFeatureScreen(onBack: () -> Unit) {
-    FeatureWorkspace(
-        title = "Video History",
-        subtitle = "Recent exports and processing records",
-        onBack = onBack,
-        pickerMimeTypes = emptyArray(),
-        settingLabels = listOf("Show records", "Sort order"),
-        choices = listOf(listOf("All", "Completed", "Failed"), listOf("Newest first", "Oldest first")),
-        sliderLabel = "Items per page",
-        switchLabel = "Show completed exports only",
-        actionLabel = "REFRESH HISTORY",
-        pickerEnabled = false
-    )
+    val context = LocalContext.current
+    val records = remember { mutableStateListOf<VideoHistoryStore.Record>() }
+    var filter by remember { mutableStateOf("All") }
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    fun refresh() {
+        records.clear()
+        records.addAll(VideoHistoryStore.getRecords(context))
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+    val visibleRecords = records.filter {
+        filter == "All" || it.status.name.equals(filter, ignoreCase = true)
+    }
+
+    Scaffold(
+        containerColor = FeatureBackground,
+        topBar = {
+            TopAppBar(
+                title = { Text("Video History", color = Color.White) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { refresh() }) { Text("Refresh", color = FeatureGold) }
+                    TextButton(onClick = { if (records.isNotEmpty()) showClearDialog = true }) {
+                        Text("Clear", color = FeatureGold)
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Saved locally on this device", color = Color.LightGray)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Completed", "Failed").forEach { option ->
+                    FilterChoice(option, filter == option, true) { filter = option }
+                }
+            }
+            Text("${visibleRecords.size} record(s)", color = FeatureGold, fontWeight = FontWeight.SemiBold)
+            if (visibleRecords.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = FeatureCard), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("No history yet", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Completed or failed media operations will appear here when connected to the history store.", color = Color.LightGray)
+                    }
+                }
+            } else {
+                visibleRecords.forEach { record ->
+                    Card(colors = CardDefaults.cardColors(containerColor = FeatureCard), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(record.title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text(record.status.name, color = if (record.status == VideoHistoryStore.Status.COMPLETED) FeatureGold else Color(0xFFFF8A80))
+                            }
+                            Text(record.operation, color = Color.LightGray)
+                            Text(SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(record.createdAt)), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                            if (record.outputPath.isNotBlank()) Text(record.outputPath, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            if (record.message.isNotBlank()) Text(record.message, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = {
+                                    VideoHistoryStore.deleteRecord(context, record.id)
+                                    refresh()
+                                }) { Text("Delete", color = FeatureGold) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear video history?") },
+            text = { Text("This removes saved history records. It does not delete exported video files.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    VideoHistoryStore.clear(context)
+                    refresh()
+                    showClearDialog = false
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable
