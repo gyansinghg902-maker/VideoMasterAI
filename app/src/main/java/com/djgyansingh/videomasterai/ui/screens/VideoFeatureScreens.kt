@@ -1,6 +1,11 @@
 package com.djgyansingh.videomasterai.ui.screens
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.LinearProgressIndicator
+import com.djgyansingh.videomasterai.media.FeatureMediaProcessor
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -151,32 +156,89 @@ fun ThumbnailMakerScreen(onBack: () -> Unit) {
 
 @Composable
 fun VideoCompressorScreen(onBack: () -> Unit) {
-    FeatureWorkspace(
-        title = "Video Compressor",
-        subtitle = "Output size and quality controls",
-        onBack = onBack,
-        pickerMimeTypes = arrayOf("video/*"),
-        settingLabels = listOf("Resolution", "Codec", "Quality"),
-        choices = listOf(listOf("Original", "1080p", "720p", "480p"), listOf("H.264", "H.265"), listOf("High", "Balanced", "Small file")),
-        sliderLabel = "Target bitrate",
-        switchLabel = "Preserve audio quality",
-        actionLabel = "CONFIGURE COMPRESSION"
-    )
+    VideoProcessingScreen("Video Compressor", "Compress video to a smaller MP4 file", onBack, false)
 }
 
 @Composable
 fun VideoConverterScreen(onBack: () -> Unit) {
-    FeatureWorkspace(
-        title = "Video Converter",
-        subtitle = "Container, codec and output format",
-        onBack = onBack,
-        pickerMimeTypes = arrayOf("video/*"),
-        settingLabels = listOf("Output format", "Video codec", "Resolution"),
-        choices = listOf(listOf("MP4", "MOV", "MKV", "WEBM"), listOf("H.264", "H.265"), listOf("Original", "1080p", "720p")),
-        sliderLabel = "Output quality",
-        switchLabel = "Keep source frame rate",
-        actionLabel = "CONFIGURE CONVERSION"
-    )
+    VideoProcessingScreen("Video Converter", "Convert a selected video to MP4 / H.264", onBack, true)
+}
+
+@Composable
+private fun VideoProcessingScreen(title: String, subtitle: String, onBack: () -> Unit, isConverter: Boolean) {
+    val context = LocalContext.current
+    var selectedUri by remember(title) { mutableStateOf<Uri?>(null) }
+    var resolution by remember(title) { mutableStateOf(if (isConverter) "1080p" else "720p") }
+    var quality by remember(title) { mutableStateOf(if (isConverter) "High" else "Balanced") }
+    var keepAudio by remember(title) { mutableStateOf(true) }
+    var running by remember(title) { mutableStateOf(false) }
+    var progress by remember(title) { mutableFloatStateOf(0f) }
+    var status by remember(title) { mutableStateOf("वीडियो चुनें और आउटपुट सेटिंग तय करें।") }
+    var outputFile by remember(title) { mutableStateOf<File?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        selectedUri = uri
+        status = if (uri == null) "कोई वीडियो नहीं चुना गया।" else "वीडियो चुना गया। अब प्रक्रिया शुरू करें।"
+    }
+
+    Scaffold(containerColor = FeatureBackground, topBar = {
+        TopAppBar(
+            title = { Column { Text(title, color = Color.White, fontWeight = FontWeight.Bold); Text(subtitle, color = FeatureGold, style = MaterialTheme.typography.labelSmall) } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White) } },
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = FeatureBackground)
+        )
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = FeatureCard)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("SOURCE VIDEO", color = FeatureGold, fontWeight = FontWeight.Bold)
+                    Text(selectedUri?.lastPathSegment ?: "कोई वीडियो चुना नहीं गया", color = Color.White)
+                    Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !running, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = FeaturePurple)) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null); Text("  वीडियो चुनें")
+                    }
+                }
+            }
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = FeatureCard)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("OUTPUT SETTINGS", color = FeatureGold, fontWeight = FontWeight.Bold)
+                    Text("Resolution", color = Color.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("1080p", "720p", "480p").forEach { option -> FilterChoice(option, resolution == option, !running) { resolution = option } } }
+                    Text("Quality", color = Color.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("High", "Balanced", "Small").forEach { option -> FilterChoice(option, quality == option, !running) { quality = option } } }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Keep source audio", color = Color.White); Switch(checked = keepAudio, onCheckedChange = { keepAudio = it }, enabled = !running)
+                    }
+                    Text("Output: MP4 · H.264${if (keepAudio) " · AAC audio" else " · No audio"}", color = FeatureGold, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text(status, color = Color.White)
+            if (running) { LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth()); Text("${(progress * 100).toInt()}%", color = FeatureGold) }
+            Button(enabled = selectedUri != null && !running, onClick = {
+                val source = selectedUri ?: return@Button
+                val (w, h) = when (resolution) { "1080p" -> 1920 to 1080; "480p" -> 854 to 480; else -> 1280 to 720 }
+                val bitrate = when (quality) { "High" -> 8_000_000; "Small" -> 1_500_000; else -> 3_500_000 }
+                running = true; progress = 0.01f; outputFile = null
+                status = if (isConverter) "MP4 conversion शुरू हो रहा है…" else "Compression शुरू हो रही है…"
+                FeatureMediaProcessor.transcode(context, source, FeatureMediaProcessor.Config(w, h, bitrate, keepAudio), object : FeatureMediaProcessor.Callback {
+                    override fun onProgress(percent: Int) { progress = percent.coerceIn(0, 100) / 100f }
+                    override fun onCompleted(file: File) { running = false; progress = 1f; outputFile = file; status = "पूरा हुआ: ${file.name}"; Toast.makeText(context, "वीडियो सेव हो गया", Toast.LENGTH_LONG).show() }
+                    override fun onError(message: String) { running = false; status = "त्रुटि: $message" }
+                })
+            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = FeaturePurple)) {
+                Text(if (isConverter) "CONVERT TO MP4" else "COMPRESS VIDEO", fontWeight = FontWeight.Bold)
+            }
+            if (running) OutlinedButton(onClick = { FeatureMediaProcessor.cancel(); running = false; status = "प्रक्रिया रद्द की गई।" }, modifier = Modifier.fillMaxWidth()) { Text("CANCEL") }
+            outputFile?.let { file ->
+                Text("Saved: ${file.name}", color = FeatureGold)
+                Text("App storage: Movies/VideoMasterAI", color = Color.White, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterChoice(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    if (selected) Button(onClick = onClick, enabled = enabled, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(label) }
+    else OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(label) }
 }
 
 @Composable
