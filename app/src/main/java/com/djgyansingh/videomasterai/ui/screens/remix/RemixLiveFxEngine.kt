@@ -3,150 +3,172 @@ package com.djgyansingh.videomasterai.ui.screens.remix
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 
+/**
+ * Real-time audio effects for one ExoPlayer deck.
+ *
+ * Pass the actual audioSessionId from that deck's ExoPlayer.
+ * Create a separate instance for Deck A and Deck B.
+ */
 class RemixLiveFxEngine(
-    private val audioSessionId: Int
+    audioSessionId: Int
 ) {
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
-    private var virtualizer: Virtualizer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var reverb: PresetReverb? = null
+    private var virtualizer: Virtualizer? = null
 
-    var isInitialized: Boolean = false
-        private set
+    private var released = false
+
+    val isAvailable: Boolean
+        get() = !released &&
+            (equalizer != null ||
+             bassBoost != null ||
+             loudnessEnhancer != null ||
+             reverb != null ||
+             virtualizer != null)
 
     init {
-        initialize()
-    }
-
-    private fun initialize() {
-        if (audioSessionId <= 0) return
+        require(audioSessionId > 0) {
+            "A valid ExoPlayer audioSessionId is required."
+        }
 
         try {
-            equalizer = Equalizer(0, audioSessionId).apply {
-                enabled = true
-            }
-
-            bassBoost = BassBoost(0, audioSessionId).apply {
-                enabled = true
-            }
-
-            virtualizer = Virtualizer(0, audioSessionId).apply {
-                enabled = true
-            }
-
-            reverb = PresetReverb(0, audioSessionId).apply {
-                enabled = false
-            }
-
-            isInitialized = true
-
-        } catch (e: Exception) {
+            equalizer = Equalizer(0, audioSessionId)
+            bassBoost = BassBoost(0, audioSessionId)
+            loudnessEnhancer = LoudnessEnhancer(audioSessionId)
+            reverb = PresetReverb(0, audioSessionId)
+            virtualizer = Virtualizer(0, audioSessionId)
+        } catch (_: Exception) {
             release()
         }
     }
 
-    fun setEnabled(enabled: Boolean) {
-        runCatching {
-            equalizer?.enabled = enabled
-            bassBoost?.enabled = enabled
-            virtualizer?.enabled = enabled
+    /** Bass level: 0..100 */
+    fun setBass(level: Int) {
+        if (released) return
+
+        safely {
+            val effect = bassBoost ?: return@safely
+            if (!effect.getStrengthSupported()) return@safely
+
+            effect.setStrength(level.coerceIn(0, 100) * 10)
+            effect.enabled = level > 0
         }
     }
 
-    fun setBass(amount: Int) {
-        runCatching {
-            bassBoost?.let { effect ->
-                val value = amount.coerceIn(0, 1000)
-                effect.setStrength(value.toShort())
-            }
+    /** Treble level: 0..100 */
+    fun setTreble(level: Int) {
+        if (released) return
+
+        safely {
+            val effect = equalizer ?: return@safely
+            val bandCount = effect.numberOfBands.toInt()
+            if (bandCount <= 0) return@safely
+
+            val range = effect.bandLevelRange
+            val minLevel = range[0].toInt()
+            val maxLevel = range[1].toInt()
+
+            val band = (bandCount - 1).toShort()
+            val normalized = level.coerceIn(0, 100) - 50
+
+            val target = (
+                normalized * maxLevel / 50
+            ).coerceIn(minLevel, maxLevel).toShort()
+
+            effect.setBandLevel(band, target)
+            effect.enabled = level != 50
         }
     }
 
-    fun setVirtualizer(amount: Int) {
-        runCatching {
-            virtualizer?.let { effect ->
-                effect.setStrength(
-                    amount.coerceIn(0, 1000).toShort()
-                )
-            }
+    /** Loudness level: 0..100 */
+    fun setLoudness(level: Int) {
+        if (released) return
+
+        safely {
+            val effect = loudnessEnhancer ?: return@safely
+            val value = level.coerceIn(0, 100)
+
+            effect.setTargetGain(value * 50)
+            effect.enabled = value > 0
         }
     }
 
-    fun setReverbEnabled(enabled: Boolean) {
-        runCatching {
-            reverb?.enabled = enabled
-        }
-    }
+    /** Reverb level: 0..100 */
+    fun setReverb(level: Int) {
+        if (released) return
 
-    fun setReverbPreset(preset: Short) {
-        runCatching {
-            reverb?.let { effect ->
-                val safePreset = preset.coerceIn(
-                    PresetReverb.PRESET_NONE,
-                    PresetReverb.PRESET_PLATE
-                )
-                effect.preset = safePreset
-            }
-        }
-    }
+        safely {
+            val effect = reverb ?: return@safely
+            val value = level.coerceIn(0, 100)
 
-    fun setEqualizerBand(
-        band: Short,
-        level: Short
-    ) {
-        runCatching {
-            equalizer?.let { effect ->
-                val range = effect.bandLevelRange
-                val safeLevel = level.coerceIn(
-                    range[0],
-                    range[1]
-                )
-
-                if (band in 0 until effect.numberOfBands) {
-                    effect.setBandLevel(band, safeLevel)
+            effect.setPreset(
+                when {
+                    value < 20 -> PresetReverb.PRESET_NONE
+                    value < 45 -> PresetReverb.PRESET_SMALLROOM
+                    value < 70 -> PresetReverb.PRESET_MEDIUMROOM
+                    else -> PresetReverb.PRESET_LARGEHALL
                 }
-            }
+            )
+
+            effect.enabled = value > 0
         }
     }
 
-    fun getEqualizerBandCount(): Int {
-        return runCatching {
-            equalizer?.numberOfBands?.toInt() ?: 0
-        }.getOrDefault(0)
+    /** Stereo widening: 0..100 */
+    fun setVirtualizer(level: Int) {
+        if (released) return
+
+        safely {
+            val effect = virtualizer ?: return@safely
+            if (!effect.getStrengthSupported()) return@safely
+
+            val value = level.coerceIn(0, 100)
+            effect.setStrength((value * 10).toShort())
+            effect.enabled = value > 0
+        }
     }
 
-    fun getEqualizerBandLevelRange(): Pair<Short, Short> {
-        return runCatching {
-            val range = equalizer?.bandLevelRange
-            if (range != null && range.size >= 2) {
-                Pair(range[0], range[1])
-            } else {
-                Pair(0, 0)
-            }
-        }.getOrDefault(Pair(0, 0))
+    /** Enable or disable all supported effects. */
+    fun setEnabled(enabled: Boolean) {
+        if (released) return
+
+        safely { equalizer?.enabled = enabled }
+        safely { bassBoost?.enabled = enabled }
+        safely { loudnessEnhancer?.enabled = enabled }
+        safely { reverb?.enabled = enabled }
+        safely { virtualizer?.enabled = enabled }
     }
 
-    fun getCenterFrequency(band: Short): Int {
-        return runCatching {
-            equalizer?.getCenterFreq(band)?.div(1000) ?: 0
-        }.getOrDefault(0)
-    }
-
+    /** Release every Android AudioEffect instance. */
     fun release() {
-        runCatching { equalizer?.release() }
-        runCatching { bassBoost?.release() }
-        runCatching { virtualizer?.release() }
-        runCatching { reverb?.release() }
+        if (released) return
+        released = true
+
+        safely { equalizer?.release() }
+        safely { bassBoost?.release() }
+        safely { loudnessEnhancer?.release() }
+        safely { reverb?.release() }
+        safely { virtualizer?.release() }
 
         equalizer = null
         bassBoost = null
-        virtualizer = null
+        loudnessEnhancer = null
         reverb = null
+        virtualizer = null
+    }
 
-        isInitialized = false
+    private inline fun safely(action: () -> Unit) {
+        try {
+            action()
+        } catch (_: Exception) {
+            // AudioEffect support differs between Android devices.
+        }
     }
 }
