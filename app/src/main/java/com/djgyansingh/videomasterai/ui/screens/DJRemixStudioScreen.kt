@@ -43,11 +43,11 @@ fun DJRemixStudioScreen(
 ) {
     val context = LocalContext.current
 
-    val deckA = remember {
+    val deckA = remember(context) {
         ExoPlayer.Builder(context).build()
     }
 
-    val deckB = remember {
+    val deckB = remember(context) {
         ExoPlayer.Builder(context).build()
     }
 
@@ -104,27 +104,27 @@ fun DJRemixStudioScreen(
         try {
             val name = getRemixFileName(context, uri)
 
-            player.stop()
-            player.clearMediaItems()
-            player.setMediaItem(MediaItem.fromUri(uri))
-            player.prepare()
-            player.playWhenReady = false
-
             if (isDeckA) {
-                trackA = name
-                errorA = ""
                 readyA = false
+                errorA = ""
+                trackA = name
                 positionA = 0L
                 durationA = 0L
                 seekA = 0f
             } else {
-                trackB = name
-                errorB = ""
                 readyB = false
+                errorB = ""
+                trackB = name
                 positionB = 0L
                 durationB = 0L
                 seekB = 0f
             }
+
+            player.stop()
+            player.clearMediaItems()
+            player.setMediaItem(MediaItem.fromUri(uri))
+            player.playWhenReady = false
+            player.prepare()
 
         } catch (e: Exception) {
             if (isDeckA) {
@@ -170,14 +170,25 @@ fun DJRemixStudioScreen(
         val listenerA = object : Player.Listener {
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    readyA = true
-                    durationA = deckA.duration
-                        .takeIf { it > 0L } ?: 0L
-                }
+                when (state) {
+                    Player.STATE_READY -> {
+                        readyA = true
+                        durationA = deckA.duration
+                            .takeIf { it > 0L } ?: 0L
+                    }
 
-                if (state == Player.STATE_ENDED) {
-                    positionA = 0L
+                    Player.STATE_BUFFERING -> {
+                        readyA = false
+                    }
+
+                    Player.STATE_ENDED -> {
+                        positionA = 0L
+                        seekA = 0f
+                    }
+
+                    Player.STATE_IDLE -> {
+                        readyA = false
+                    }
                 }
             }
 
@@ -192,14 +203,25 @@ fun DJRemixStudioScreen(
         val listenerB = object : Player.Listener {
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    readyB = true
-                    durationB = deckB.duration
-                        .takeIf { it > 0L } ?: 0L
-                }
+                when (state) {
+                    Player.STATE_READY -> {
+                        readyB = true
+                        durationB = deckB.duration
+                            .takeIf { it > 0L } ?: 0L
+                    }
 
-                if (state == Player.STATE_ENDED) {
-                    positionB = 0L
+                    Player.STATE_BUFFERING -> {
+                        readyB = false
+                    }
+
+                    Player.STATE_ENDED -> {
+                        positionB = 0L
+                        seekB = 0f
+                    }
+
+                    Player.STATE_IDLE -> {
+                        readyB = false
+                    }
                 }
             }
 
@@ -224,7 +246,6 @@ fun DJRemixStudioScreen(
 
     LaunchedEffect(deckA, deckB) {
         while (true) {
-
             if (!seekingA && readyA) {
                 positionA = deckA.currentPosition.coerceAtLeast(0L)
                 seekA = positionA.toFloat()
@@ -266,6 +287,15 @@ fun DJRemixStudioScreen(
             Toast.makeText(
                 context,
                 "BPM 40 से 240 के बीच डालें।",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        if (!readyB) {
+            Toast.makeText(
+                context,
+                "पहले Deck B में audio load करें।",
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -584,8 +614,16 @@ private fun RemixDeckCard(
 
         Text(trackName, color = RemixText)
 
+        Text(
+            if (isReady) "READY" else "NOT READY",
+            color = if (isReady) RemixGold else Color.LightGray
+        )
+
         if (error.isNotBlank()) {
-            Text(error, color = Color(0xFFFF7777))
+            Text(
+                error,
+                color = Color(0xFFFF7777)
+            )
         }
 
         Button(
@@ -603,7 +641,9 @@ private fun RemixDeckCard(
             color = RemixText
         )
 
-        val safeDuration = duration.coerceAtLeast(1L).toFloat()
+        val safeDuration = duration
+            .coerceAtLeast(1L)
+            .toFloat()
 
         Slider(
             value = sliderPosition.coerceIn(0f, safeDuration),
