@@ -44,6 +44,16 @@ import com.djgyansingh.videomasterai.ui.screens.DJRemixStudioScreen
 import com.djgyansingh.videomasterai.ui.screens.EditorScreen
 import com.djgyansingh.videomasterai.ui.screens.ProAudioEditorScreen
 import com.djgyansingh.videomasterai.ui.screens.SocialMediaStudioScreen
+import com.djgyansingh.videomasterai.ui.screens.VideoEditorFeatureScreen
+import com.djgyansingh.videomasterai.ui.screens.VideoBackgroundRemoverScreen
+import com.djgyansingh.videomasterai.ui.screens.EffectsFiltersScreen
+import com.djgyansingh.videomasterai.ui.screens.TransitionsStudioScreen
+import com.djgyansingh.videomasterai.ui.screens.TextSubtitleEditorScreen
+import com.djgyansingh.videomasterai.ui.screens.ThumbnailMakerScreen
+import com.djgyansingh.videomasterai.ui.screens.VideoCompressorScreen
+import com.djgyansingh.videomasterai.ui.screens.VideoConverterScreen
+import com.djgyansingh.videomasterai.ui.screens.VideoHistoryScreen
+import com.djgyansingh.videomasterai.ui.screens.MyProjectsScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -399,33 +409,16 @@ fun VideoMasterRoot(
                                 )
                             }
 
-                            "Video Editor",
-                            "Video Background Remover",
-                            "Effects & Filters",
-                            "Transitions Studio",
-                            "Text & Subtitle Editor",
-                            "Thumbnail Maker",
-                            "Video Compressor",
-                            "Video Converter",
-                            "Video History",
-                            "My Projects" -> {
-
-                                EditorScreen(
-                                    state = editorState,
-                                    vm = vm,
-                                    onBack = {
-                                        showHome = true
-                                    },
-                                    onExport = {
-                                        vm.exportToMp4(
-                                            context = context,
-                                            resolution = editorState
-                                                .settings
-                                                .defaultResolution
-                                        )
-                                    }
-                                )
-                            }
+                            "Video Editor" -> VideoEditorFeatureScreen { showHome = true }
+                            "Video Background Remover" -> VideoBackgroundRemoverScreen { showHome = true }
+                            "Effects & Filters" -> EffectsFiltersScreen { showHome = true }
+                            "Transitions Studio" -> TransitionsStudioScreen { showHome = true }
+                            "Text & Subtitle Editor" -> TextSubtitleEditorScreen { showHome = true }
+                            "Thumbnail Maker" -> ThumbnailMakerScreen { showHome = true }
+                            "Video Compressor" -> VideoCompressorScreen { showHome = true }
+                            "Video Converter" -> VideoConverterScreen { showHome = true }
+                            "Video History" -> VideoHistoryScreen { showHome = true }
+                            "My Projects" -> MyProjectsScreen { showHome = true }
 
                             else -> {
                                 StudioFeatureRoute(
