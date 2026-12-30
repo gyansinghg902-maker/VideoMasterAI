@@ -49,7 +49,7 @@ import com.djgyansingh.videomasterai.ui.screens.VideoBackgroundRemoverScreen
 import com.djgyansingh.videomasterai.ui.screens.EffectsFiltersScreen
 import com.djgyansingh.videomasterai.ui.screens.TransitionsStudioScreen
 import com.djgyansingh.videomasterai.ui.screens.TextSubtitleEditorScreen
-import com.djgyansingh.videomasterai.ui.screens.ThumbnailMakerScreen
+import com.djgyansingh.videomasterai.ui.screens.ThumbnailMakerFeatureScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoCompressorScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoConverterScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoHistoryFeatureScreen
@@ -414,7 +414,7 @@ fun VideoMasterRoot(
                             "Effects & Filters" -> EffectsFiltersScreen { showHome = true }
                             "Transitions Studio" -> TransitionsStudioScreen { showHome = true }
                             "Text & Subtitle Editor" -> TextSubtitleEditorScreen { showHome = true }
-                            "Thumbnail Maker" -> ThumbnailMakerScreen { showHome = true }
+                            "Thumbnail Maker" -> ThumbnailMakerFeatureScreen(onBack = { showHome = true })
                             "Video Compressor" -> VideoCompressorScreen { showHome = true }
                             "Video Converter" -> VideoConverterScreen { showHome = true }
                             "Video History" -> VideoHistoryFeatureScreen { showHome = true }
