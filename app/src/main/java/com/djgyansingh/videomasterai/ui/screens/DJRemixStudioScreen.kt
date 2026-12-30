@@ -58,7 +58,6 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
         ExoPlayer.Builder(appContext).build()
     }
 
-    // Separate FX engine for each deck.
     val deckAFx = remember(deckA) {
         RemixLiveFxEngine(deckA.audioSessionId)
     }
@@ -102,10 +101,25 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
     var seekingA by remember { mutableStateOf(false) }
     var seekingB by remember { mutableStateOf(false) }
 
-    // Equal-power crossfader.
+    // Deck A FX states
+    var fxEnabledA by remember { mutableStateOf(true) }
+    var bassA by remember { mutableFloatStateOf(0f) }
+    var trebleA by remember { mutableFloatStateOf(50f) }
+    var loudnessA by remember { mutableFloatStateOf(0f) }
+    var reverbA by remember { mutableFloatStateOf(0f) }
+    var virtualizerA by remember { mutableFloatStateOf(0f) }
+
+    // Deck B FX states
+    var fxEnabledB by remember { mutableStateOf(true) }
+    var bassB by remember { mutableFloatStateOf(0f) }
+    var trebleB by remember { mutableFloatStateOf(50f) }
+    var loudnessB by remember { mutableFloatStateOf(0f) }
+    var reverbB by remember { mutableFloatStateOf(0f) }
+    var virtualizerB by remember { mutableFloatStateOf(0f) }
+
     fun updateVolumes() {
-        val normalized = ((crossfader + 1f) / 2f)
-            .coerceIn(0f, 1f)
+        val normalized =
+            ((crossfader + 1f) / 2f).coerceIn(0f, 1f)
 
         val angle = normalized * (PI.toFloat() / 2f)
 
@@ -159,7 +173,7 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
     }
 
     val pickerA = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let {
             runCatching {
@@ -168,13 +182,12 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-
             loadTrack(deckA, it, true)
         }
     }
 
     val pickerB = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let {
             runCatching {
@@ -183,12 +196,10 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-
             loadTrack(deckB, it, false)
         }
     }
 
-    // Player listeners and cleanup.
     DisposableEffect(deckA, deckB) {
 
         val listenerA = object : Player.Listener {
@@ -252,7 +263,6 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
             deckA.removeListener(listenerA)
             deckB.removeListener(listenerB)
 
-            // Release FX before releasing their player sessions.
             runCatching { deckAFx.release() }
             runCatching { deckBFx.release() }
 
@@ -261,10 +271,8 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
         }
     }
 
-    // Update playback positions.
     LaunchedEffect(deckA, deckB) {
         while (true) {
-
             if (!seekingA && readyA) {
                 positionA = deckA.currentPosition.coerceAtLeast(0L)
                 seekA = positionA.toFloat()
@@ -279,15 +287,41 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
         }
     }
 
-    // Apply crossfader and volume changes.
     LaunchedEffect(crossfader, volumeA, volumeB) {
         updateVolumes()
     }
 
-    fun playDeck(
-        player: ExoPlayer,
-        ready: Boolean
+    // Apply Deck A FX
+    LaunchedEffect(
+        fxEnabledA, bassA, trebleA,
+        loudnessA, reverbA, virtualizerA
     ) {
+        deckAFx.setEnabled(fxEnabledA)
+        if (fxEnabledA) {
+            deckAFx.setBass(bassA.toInt())
+            deckAFx.setTreble(trebleA.toInt())
+            deckAFx.setLoudness(loudnessA.toInt())
+            deckAFx.setReverb(reverbA.toInt())
+            deckAFx.setVirtualizer(virtualizerA.toInt())
+        }
+    }
+
+    // Apply Deck B FX
+    LaunchedEffect(
+        fxEnabledB, bassB, trebleB,
+        loudnessB, reverbB, virtualizerB
+    ) {
+        deckBFx.setEnabled(fxEnabledB)
+        if (fxEnabledB) {
+            deckBFx.setBass(bassB.toInt())
+            deckBFx.setTreble(trebleB.toInt())
+            deckBFx.setLoudness(loudnessB.toInt())
+            deckBFx.setReverb(reverbB.toInt())
+            deckBFx.setVirtualizer(virtualizerB.toInt())
+        }
+    }
+
+    fun playDeck(player: ExoPlayer, ready: Boolean) {
         if (!ready) return
 
         if (player.playbackState == Player.STATE_ENDED) {
@@ -364,11 +398,10 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
         )
 
         Text(
-            "DUAL DECK • MIXER • BPM",
+            "DUAL DECK • MIXER • BPM • LIVE FX",
             color = RemixGold
         )
 
-        // DECK A
         RemixDeckCard(
             title = "DECK A",
             trackName = trackA,
@@ -382,15 +415,9 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
             onSeeking = { seekingA = it },
             onSeekPosition = { seekA = it },
             onVolumeChange = { volumeA = it },
-            onLoad = {
-                pickerA.launch(arrayOf("audio/*"))
-            },
-            onPlay = {
-                playDeck(deckA, readyA)
-            },
-            onPause = {
-                deckA.pause()
-            },
+            onLoad = { pickerA.launch(arrayOf("audio/*")) },
+            onPlay = { playDeck(deckA, readyA) },
+            onPause = { deckA.pause() },
             onStop = {
                 deckA.pause()
                 deckA.seekTo(0L)
@@ -401,7 +428,6 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
             }
         )
 
-        // DECK B
         RemixDeckCard(
             title = "DECK B",
             trackName = trackB,
@@ -415,15 +441,9 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
             onSeeking = { seekingB = it },
             onSeekPosition = { seekB = it },
             onVolumeChange = { volumeB = it },
-            onLoad = {
-                pickerB.launch(arrayOf("audio/*"))
-            },
-            onPlay = {
-                playDeck(deckB, readyB)
-            },
-            onPause = {
-                deckB.pause()
-            },
+            onLoad = { pickerB.launch(arrayOf("audio/*")) },
+            onPlay = { playDeck(deckB, readyB) },
+            onPause = { deckB.pause() },
             onStop = {
                 deckB.pause()
                 deckB.seekTo(0L)
@@ -434,7 +454,6 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
             }
         )
 
-        // CROSSFADER
         RemixPanelCard("CROSSFADER") {
 
             Text(
@@ -448,9 +467,7 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
 
             Slider(
                 value = crossfader,
-                onValueChange = {
-                    crossfader = it
-                },
+                onValueChange = { crossfader = it },
                 valueRange = -1f..1f
             )
 
@@ -458,9 +475,7 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
 
             Slider(
                 value = volumeA,
-                onValueChange = {
-                    volumeA = it
-                },
+                onValueChange = { volumeA = it },
                 valueRange = 0f..1f
             )
 
@@ -468,14 +483,11 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
 
             Slider(
                 value = volumeB,
-                onValueChange = {
-                    volumeB = it
-                },
+                onValueChange = { volumeB = it },
                 valueRange = 0f..1f
             )
         }
 
-        // BPM / BEAT MATCH
         RemixPanelCard("BPM / BEAT MATCH") {
 
             OutlinedTextField(
@@ -483,9 +495,7 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
                 onValueChange = {
                     masterBpm = it.filter(Char::isDigit).take(3)
                 },
-                label = {
-                    Text("Master BPM")
-                },
+                label = { Text("Master BPM") },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number
                 ),
@@ -498,9 +508,7 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
                 onValueChange = {
                     deckBBpm = it.filter(Char::isDigit).take(3)
                 },
-                label = {
-                    Text("Deck B BPM")
-                },
+                label = { Text("Deck B BPM") },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number
                 ),
@@ -537,43 +545,49 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
                     deckBSpeed = 1f
                 }
             ) {
-                Text(
-                    "RESET BOTH SPEEDS",
-                    color = RemixGold
-                )
+                Text("RESET BOTH SPEEDS", color = RemixGold)
             }
         }
 
-        // LIVE FX
-        RemixPanelCard("LIVE FX") {
+        // REAL LIVE FX CONTROLS
+        RemixPanelCard("LIVE FX • DECK A") {
 
-            Text("Deck A FX", color = RemixGold)
-
-            Text(
-                "Deck A FX engine attached",
-                color = RemixText
-            )
-
-            Divider(color = RemixGold.copy(alpha = 0.3f))
-
-            Text("Deck B FX", color = RemixGold)
-
-            Text(
-                "Deck B FX engine attached",
-                color = RemixText
-            )
-
-            Text(
-                "Device support may vary. FX controls must be connected to the actual setters in RemixLiveFxEngine.",
-                color = Color.LightGray,
-                style = MaterialTheme.typography.bodySmall
+            FxControls(
+                enabled = fxEnabledA,
+                onEnabledChange = { fxEnabledA = it },
+                bass = bassA,
+                onBassChange = { bassA = it },
+                treble = trebleA,
+                onTrebleChange = { trebleA = it },
+                loudness = loudnessA,
+                onLoudnessChange = { loudnessA = it },
+                reverb = reverbA,
+                onReverbChange = { reverbA = it },
+                virtualizer = virtualizerA,
+                onVirtualizerChange = { virtualizerA = it }
             )
         }
 
-        // AUDIO RECORDING
+        RemixPanelCard("LIVE FX • DECK B") {
+
+            FxControls(
+                enabled = fxEnabledB,
+                onEnabledChange = { fxEnabledB = it },
+                bass = bassB,
+                onBassChange = { bassB = it },
+                treble = trebleB,
+                onTrebleChange = { trebleB = it },
+                loudness = loudnessB,
+                onLoudnessChange = { loudnessB = it },
+                reverb = reverbB,
+                onReverbChange = { reverbB = it },
+                virtualizer = virtualizerB,
+                onVirtualizerChange = { virtualizerB = it }
+            )
+        }
+
         RemixRecordingControls()
 
-        // MASTER CONTROLS
         RemixPanelCard("MASTER CONTROLS") {
 
             Row(
@@ -620,7 +634,6 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
 
                     positionA = 0L
                     positionB = 0L
-
                     seekA = 0f
                     seekB = 0f
 
@@ -639,6 +652,61 @@ fun DJRemixStudioScreen(onBack: () -> Unit = {}) {
             }
         }
     }
+}
+
+@Composable
+private fun FxControls(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    bass: Float,
+    onBassChange: (Float) -> Unit,
+    treble: Float,
+    onTrebleChange: (Float) -> Unit,
+    loudness: Float,
+    onLoudnessChange: (Float) -> Unit,
+    reverb: Float,
+    onReverbChange: (Float) -> Unit,
+    virtualizer: Float,
+    onVirtualizerChange: (Float) -> Unit
+) {
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text("EFFECTS", color = RemixText)
+
+        Switch(
+            checked = enabled,
+            onCheckedChange = onEnabledChange
+        )
+    }
+
+    FxSlider("BASS BOOST", bass, onBassChange, enabled)
+    FxSlider("TREBLE", treble, onTrebleChange, enabled)
+    FxSlider("LOUDNESS", loudness, onLoudnessChange, enabled)
+    FxSlider("REVERB", reverb, onReverbChange, enabled)
+    FxSlider("STEREO WIDTH", virtualizer, onVirtualizerChange, enabled)
+}
+
+@Composable
+private fun FxSlider(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    enabled: Boolean
+) {
+    Text(
+        "$title • ${value.toInt()}%",
+        color = RemixText
+    )
+
+    Slider(
+        value = value.coerceIn(0f, 100f),
+        onValueChange = onValueChange,
+        valueRange = 0f..100f,
+        enabled = enabled
+    )
 }
 
 @Composable
@@ -672,10 +740,7 @@ private fun RemixDeckCard(
 
     RemixPanelCard(title) {
 
-        Text(
-            trackName,
-            color = RemixText
-        )
+        Text(trackName, color = RemixText)
 
         Text(
             if (isReady) "READY" else "NOT READY",
@@ -683,10 +748,7 @@ private fun RemixDeckCard(
         )
 
         if (error.isNotBlank()) {
-            Text(
-                error,
-                color = Color(0xFFFF7777)
-            )
+            Text(error, color = Color(0xFFFF7777))
         }
 
         Button(
@@ -701,8 +763,7 @@ private fun RemixDeckCard(
             color = RemixText
         )
 
-        val safeDuration =
-            duration.coerceAtLeast(1L).toFloat()
+        val safeDuration = duration.coerceAtLeast(1L).toFloat()
 
         Slider(
             value = sliderPosition.coerceIn(0f, safeDuration),
@@ -819,10 +880,7 @@ private fun RemixRecordingControls() {
                 context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
                     ?: context.filesDir
 
-            val musicDir = File(
-                baseDir,
-                "DJRemixRecordings"
-            )
+            val musicDir = File(baseDir, "DJRemixRecordings")
 
             if (!musicDir.exists() && !musicDir.mkdirs()) {
                 error("Recording folder could not be created")
@@ -834,7 +892,6 @@ private fun RemixRecordingControls() {
             )
 
             val newRecorder = RemixAudioRecorder(output)
-
             newRecorder.start()
 
             recorder = newRecorder
@@ -848,7 +905,6 @@ private fun RemixRecordingControls() {
             ).show()
 
         } catch (e: Exception) {
-
             recorder?.release()
             recorder = null
             isRecording = false
@@ -861,21 +917,20 @@ private fun RemixRecordingControls() {
         }
     }
 
-    val permissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { granted ->
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
 
-            if (granted) {
-                startRecording()
-            } else {
-                Toast.makeText(
-                    context,
-                    "Microphone permission required",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+        if (granted) {
+            startRecording()
+        } else {
+            Toast.makeText(
+                context,
+                "Microphone permission required",
+                Toast.LENGTH_LONG
+            ).show()
         }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -950,7 +1005,6 @@ private fun RemixRecordingControls() {
                         }
 
                     } catch (e: Exception) {
-
                         recorder?.release()
                         recorder = null
                         isRecording = false
