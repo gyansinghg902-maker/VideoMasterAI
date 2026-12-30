@@ -51,6 +51,16 @@ fun DJRemixStudioScreen(
         ExoPlayer.Builder(context).build()
     }
 
+    // Separate FX engines for each deck.
+    // Requires RemixLiveFxEngine.kt in the remix package.
+    val deckAFx = remember(deckA) {
+        RemixLiveFxEngine(deckA.audioSessionId)
+    }
+
+    val deckBFx = remember(deckB) {
+        RemixLiveFxEngine(deckB.audioSessionId)
+    }
+
     var trackA by remember { mutableStateOf("No track selected") }
     var trackB by remember { mutableStateOf("No track selected") }
 
@@ -59,6 +69,9 @@ fun DJRemixStudioScreen(
 
     var readyA by remember { mutableStateOf(false) }
     var readyB by remember { mutableStateOf(false) }
+
+    var isPlayingA by remember { mutableStateOf(false) }
+    var isPlayingB by remember { mutableStateOf(false) }
 
     var positionA by remember { mutableLongStateOf(0L) }
     var positionB by remember { mutableLongStateOf(0L) }
@@ -84,28 +97,20 @@ fun DJRemixStudioScreen(
     var seekingB by remember { mutableStateOf(false) }
 
     fun updateVolumes() {
-        val normalized = ((crossfader + 1f) / 2f)
-            .coerceIn(0f, 1f)
-
+        val normalized = ((crossfader + 1f) / 2f).coerceIn(0f, 1f)
         val angle = normalized * (PI.toFloat() / 2f)
 
-        val gainA = cos(angle).coerceAtLeast(0f)
-        val gainB = sin(angle).coerceAtLeast(0f)
-
-        deckA.volume = (volumeA * gainA).coerceIn(0f, 1f)
-        deckB.volume = (volumeB * gainB).coerceIn(0f, 1f)
+        deckA.volume = (volumeA * cos(angle)).coerceIn(0f, 1f)
+        deckB.volume = (volumeB * sin(angle)).coerceIn(0f, 1f)
     }
 
-    fun loadTrack(
-        player: ExoPlayer,
-        uri: Uri,
-        isDeckA: Boolean
-    ) {
+    fun loadTrack(player: ExoPlayer, uri: Uri, isDeckA: Boolean) {
         try {
             val name = getRemixFileName(context, uri)
 
             if (isDeckA) {
                 readyA = false
+                isPlayingA = false
                 errorA = ""
                 trackA = name
                 positionA = 0L
@@ -113,6 +118,7 @@ fun DJRemixStudioScreen(
                 seekA = 0f
             } else {
                 readyB = false
+                isPlayingB = false
                 errorB = ""
                 trackB = name
                 positionB = 0L
@@ -120,6 +126,7 @@ fun DJRemixStudioScreen(
                 seekB = 0f
             }
 
+            player.pause()
             player.stop()
             player.clearMediaItems()
             player.setMediaItem(MediaItem.fromUri(uri))
@@ -165,70 +172,64 @@ fun DJRemixStudioScreen(
         }
     }
 
-    DisposableEffect(deckA, deckB) {
+    DisposableEffect(deckA, deckB, deckAFx, deckBFx) {
 
         val listenerA = object : Player.Listener {
-
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> {
                         readyA = true
-                        durationA = deckA.duration
-                            .takeIf { it > 0L } ?: 0L
+                        durationA = deckA.duration.takeIf { it > 0L } ?: 0L
                     }
-
-                    Player.STATE_BUFFERING -> {
-                        readyA = false
-                    }
-
+                    Player.STATE_BUFFERING -> readyA = false
                     Player.STATE_ENDED -> {
                         positionA = 0L
                         seekA = 0f
+                        isPlayingA = false
                     }
-
-                    Player.STATE_IDLE -> {
-                        readyA = false
-                    }
+                    Player.STATE_IDLE -> readyA = false
                 }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                isPlayingA = isPlaying
             }
 
             override fun onPlayerError(
                 error: androidx.media3.common.PlaybackException
             ) {
                 readyA = false
+                isPlayingA = false
                 errorA = error.message ?: "Deck A playback error"
             }
         }
 
         val listenerB = object : Player.Listener {
-
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> {
                         readyB = true
-                        durationB = deckB.duration
-                            .takeIf { it > 0L } ?: 0L
+                        durationB = deckB.duration.takeIf { it > 0L } ?: 0L
                     }
-
-                    Player.STATE_BUFFERING -> {
-                        readyB = false
-                    }
-
+                    Player.STATE_BUFFERING -> readyB = false
                     Player.STATE_ENDED -> {
                         positionB = 0L
                         seekB = 0f
+                        isPlayingB = false
                     }
-
-                    Player.STATE_IDLE -> {
-                        readyB = false
-                    }
+                    Player.STATE_IDLE -> readyB = false
                 }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                isPlayingB = isPlaying
             }
 
             override fun onPlayerError(
                 error: androidx.media3.common.PlaybackException
             ) {
                 readyB = false
+                isPlayingB = false
                 errorB = error.message ?: "Deck B playback error"
             }
         }
@@ -239,6 +240,10 @@ fun DJRemixStudioScreen(
         onDispose {
             deckA.removeListener(listenerA)
             deckB.removeListener(listenerB)
+
+            deckAFx.release()
+            deckBFx.release()
+
             deckA.release()
             deckB.release()
         }
@@ -270,7 +275,6 @@ fun DJRemixStudioScreen(
         if (player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0L)
         }
-
         player.play()
     }
 
@@ -278,11 +282,8 @@ fun DJRemixStudioScreen(
         val master = masterBpm.toFloatOrNull()
         val source = deckBBpm.toFloatOrNull()
 
-        if (
-            master == null ||
-            source == null ||
-            master !in 40f..240f ||
-            source !in 40f..240f
+        if (master == null || source == null ||
+            master !in 40f..240f || source !in 40f..240f
         ) {
             Toast.makeText(
                 context,
@@ -302,15 +303,8 @@ fun DJRemixStudioScreen(
         }
 
         val speed = (master / source).coerceIn(0.5f, 2f)
-
         deckB.playbackParameters = PlaybackParameters(speed, 1f)
         deckBSpeed = speed
-
-        Toast.makeText(
-            context,
-            "Deck B: ${"%.2f".format(speed)}x",
-            Toast.LENGTH_SHORT
-        ).show()
     }
 
     Column(
@@ -321,7 +315,6 @@ fun DJRemixStudioScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -330,11 +323,7 @@ fun DJRemixStudioScreen(
                 Text("‹ HOME", color = RemixPurple)
             }
 
-            Text(
-                "DJ GYAN SINGH",
-                color = RemixGold,
-                fontWeight = FontWeight.Bold
-            )
+            Text("DJ GYAN SINGH", color = RemixGold, fontWeight = FontWeight.Bold)
         }
 
         Text(
@@ -344,16 +333,13 @@ fun DJRemixStudioScreen(
             fontWeight = FontWeight.ExtraBold
         )
 
-        Text(
-            "DUAL DECK • MIXER • BPM",
-            color = RemixGold
-        )
+        Text("DUAL DECK • MIXER • BPM", color = RemixGold)
 
         RemixDeckCard(
             title = "DECK A",
             trackName = trackA,
             isReady = readyA,
-            isPlaying = deckA.isPlaying,
+            isPlaying = isPlayingA,
             error = errorA,
             position = positionA,
             duration = durationA,
@@ -381,7 +367,7 @@ fun DJRemixStudioScreen(
             title = "DECK B",
             trackName = trackB,
             isReady = readyB,
-            isPlaying = deckB.isPlaying,
+            isPlaying = isPlayingB,
             error = errorB,
             position = positionB,
             duration = durationB,
@@ -406,7 +392,6 @@ fun DJRemixStudioScreen(
         )
 
         RemixPanelCard("CROSSFADER") {
-
             Text(
                 when {
                     crossfader < -0.5f -> "DECK A"
@@ -419,54 +404,31 @@ fun DJRemixStudioScreen(
             Slider(
                 value = crossfader,
                 onValueChange = { crossfader = it },
-                valueRange = -1f..1f,
-                colors = SliderDefaults.colors(
-                    thumbColor = RemixGold,
-                    activeTrackColor = RemixPurple
-                )
+                valueRange = -1f..1f
             )
 
             Text("MASTER VOLUME A", color = RemixText)
-
-            Slider(
-                value = volumeA,
-                onValueChange = { volumeA = it },
-                valueRange = 0f..1f
-            )
+            Slider(value = volumeA, onValueChange = { volumeA = it }, valueRange = 0f..1f)
 
             Text("MASTER VOLUME B", color = RemixText)
-
-            Slider(
-                value = volumeB,
-                onValueChange = { volumeB = it },
-                valueRange = 0f..1f
-            )
+            Slider(value = volumeB, onValueChange = { volumeB = it }, valueRange = 0f..1f)
         }
 
         RemixPanelCard("BPM / BEAT MATCH") {
-
             OutlinedTextField(
                 value = masterBpm,
-                onValueChange = {
-                    masterBpm = it.filter { c -> c.isDigit() }.take(3)
-                },
+                onValueChange = { masterBpm = it.filter(Char::isDigit).take(3) },
                 label = { Text("Master BPM") },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number
-                ),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
                 value = deckBBpm,
-                onValueChange = {
-                    deckBBpm = it.filter { c -> c.isDigit() }.take(3)
-                },
+                onValueChange = { deckBBpm = it.filter(Char::isDigit).take(3) },
                 label = { Text("Deck B BPM") },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number
-                ),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -474,31 +436,18 @@ fun DJRemixStudioScreen(
             Button(
                 onClick = ::beatMatch,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RemixPurple
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = RemixPurple)
             ) {
                 Text("MATCH BPM")
             }
 
-            Text(
-                "Deck A Speed: ${"%.2f".format(deckASpeed)}x",
-                color = RemixText
-            )
-
-            Text(
-                "Deck B Speed: ${"%.2f".format(deckBSpeed)}x",
-                color = RemixGold
-            )
+            Text("Deck A Speed: ${"%.2f".format(deckASpeed)}x", color = RemixText)
+            Text("Deck B Speed: ${"%.2f".format(deckBSpeed)}x", color = RemixGold)
 
             TextButton(
                 onClick = {
-                    deckA.playbackParameters =
-                        PlaybackParameters(1f, 1f)
-
-                    deckB.playbackParameters =
-                        PlaybackParameters(1f, 1f)
-
+                    deckA.playbackParameters = PlaybackParameters(1f, 1f)
+                    deckB.playbackParameters = PlaybackParameters(1f, 1f)
                     deckASpeed = 1f
                     deckBSpeed = 1f
                 }
@@ -508,12 +457,10 @@ fun DJRemixStudioScreen(
         }
 
         RemixPanelCard("MASTER CONTROLS") {
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-
                 Button(
                     onClick = {
                         if (readyA && readyB) {
@@ -528,9 +475,7 @@ fun DJRemixStudioScreen(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = RemixPurple
-                    )
+                    colors = ButtonDefaults.buttonColors(containerColor = RemixPurple)
                 ) {
                     Text("PLAY BOTH")
                 }
@@ -541,9 +486,7 @@ fun DJRemixStudioScreen(
                         deckB.pause()
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = RemixCard
-                    )
+                    colors = ButtonDefaults.buttonColors(containerColor = RemixCard)
                 ) {
                     Text("PAUSE BOTH")
                 }
@@ -553,7 +496,6 @@ fun DJRemixStudioScreen(
                 onClick = {
                     deckA.pause()
                     deckB.pause()
-
                     deckA.seekTo(0L)
                     deckB.seekTo(0L)
 
@@ -562,19 +504,13 @@ fun DJRemixStudioScreen(
                     seekA = 0f
                     seekB = 0f
 
-                    deckA.playbackParameters =
-                        PlaybackParameters(1f, 1f)
-
-                    deckB.playbackParameters =
-                        PlaybackParameters(1f, 1f)
-
+                    deckA.playbackParameters = PlaybackParameters(1f, 1f)
+                    deckB.playbackParameters = PlaybackParameters(1f, 1f)
                     deckASpeed = 1f
                     deckBSpeed = 1f
                 },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RemixGold
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = RemixGold)
             ) {
                 Text("RESET PLAYBACK", color = Color.Black)
             }
@@ -602,16 +538,13 @@ private fun RemixDeckCard(
     onStop: () -> Unit,
     onSeek: (Long) -> Unit
 ) {
-    var sliderPosition by remember(title) {
-        mutableFloatStateOf(0f)
-    }
+    var sliderPosition by remember(title) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(seekPosition) {
         sliderPosition = seekPosition
     }
 
     RemixPanelCard(title) {
-
         Text(trackName, color = RemixText)
 
         Text(
@@ -620,18 +553,13 @@ private fun RemixDeckCard(
         )
 
         if (error.isNotBlank()) {
-            Text(
-                error,
-                color = Color(0xFFFF7777)
-            )
+            Text(error, color = Color(0xFFFF7777))
         }
 
         Button(
             onClick = onLoad,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = RemixPurple
-            )
+            colors = ButtonDefaults.buttonColors(containerColor = RemixPurple)
         ) {
             Text("SELECT AUDIO FILE")
         }
@@ -641,9 +569,7 @@ private fun RemixDeckCard(
             color = RemixText
         )
 
-        val safeDuration = duration
-            .coerceAtLeast(1L)
-            .toFloat()
+        val safeDuration = duration.coerceAtLeast(1L).toFloat()
 
         Slider(
             value = sliderPosition.coerceIn(0f, safeDuration),
@@ -653,12 +579,7 @@ private fun RemixDeckCard(
                 onSeekPosition(it)
             },
             onValueChangeFinished = {
-                onSeek(
-                    sliderPosition.toLong().coerceIn(
-                        0L,
-                        duration.coerceAtLeast(0L)
-                    )
-                )
+                onSeek(sliderPosition.toLong().coerceIn(0L, duration.coerceAtLeast(0L)))
                 onSeeking(false)
             },
             valueRange = 0f..safeDuration,
@@ -694,10 +615,7 @@ private fun RemixDeckCard(
             }
         }
 
-        Text(
-            "VOLUME ${(volume * 100).toInt()}%",
-            color = RemixText
-        )
+        Text("VOLUME ${(volume * 100).toInt()}%", color = RemixText)
 
         Slider(
             value = volume,
@@ -716,29 +634,19 @@ private fun RemixPanelCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = RemixCard
-        )
+        colors = CardDefaults.cardColors(containerColor = RemixCard)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                title,
-                color = RemixGold,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text(title, color = RemixGold, fontWeight = FontWeight.Bold)
             content()
         }
     }
 }
 
-private fun getRemixFileName(
-    context: Context,
-    uri: Uri
-): String {
+private fun getRemixFileName(context: Context, uri: Uri): String {
     var name = "Selected audio"
 
     runCatching {
@@ -750,10 +658,7 @@ private fun getRemixFileName(
             null
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(
-                    OpenableColumns.DISPLAY_NAME
-                )
-
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (index >= 0) {
                     name = cursor.getString(index) ?: name
                 }
@@ -766,9 +671,5 @@ private fun getRemixFileName(
 
 private fun formatRemixTime(milliseconds: Long): String {
     val totalSeconds = milliseconds.coerceAtLeast(0L) / 1000L
-
-    return "%02d:%02d".format(
-        totalSeconds / 60L,
-        totalSeconds % 60L
-    )
+    return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
