@@ -16,6 +16,7 @@ class RemixAudioRecorder(
 ) {
 
     private val isRecording = AtomicBoolean(false)
+    private val lock = Any()
 
     @Volatile
     private var recorder: AudioRecord? = null
@@ -26,43 +27,55 @@ class RemixAudioRecorder(
     @Volatile
     private var failure: Throwable? = null
 
-    private val bufferSize: Int =
-        AudioRecord.getMinBufferSize(
+    private val bufferSize: Int
+
+    init {
+        require(sampleRate in 8000..48000) {
+            "Unsupported sample rate"
+        }
+
+        val minimum = AudioRecord.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).let {
-            require(it > 0) {
-                "AudioRecord is not supported on this device"
-            }
-            maxOf(it * 2, 4096)
+        )
+
+        require(minimum > 0) {
+            "AudioRecord is not supported on this device"
         }
 
-    fun start() {
-        check(isRecording.compareAndSet(false, true)) {
+        bufferSize = maxOf(minimum * 2, 4096)
+    }
+
+    fun start() = synchronized(lock) {
+        check(!isRecording.get()) {
             "Recording is already running"
         }
 
+        check(recordingThread?.isAlive != true) {
+            "Previous recording is still stopping"
+        }
+
         failure = null
+        outputFile.parentFile?.let {
+            check(it.exists() || it.mkdirs()) {
+                "Unable to create recording directory"
+            }
+        }
+
+        val audioRecord = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            bufferSize
+        )
 
         try {
-            outputFile.parentFile?.mkdirs()
-
-            val audioRecord = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                bufferSize
-            )
-
-            check(
-                audioRecord.state == AudioRecord.STATE_INITIALIZED
-            ) {
+            check(audioRecord.state == AudioRecord.STATE_INITIALIZED) {
                 "Microphone initialization failed"
             }
 
-            recorder = audioRecord
             audioRecord.startRecording()
 
             check(
@@ -71,6 +84,9 @@ class RemixAudioRecorder(
             ) {
                 "Unable to start recording"
             }
+
+            recorder = audioRecord
+            isRecording.set(true)
 
             recordingThread = thread(
                 name = "RemixAudioRecorder",
@@ -81,7 +97,7 @@ class RemixAudioRecorder(
 
         } catch (e: Exception) {
             isRecording.set(false)
-            recorder?.release()
+            runCatching { audioRecord.release() }
             recorder = null
             throw e
         }
@@ -91,64 +107,88 @@ class RemixAudioRecorder(
         var totalBytes = 0L
 
         try {
-            FileOutputStream(outputFile).use { stream ->
+            FileOutputStream(outputFile, false).use { stream ->
 
                 stream.write(ByteArray(44))
 
                 val buffer = ByteArray(bufferSize)
 
                 while (isRecording.get()) {
-
                     val read = audioRecord.read(
                         buffer,
                         0,
                         buffer.size
                     )
 
-                    if (read > 0) {
-                        stream.write(buffer, 0, read)
-                        totalBytes += read
-                    } else if (
-                        read != AudioRecord.ERROR_INVALID_OPERATION &&
-                        read != AudioRecord.ERROR_BAD_VALUE
-                    ) {
-                        throw IllegalStateException(
-                            "Audio recording failed: $read"
-                        )
+                    when {
+                        read > 0 -> {
+                            stream.write(buffer, 0, read)
+                            totalBytes += read
+                        }
+
+                        read == 0 -> {
+                            continue
+                        }
+
+                        read == AudioRecord.ERROR_INVALID_OPERATION ||
+                        read == AudioRecord.ERROR_BAD_VALUE ||
+                        read == AudioRecord.ERROR_DEAD_OBJECT -> {
+                            throw IllegalStateException(
+                                "AudioRecord error: $read"
+                            )
+                        }
+
+                        else -> {
+                            throw IllegalStateException(
+                                "Audio recording failed: $read"
+                            )
+                        }
                     }
                 }
 
                 stream.flush()
+                stream.fd.sync()
             }
 
-            if (totalBytes > 0L) {
-                writeWavHeader(totalBytes)
-            } else {
-                outputFile.delete()
-                throw IllegalStateException(
-                    "No audio was recorded"
-                )
+            check(totalBytes > 0L) {
+                "No audio was recorded"
             }
+
+            writeWavHeader(totalBytes)
 
         } catch (e: Throwable) {
             failure = e
-            outputFile.delete()
+            runCatching { outputFile.delete() }
+
         } finally {
             isRecording.set(false)
+
             runCatching {
-                audioRecord.stop()
+                if (
+                    audioRecord.recordingState ==
+                    AudioRecord.RECORDSTATE_RECORDING
+                ) {
+                    audioRecord.stop()
+                }
             }
+
             runCatching {
                 audioRecord.release()
             }
 
-            if (recorder === audioRecord) {
-                recorder = null
+            synchronized(lock) {
+                if (recorder === audioRecord) {
+                    recorder = null
+                }
             }
         }
     }
 
     private fun writeWavHeader(dataSize: Long) {
+        require(dataSize <= Int.MAX_VALUE - 36L) {
+            "Recording is too large for standard WAV format"
+        }
+
         RandomAccessFile(outputFile, "rw").use { file ->
 
             val byteRate = sampleRate * 2
@@ -164,8 +204,10 @@ class RemixAudioRecorder(
             writeIntLE(file, 16)
             writeShortLE(file, 1)
             writeShortLE(file, 1)
+
             writeIntLE(file, sampleRate)
             writeIntLE(file, byteRate)
+
             writeShortLE(file, 2)
             writeShortLE(file, 16)
 
@@ -175,15 +217,26 @@ class RemixAudioRecorder(
     }
 
     fun stop(): File {
-        if (isRecording.compareAndSet(true, false)) {
+        val activeRecorder: AudioRecord?
+        val activeThread: Thread?
+
+        synchronized(lock) {
+            isRecording.set(false)
+            activeRecorder = recorder
+            activeThread = recordingThread
+
             runCatching {
-                recorder?.stop()
+                activeRecorder?.stop()
             }
         }
 
-        recordingThread?.join(5000)
+        if (activeThread != null &&
+            activeThread !== Thread.currentThread()
+        ) {
+            activeThread.join(10000)
+        }
 
-        check(recordingThread?.isAlive != true) {
+        check(activeThread?.isAlive != true) {
             "Recording thread did not stop"
         }
 
@@ -194,7 +247,10 @@ class RemixAudioRecorder(
             )
         }
 
-        check(outputFile.exists() && outputFile.length() > 44) {
+        check(
+            outputFile.exists() &&
+                outputFile.length() > 44
+        ) {
             "Recording file is empty"
         }
 
@@ -208,12 +264,13 @@ class RemixAudioRecorder(
             runCatching { stop() }
         }
 
-        recorder?.let {
-            runCatching { it.release() }
-        }
+        synchronized(lock) {
+            recorder?.let {
+                runCatching { it.release() }
+            }
 
-        recorder = null
-        recordingThread = null
+            recorder = null
+        }
     }
 
     private fun writeIntLE(
