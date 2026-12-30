@@ -8,6 +8,7 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// Release signing properties
 val keystoreProps = Properties().apply {
     val keystoreFile = rootProject.file("keystore.properties")
     if (keystoreFile.exists()) {
@@ -46,6 +47,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            isDebuggable = true
+        }
+
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -58,10 +63,6 @@ android {
             if (!keystoreProps.getProperty("storeFile").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
-        }
-
-        debug {
-            isDebuggable = true
         }
     }
 
@@ -121,6 +122,9 @@ dependencies {
     implementation("androidx.media3:media3-transformer:$media3Version")
     implementation("androidx.media3:media3-effect:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
+
+    // ML Kit - Selfie Segmentation (Background Remover)
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.2")
