@@ -9,17 +9,14 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 
-/**
- * ML Kit selfie segmentation for a single decoded video frame or bitmap.
- * This is a real per-frame segmentation primitive; a video export pipeline
- * must call it for frames and encode the resulting frames separately.
- */
+/** ML Kit selfie segmentation for one decoded video frame or bitmap. */
 class SelfieFrameSegmentationEngine {
-    private val options = SelfieSegmenterOptions.Builder()
-        .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
-        .enableRawSizeMask()
-        .build()
-    private val segmenter = Segmentation.getClient(options)
+    private val segmenter = Segmentation.getClient(
+        SelfieSegmenterOptions.Builder()
+            .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+            .enableRawSizeMask()
+            .build()
+    )
 
     fun processFrame(
         source: Bitmap,
@@ -31,35 +28,25 @@ class SelfieFrameSegmentationEngine {
             onFailure(IllegalArgumentException("Invalid source frame"))
             return
         }
-
-        val input = InputImage.fromBitmap(source, 0)
-        segmenter.process(input)
+        segmenter.process(InputImage.fromBitmap(source, 0))
             .addOnSuccessListener { mask ->
                 try {
-                    val maskWidth = mask.width
-                    val maskHeight = mask.height
-                    val confidence = mask.buffer
-                    confidence.rewind()
-                    val alpha = ByteArray(maskWidth * maskHeight)
+                    val buffer = mask.buffer.apply { rewind() }
+                    val alpha = ByteArray(mask.width * mask.height)
                     for (i in alpha.indices) {
-                        val probability = confidence.float
-                        alpha[i] = if (probability >= confidenceThreshold.coerceIn(0f, 1f)) {
-                            0xFF.toByte()
-                        } else 0
+                        alpha[i] = if (buffer.float >= confidenceThreshold.coerceIn(0f, 1f)) 0xFF.toByte() else 0
                     }
-
-                    val maskBitmap = Bitmap.createBitmap(maskWidth, maskHeight, Bitmap.Config.ALPHA_8)
+                    val maskBitmap = Bitmap.createBitmap(mask.width, mask.height, Bitmap.Config.ALPHA_8)
                     maskBitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(alpha))
                     val scaledMask = Bitmap.createScaledBitmap(maskBitmap, source.width, source.height, true)
                     maskBitmap.recycle()
-
                     val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(output)
                     canvas.drawBitmap(source, 0f, 0f, null)
-                    val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
                     }
-                    canvas.drawBitmap(scaledMask, 0f, 0f, maskPaint)
+                    canvas.drawBitmap(scaledMask, 0f, 0f, paint)
                     scaledMask.recycle()
                     onSuccess(output)
                 } catch (error: Exception) {
@@ -69,7 +56,5 @@ class SelfieFrameSegmentationEngine {
             .addOnFailureListener(onFailure)
     }
 
-    fun close() {
-        segmenter.close()
-    }
+    fun close() = segmenter.close()
 }
