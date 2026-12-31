@@ -1324,8 +1324,15 @@ class EditorViewModel : ViewModel() {
         appContextRef = context.applicationContext
 
         try {
+            // Voiceovers are referenced by saved drafts, so keep them in the
+            // app's persistent files directory rather than cacheDir (which the
+            // system may clear at any time).
+            val voiceoverDir = File(context.filesDir, "voiceovers")
+            if (!voiceoverDir.exists() && !voiceoverDir.mkdirs()) {
+                throw IllegalStateException("Voiceover folder नहीं बन पाया।")
+            }
             val outputFile = File(
-                context.cacheDir,
+                voiceoverDir,
                 "voiceover_${System.currentTimeMillis()}.m4a"
             )
 
