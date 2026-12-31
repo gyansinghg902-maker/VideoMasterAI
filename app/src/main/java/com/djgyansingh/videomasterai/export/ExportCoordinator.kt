@@ -63,21 +63,8 @@ class ExportCoordinator(
         customDisplayName: String? = null
     ) {
         cancelExport()
-
-        cancellationRequested.set(false)
-        exportGeneration += 1L
         val generation = exportGeneration
-
-        if (config.videoBitrateMbps !in 1..100 ||
-            config.audioBitrateKbps !in 64..512 ||
-            config.fps !in 12..120
-        ) {
-            _state.value = ExportCoordinatorState(
-                status = ExportStatus.FAILED,
-                errorMessage = "Export settings invalid hain. Bitrate/FPS check karein."
-            )
-            return
-        }
+        cancellationRequested.set(false)
 
         val clips = timeline.tracks
             .filter { it.layerType.name == "VIDEO" }
@@ -101,6 +88,17 @@ class ExportCoordinator(
                     isMuted = clip.isMuted || trackMuted
                 )
             }
+
+        if (config.videoBitrateMbps !in 1..100 ||
+            config.audioBitrateKbps !in 64..512 ||
+            config.fps !in 12..120
+        ) {
+            _state.value = ExportCoordinatorState(
+                status = ExportStatus.FAILED,
+                errorMessage = "Export settings invalid: FPS 12–120, video bitrate 1–100 Mbps, audio bitrate 64–512 kbps."
+            )
+            return
+        }
 
         if (clips.isEmpty()) {
             _state.value = ExportCoordinatorState(
