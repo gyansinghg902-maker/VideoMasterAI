@@ -22,6 +22,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.djgyansingh.videomasterai.model.ExportResolution
+import com.djgyansingh.videomasterai.model.ExportConfig
 import com.djgyansingh.videomasterai.model.TimelineClip
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,9 +40,11 @@ object Media3ExportEngine {
     private var activeCallback: ExportCallback? = null
 
     private val cancelled = AtomicBoolean(false)
+    @Volatile private var exportGeneration: Long = 0L
 
     @Synchronized
     fun cancelExport() {
+        exportGeneration += 1L
         cancelled.set(true)
 
         runCatching {
@@ -60,9 +63,11 @@ object Media3ExportEngine {
         context: Context,
         clips: List<TimelineClip>,
         resolution: ExportResolution,
-        callback: ExportCallback
+        callback: ExportCallback,
+        config: ExportConfig = ExportConfig(resolution = resolution)
     ) {
         cancelExport()
+        val generation = exportGeneration
         cancelled.set(false)
 
         if (clips.isEmpty()) {
@@ -95,9 +100,22 @@ object Media3ExportEngine {
                 return
             }
 
+            val requestedName = config.outputFileName
+                .trim()
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .trim('.', '_', '-')
+                .take(80)
+                .ifBlank { "VideoMasterAI_Export" }
+            val fileName = if (requestedName.endsWith(".mp4", ignoreCase = true)) {
+                requestedName
+            } else {
+                "$requestedName.mp4"
+            }
             val outputFile = File(
                 outputDir,
-                "VMAI_${System.currentTimeMillis()}.mp4"
+                if (File(outputDir, fileName).exists()) {
+                    "${fileName.removeSuffix(".mp4")}_${System.currentTimeMillis()}.mp4"
+                } else fileName
             )
 
             activeOutputFile = outputFile
@@ -122,7 +140,7 @@ object Media3ExportEngine {
                     .build()
 
                 val volume = clip.volume.coerceIn(0f, 2f)
-                val muted = clip.isMuted || volume <= 0f
+                val muted = !config.includeAudio || clip.isMuted || volume <= 0f
 
                 val audioProcessors = mutableListOf<AudioProcessor>()
 
@@ -162,7 +180,11 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val bitrate = resolution.bitrate.coerceIn(
+            val configuredBitrate = config.videoBitrateMbps
+                .takeIf { it in 1..100 }
+                ?.times(1_000_000)
+                ?: resolution.bitrate
+            val bitrate = configuredBitrate.coerceIn(
                 1_000_000,
                 50_000_000
             )
@@ -187,7 +209,7 @@ object Media3ExportEngine {
                         composition: Composition,
                         exportResult: ExportResult
                     ) {
-                        if (cancelled.get()) {
+                        if (generation != exportGeneration || cancelled.get()) {
                             outputFile.delete()
                             return
                         }
@@ -205,7 +227,7 @@ object Media3ExportEngine {
                             )
                         }
 
-                        clearActiveExport()
+                        clearActiveExport(generation)
                     }
 
                     override fun onError(
@@ -215,14 +237,14 @@ object Media3ExportEngine {
                     ) {
                         outputFile.delete()
 
-                        if (!cancelled.get()) {
+                        if (generation == exportGeneration && !cancelled.get()) {
                             callback.onError(
                                 exportException.localizedMessage
                                     ?: "Video export failed."
                             )
                         }
 
-                        clearActiveExport()
+                        clearActiveExport(generation)
                     }
                 })
                 .build()
@@ -240,9 +262,9 @@ object Media3ExportEngine {
 
         } catch (error: Exception) {
             activeOutputFile?.delete()
-            clearActiveExport()
+            clearActiveExport(generation)
 
-            if (!cancelled.get()) {
+            if (generation == exportGeneration && !cancelled.get()) {
                 callback.onError(
                     error.localizedMessage
                         ?: "Export start nahi ho paya."
@@ -275,7 +297,8 @@ object Media3ExportEngine {
     }
 
     @Synchronized
-    private fun clearActiveExport() {
+    private fun clearActiveExport(generation: Long) {
+        if (generation != exportGeneration) return
         activeTransformer = null
         activeOutputFile = null
         activeCallback = null
