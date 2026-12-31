@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -79,7 +80,6 @@ private val studioTools = listOf(
     StudioTool("AI Song Generator", "🎵"),
     StudioTool("DJ Remix Studio", "🎧"),
     StudioTool("Pro Audio Editor", "🎚️"),
-    StudioTool("Video Editor", "🎬"),
     StudioTool("Video Background Remover", "✂️"),
     StudioTool("Effects & Filters", "✨"),
     StudioTool("Transitions Studio", "🔀"),
@@ -101,6 +101,7 @@ fun VideoMasterRoot(
     vm: EditorViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val editorState = vm.uiState.collectAsState().value
 
     var showSplash by remember { mutableStateOf(true) }
     var authenticated by remember { mutableStateOf(FirebaseAuthService.isLoggedIn()) }
@@ -209,9 +210,12 @@ fun VideoMasterRoot(
                             onBack = { showHome = true }
                         )
 
-                        "Video Editor" -> VideoEditorFeatureScreen {
-                            showHome = true
-                        }
+                        "Video Editor" -> VideoEditorFeatureScreen(
+                            state = editorState,
+                            viewModel = vm,
+                            onBack = { showHome = true },
+                            onExport = { selectedTool = "Export Studio" }
+                        )
 
                         "Video Background Remover" ->
                             VideoBackgroundRemoverFeatureScreen(
@@ -410,9 +414,52 @@ private fun VideoMasterHomeScreen(
         Text("आपका All-in-One Creative Studio", color = Color.LightGray)
         Spacer(Modifier.height(14.dp))
 
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .height(190.dp)
+                .clickable { onOpen("Video Editor") },
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = PanelBackground),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 22.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Text("🎬", style = MaterialTheme.typography.displayLarge)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "VIDEO EDITOR",
+                        color = Gold,
+                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        "VN-style Multi-Track Editing · Effects · Audio · Text · Export",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Button(
+                        onClick = { onOpen("Video Editor") },
+                        colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                    ) {
+                        Text("Open Video Editor", color = Color.White)
+                    }
+                }
+            }
+        }
+
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
