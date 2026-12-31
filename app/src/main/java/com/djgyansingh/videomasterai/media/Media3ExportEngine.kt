@@ -13,6 +13,7 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -100,22 +101,18 @@ object Media3ExportEngine {
                 return
             }
 
-            val requestedName = config.outputFileName
+            val safeBaseName = config.outputFileName
                 .trim()
                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
                 .trim('.', '_', '-')
                 .take(80)
                 .ifBlank { "VideoMasterAI_Export" }
-            val fileName = if (requestedName.endsWith(".mp4", ignoreCase = true)) {
-                requestedName
-            } else {
-                "$requestedName.mp4"
-            }
+            val requestedName = if (safeBaseName.endsWith(".mp4", true)) safeBaseName else "$safeBaseName.mp4"
             val outputFile = File(
                 outputDir,
-                if (File(outputDir, fileName).exists()) {
-                    "${fileName.removeSuffix(".mp4")}_${System.currentTimeMillis()}.mp4"
-                } else fileName
+                if (File(outputDir, requestedName).exists()) {
+                    "${requestedName.removeSuffix(".mp4")}_${System.currentTimeMillis()}.mp4"
+                } else requestedName
             )
 
             activeOutputFile = outputFile
@@ -180,23 +177,24 @@ object Media3ExportEngine {
                 listOf(sequence)
             ).build()
 
-            val configuredBitrate = config.videoBitrateMbps
+            val requestedVideoBitrate = config.videoBitrateMbps
                 .takeIf { it in 1..100 }
                 ?.times(1_000_000)
                 ?: resolution.bitrate
-            val bitrate = configuredBitrate.coerceIn(
-                1_000_000,
-                50_000_000
-            )
+            val videoBitrate = requestedVideoBitrate.coerceIn(1_000_000, 50_000_000)
+            val audioBitrate = config.audioBitrateKbps
+                .coerceIn(64, 512) * 1_000
 
-            val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(bitrate)
+            val videoEncoderSettings = VideoEncoderSettings.Builder()
+                .setBitrate(videoBitrate)
+                .build()
+            val audioEncoderSettings = AudioEncoderSettings.Builder()
+                .setBitrate(audioBitrate)
                 .build()
 
-            val encoderFactory = DefaultEncoderFactory.Builder(
-                appContext
-            )
-                .setRequestedVideoEncoderSettings(encoderSettings)
+            val encoderFactory = DefaultEncoderFactory.Builder(appContext)
+                .setRequestedVideoEncoderSettings(videoEncoderSettings)
+                .setRequestedAudioEncoderSettings(audioEncoderSettings)
                 .build()
 
             val transformer = Transformer.Builder(appContext)
@@ -209,7 +207,7 @@ object Media3ExportEngine {
                         composition: Composition,
                         exportResult: ExportResult
                     ) {
-                        if (generation != exportGeneration || cancelled.get()) {
+                        if (cancelled.get() || generation != exportGeneration) {
                             outputFile.delete()
                             return
                         }
@@ -237,7 +235,7 @@ object Media3ExportEngine {
                     ) {
                         outputFile.delete()
 
-                        if (generation == exportGeneration && !cancelled.get()) {
+                        if (!cancelled.get() && generation == exportGeneration) {
                             callback.onError(
                                 exportException.localizedMessage
                                     ?: "Video export failed."
@@ -264,7 +262,7 @@ object Media3ExportEngine {
             activeOutputFile?.delete()
             clearActiveExport(generation)
 
-            if (generation == exportGeneration && !cancelled.get()) {
+            if (!cancelled.get() && generation == exportGeneration) {
                 callback.onError(
                     error.localizedMessage
                         ?: "Export start nahi ho paya."
