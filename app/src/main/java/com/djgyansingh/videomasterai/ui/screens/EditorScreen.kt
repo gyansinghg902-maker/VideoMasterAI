@@ -39,8 +39,6 @@ import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
 import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 fun EditorScreen(
@@ -78,18 +76,17 @@ fun EditorScreen(
         isPlaying = false
         previewPositionMs = selectedClip?.trimStartMs ?: 0L
         previewDurationMs = selectedClip?.sourceDurationMs ?: 0L
-    }
-
-    LaunchedEffect(isPlaying, selectedClip?.id) {
-        if (isPlaying && selectedClip != null) {
-            while (previewPositionMs < endMs) {
-                kotlinx.coroutines.delay(33L)
-                previewPositionMs = (previewPositionMs + 33L)
-                    .coerceAtMost(endMs)
-            }
-            isPlaying = false
+        if (selectedClip != null) {
+            previewPositionMs = previewPositionMs.coerceIn(
+                selectedClip.trimStartMs,
+                selectedClip.trimEndMs.coerceAtLeast(selectedClip.trimStartMs)
+            )
         }
     }
+
+    // Playback position is driven by LivePreviewBox/Media3 callbacks.
+    // Do not synthesize a 33ms timer here: repeatedly changing seekToMs
+    // while the player is running causes continuous seeks and stuttering.
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
