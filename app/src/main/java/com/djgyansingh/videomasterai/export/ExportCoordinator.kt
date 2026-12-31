@@ -48,6 +48,7 @@ class ExportCoordinator(
     private var progressJob: Job? = null
 
     private val cancellationRequested = AtomicBoolean(false)
+    private var exportGeneration: Long = 0L
 
     @Synchronized
     fun beginExport(
@@ -59,6 +60,10 @@ class ExportCoordinator(
         customDisplayName: String? = null
     ) {
         cancelExport()
+        val generation = synchronized(this) {
+            exportGeneration += 1L
+            exportGeneration
+        }
 
         cancellationRequested.set(false)
 
@@ -84,6 +89,17 @@ class ExportCoordinator(
                     isMuted = clip.isMuted || trackMuted
                 )
             }
+
+        if (config.videoBitrateMbps !in 1..100 ||
+            config.audioBitrateKbps !in 64..512 ||
+            config.fps !in 12..120
+        ) {
+            _state.value = ExportCoordinatorState(
+                status = ExportStatus.FAILED,
+                errorMessage = "Export settings invalid hain. FPS 12–120, video bitrate 1–100 Mbps aur audio bitrate 64–512 kbps rakhein."
+            )
+            return
+        }
 
         if (clips.isEmpty()) {
             _state.value = ExportCoordinatorState(
@@ -119,7 +135,7 @@ class ExportCoordinator(
             callback = object : Media3ExportEngine.ExportCallback {
 
                 override fun onProgress(progress: Int) {
-                    if (cancellationRequested.get()) return
+                    if (cancellationRequested.get() || generation != exportGeneration) return
 
                     val safeProgress = progress.coerceIn(0, 99)
 
@@ -141,7 +157,7 @@ class ExportCoordinator(
                 }
 
                 override fun onCompleted(file: File) {
-                    if (cancellationRequested.get()) {
+                    if (cancellationRequested.get() || generation != exportGeneration) {
                         file.delete()
                         return
                     }
@@ -155,8 +171,9 @@ class ExportCoordinator(
                                 file = file,
                                 config = config,
                                 useForegroundService = useForegroundService,
-                                autoSaveToGallery = autoSaveToGallery,
-                                customDisplayName = customDisplayName
+                                autoSaveToGallery = autoSaveToGallery && config.saveToGallery,
+                                customDisplayName = customDisplayName,
+                                generation = generation
                             )
                         } catch (cancelled: CancellationException) {
                             file.delete()
@@ -183,7 +200,7 @@ class ExportCoordinator(
                 }
 
                 override fun onError(message: String) {
-                    if (cancellationRequested.get()) return
+                    if (cancellationRequested.get() || generation != exportGeneration) return
 
                     progressJob?.cancel()
                     progressJob = null
@@ -210,9 +227,10 @@ class ExportCoordinator(
         config: ExportConfig,
         useForegroundService: Boolean,
         autoSaveToGallery: Boolean,
-        customDisplayName: String?
+        customDisplayName: String?,
+        generation: Long
     ) {
-        if (cancellationRequested.get()) {
+        if (cancellationRequested.get() || generation != exportGeneration) {
             file.delete()
             return
         }
@@ -233,7 +251,7 @@ class ExportCoordinator(
                 }
             )
 
-            if (cancellationRequested.get()) {
+            if (cancellationRequested.get() || generation != exportGeneration) {
                 file.delete()
                 return
             }
@@ -248,7 +266,7 @@ class ExportCoordinator(
             }
         }
 
-        if (cancellationRequested.get()) {
+        if (cancellationRequested.get() || generation != exportGeneration) {
             file.delete()
             return
         }
@@ -272,6 +290,7 @@ class ExportCoordinator(
 
     @Synchronized
     fun cancelExport() {
+        exportGeneration += 1L
         cancellationRequested.set(true)
 
         progressJob?.cancel()
