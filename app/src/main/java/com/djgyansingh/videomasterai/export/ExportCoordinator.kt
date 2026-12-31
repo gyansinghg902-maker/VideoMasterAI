@@ -48,7 +48,10 @@ class ExportCoordinator(
     private var progressJob: Job? = null
 
     private val cancellationRequested = AtomicBoolean(false)
-    private var exportGeneration: Long = 0L
+    @Volatile private var exportGeneration: Long = 0L
+
+    private fun isCurrentExport(generation: Long): Boolean =
+        generation == exportGeneration && !cancellationRequested.get()
 
     @Synchronized
     fun beginExport(
@@ -60,12 +63,21 @@ class ExportCoordinator(
         customDisplayName: String? = null
     ) {
         cancelExport()
-        val generation = synchronized(this) {
-            exportGeneration += 1L
-            exportGeneration
-        }
 
         cancellationRequested.set(false)
+        exportGeneration += 1L
+        val generation = exportGeneration
+
+        if (config.videoBitrateMbps !in 1..100 ||
+            config.audioBitrateKbps !in 64..512 ||
+            config.fps !in 12..120
+        ) {
+            _state.value = ExportCoordinatorState(
+                status = ExportStatus.FAILED,
+                errorMessage = "Export settings invalid hain. Bitrate/FPS check karein."
+            )
+            return
+        }
 
         val clips = timeline.tracks
             .filter { it.layerType.name == "VIDEO" }
@@ -89,17 +101,6 @@ class ExportCoordinator(
                     isMuted = clip.isMuted || trackMuted
                 )
             }
-
-        if (config.videoBitrateMbps !in 1..100 ||
-            config.audioBitrateKbps !in 64..512 ||
-            config.fps !in 12..120
-        ) {
-            _state.value = ExportCoordinatorState(
-                status = ExportStatus.FAILED,
-                errorMessage = "Export settings invalid hain. FPS 12–120, video bitrate 1–100 Mbps aur audio bitrate 64–512 kbps rakhein."
-            )
-            return
-        }
 
         if (clips.isEmpty()) {
             _state.value = ExportCoordinatorState(
@@ -132,10 +133,11 @@ class ExportCoordinator(
             context = appContext,
             clips = clips,
             resolution = config.resolution,
+            config = config,
             callback = object : Media3ExportEngine.ExportCallback {
 
                 override fun onProgress(progress: Int) {
-                    if (cancellationRequested.get() || generation != exportGeneration) return
+                    if (!isCurrentExport(generation)) return
 
                     val safeProgress = progress.coerceIn(0, 99)
 
@@ -157,7 +159,7 @@ class ExportCoordinator(
                 }
 
                 override fun onCompleted(file: File) {
-                    if (cancellationRequested.get() || generation != exportGeneration) {
+                    if (!isCurrentExport(generation)) {
                         file.delete()
                         return
                     }
@@ -171,7 +173,7 @@ class ExportCoordinator(
                                 file = file,
                                 config = config,
                                 useForegroundService = useForegroundService,
-                                autoSaveToGallery = autoSaveToGallery && config.saveToGallery,
+                                autoSaveToGallery = autoSaveToGallery,
                                 customDisplayName = customDisplayName,
                                 generation = generation
                             )
@@ -179,7 +181,7 @@ class ExportCoordinator(
                             file.delete()
                             throw cancelled
                         } catch (error: Exception) {
-                            if (!cancellationRequested.get()) {
+                            if (isCurrentExport(generation)) {
                                 _state.value = _state.value.copy(
                                     isRunning = false,
                                     status = ExportStatus.FAILED,
@@ -200,7 +202,7 @@ class ExportCoordinator(
                 }
 
                 override fun onError(message: String) {
-                    if (cancellationRequested.get() || generation != exportGeneration) return
+                    if (!isCurrentExport(generation)) return
 
                     progressJob?.cancel()
                     progressJob = null
@@ -230,7 +232,7 @@ class ExportCoordinator(
         customDisplayName: String?,
         generation: Long
     ) {
-        if (cancellationRequested.get() || generation != exportGeneration) {
+        if (!isCurrentExport(generation)) {
             file.delete()
             return
         }
@@ -238,7 +240,7 @@ class ExportCoordinator(
         var savedUri: Uri? = null
         var displayName = file.name
 
-        if (autoSaveToGallery) {
+        if (autoSaveToGallery && config.saveToGallery) {
             val name = customDisplayName
                 ?.takeIf { it.isNotBlank() }
                 ?: "VideoMasterAI_${System.currentTimeMillis()}"
@@ -251,7 +253,7 @@ class ExportCoordinator(
                 }
             )
 
-            if (cancellationRequested.get() || generation != exportGeneration) {
+            if (!isCurrentExport(generation)) {
                 file.delete()
                 return
             }
@@ -266,7 +268,7 @@ class ExportCoordinator(
             }
         }
 
-        if (cancellationRequested.get() || generation != exportGeneration) {
+        if (!isCurrentExport(generation)) {
             file.delete()
             return
         }
