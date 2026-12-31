@@ -1,304 +1,163 @@
-
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
-)
-
 package com.djgyansingh.videomasterai.settings
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+
+private val SettingsBackground = Color(0xFF100B1D)
+private val SettingsPanel = Color(0xFF211832)
+private val SettingsGold = Color(0xFFD6B66A)
 
 @Composable
 fun SettingsScreen(
     onBackClick: () -> Unit,
-    viewModel: SettingsViewModel = viewModel()
+    vm: SettingsViewModel = viewModel()
 ) {
-    val settings by viewModel.settingsState.collectAsStateWithLifecycle()
-    val editor = settings.editor
-    val export = settings.export
+    val settings by vm.settingsState.collectAsState()
+    val error by vm.errorMessage.collectAsState()
+    val saving by vm.isSaving.collectAsState()
+    var confirmReset by remember { mutableStateOf(false) }
 
-    val resolutions = listOf(
-        Pair(720, 1280) to "720p (HD)",
-        Pair(1080, 1920) to "1080p (Full HD)",
-        Pair(2160, 3840) to "4K (Ultra HD)"
-    )
-
-    val currentResolution =
-        Pair(export.resolutionWidth, export.resolutionHeight)
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Video Master AI Settings",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
+    Column(
+        modifier = Modifier.fillMaxSize().background(SettingsBackground)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBackClick) { Text("‹ Back", color = SettingsGold) }
+            Text("Settings", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            Spacer(Modifier.weight(1f))
+            if (saving) Text("Saving…", color = SettingsGold)
         }
-    ) { paddingValues ->
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-
-            SectionHeader("Editor & Timeline Preferences")
-
-            SwitchSettingItem(
-                title = "Auto-Ripple",
-                subtitle = "क्लिप डिलीट या ट्रिम करने पर आगे की क्लिप अपने आप जुड़ें।",
-                checked = editor.autoRipple,
-                onCheckedChange = viewModel::toggleAutoRipple
-            )
-
-            SwitchSettingItem(
-                title = "Object Snapping",
-                subtitle = "प्लेहेड और क्लिप किनारों को सटीक रूप से मिलाएं।",
-                checked = editor.objectSnapping,
-                onCheckedChange = viewModel::toggleObjectSnapping
-            )
-
-            SwitchSettingItem(
-                title = "Track Linkage",
-                subtitle = "जुड़े हुए ऑडियो और ओवरले साथ चलें।",
-                checked = editor.trackLinkage,
-                onCheckedChange = viewModel::toggleTrackLinkage
-            )
-
-            SwitchSettingItem(
-                title = "Sub-Track Extension",
-                subtitle = "ओवरले ट्रैक को मुख्य ट्रैक से आगे बढ़ने दें।",
-                checked = editor.subTrackExtension,
-                onCheckedChange = viewModel::toggleSubTrackExtension
-            )
-
-            ChipSelectorSetting(
-                title = "Preview FPS",
-                options = listOf(24, 30, 60),
-                selectedOption = editor.previewFps,
-                labelProvider = { "$it FPS" },
-                onOptionSelected = viewModel::updatePreviewFps
-            )
-
-            ChipSelectorSetting(
-                title = "Overlay Track Height",
-                options = OverlayTrackHeight.values().toList(),
-                selectedOption = editor.overlayTrackHeight,
-                labelProvider = {
-                    it.name.lowercase()
-                        .replaceFirstChar { char -> char.uppercase() }
-                },
-                onOptionSelected = viewModel::updateOverlayTrackHeight
-            )
-
-            HorizontalDivider()
-
-            SectionHeader("Timeline Tracks Visibility")
-
-            SwitchSettingItem(
-                title = "Show Overlay (PiP) Track",
-                subtitle = "टाइमलाइन में वीडियो और फोटो लेयर दिखाएं।",
-                checked = editor.showOverlayTrack,
-                onCheckedChange = viewModel::toggleOverlayTrack
-            )
-
-            SwitchSettingItem(
-                title = "Show Text & Sticker Track",
-                subtitle = "टाइमलाइन में टेक्स्ट और स्टिकर ट्रैक दिखाएं।",
-                checked = editor.showTextTrack,
-                onCheckedChange = viewModel::toggleTextTrack
-            )
-
-            SwitchSettingItem(
-                title = "Show Audio Track",
-                subtitle = "टाइमलाइन में म्यूजिक और वॉइसओवर ट्रैक दिखाएं।",
-                checked = editor.showAudioTrack,
-                onCheckedChange = viewModel::toggleAudioTrack
-            )
-
-            HorizontalDivider()
-
-            SectionHeader("Default Export Settings")
-
-            ChipSelectorSetting(
-                title = "Default Resolution (9:16)",
-                options = resolutions.map { it.first },
-                selectedOption = currentResolution,
-                labelProvider = { resolution ->
-                    resolutions.find { it.first == resolution }?.second
-                        ?: "${resolution.first}x${resolution.second}"
-                },
-                onOptionSelected = { resolution ->
-                    viewModel.updateResolution(
-                        resolution.first,
-                        resolution.second
-                    )
+        SettingsSection("EDITOR") {
+            SettingSwitch("Auto Ripple Editing", "Automatically close timeline gaps when clips are moved or removed.", settings.editor.autoRipple, vm::toggleAutoRipple)
+            SettingSwitch("Sub-track Extension", "Extend linked sub-track edits with the parent clip.", settings.editor.subTrackExtension, vm::toggleSubTrackExtension)
+            SettingSwitch("Track Linkage", "Keep linked timeline tracks together.", settings.editor.trackLinkage, vm::toggleTrackLinkage)
+            SettingSwitch("Object Snapping", "Snap clips and overlays to timeline edges and markers.", settings.editor.objectSnapping, vm::toggleObjectSnapping)
+            SettingSwitch("Show Audio Track", null, settings.editor.showAudioTrack, vm::toggleAudioTrack)
+            SettingSwitch("Show Text Track", null, settings.editor.showTextTrack, vm::toggleTextTrack)
+            SettingSwitch("Show Overlay Track", null, settings.editor.showOverlayTrack, vm::toggleOverlayTrack)
+            Text("Preview FPS: ${settings.editor.previewFps}", color = Color.White)
+            Slider(value = settings.editor.previewFps.toFloat(), onValueChange = { vm.updatePreviewFps(it.toInt()) }, valueRange = 15f..60f, steps = 8)
+            Text("Overlay track height: ${settings.editor.overlayTrackHeight}", color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OverlayTrackHeight.values().forEach { height ->
+                    OutlinedButton(onClick = { vm.updateOverlayTrackHeight(height) }) { Text(height.name) }
                 }
-            )
-
-            ChipSelectorSetting(
-                title = "Export FPS",
-                options = listOf(24, 30, 60),
-                selectedOption = export.fps,
-                labelProvider = { "$it FPS" },
-                onOptionSelected = viewModel::updateExportFps
-            )
-
-            ChipSelectorSetting(
-                title = "Bitrate Quality",
-                options = listOf(6, 12, 24, 40),
-                selectedOption = export.bitrateMbps,
-                labelProvider = { "$it Mbps" },
-                onOptionSelected = viewModel::updateBitrateMbps
-            )
-
-            SwitchSettingItem(
-                title = "HDR Export",
-                subtitle = "HDR वीडियो एक्सपोर्ट सक्षम करें। डिवाइस और एक्सपोर्ट इंजन का समर्थन आवश्यक है।",
-                checked = export.hdrEnabled,
-                onCheckedChange = viewModel::toggleHdr
-            )
-
-            ChipSelectorSetting(
-                title = "Audio Sample Rate",
-                options = listOf(44100, 48000, 96000),
-                selectedOption = export.audioSampleRateHz,
-                labelProvider = { "$it Hz" },
-                onOptionSelected = viewModel::updateAudioSampleRate
-            )
-
-            ChipSelectorSetting(
-                title = "Audio Bitrate",
-                options = listOf(128, 192, 256, 320),
-                selectedOption = export.audioBitrateKbps,
-                labelProvider = { "$it Kbps" },
-                onOptionSelected = viewModel::updateAudioBitrate
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedButton(
-                onClick = viewModel::resetDefaults,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Reset All Settings to Default")
             }
+        }
 
-            Spacer(modifier = Modifier.height(16.dp))
+        SettingsSection("VIDEO EXPORT") {
+            Text("Resolution: ${settings.export.resolutionWidth} × ${settings.export.resolutionHeight}", color = Color.White)
+            listOf(480 to 854, 720 to 1280, 1080 to 1920, 1440 to 2560, 2160 to 3840).forEach { (w, h) ->
+                OutlinedButton(onClick = { vm.updateResolution(w, h) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("${w} × ${h} ${if (w == 2160) "(4K)" else ""}")
+                }
+            }
+            Text("Export FPS: ${settings.export.fps}", color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(24, 25, 30, 48, 50, 60, 120).forEach { fps ->
+                    OutlinedButton(onClick = { vm.updateExportFps(fps) }) { Text("$fps") }
+                }
+            }
+            Text("Video bitrate: ${settings.export.bitrateMbps} Mbps", color = Color.White)
+            Slider(value = settings.export.bitrateMbps.toFloat(), onValueChange = { vm.updateBitrateMbps(it.toInt().coerceAtLeast(1)) }, valueRange = 1f..100f)
+            SettingSwitch("HDR Export", "Enable HDR output when the selected encoder and source support it.", settings.export.hdrEnabled, vm::toggleHdr)
+        }
+
+        SettingsSection("AUDIO EXPORT") {
+            Text("Audio sample rate: ${settings.export.audioSampleRateHz} Hz", color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(44100, 48000, 96000).forEach { hz ->
+                    OutlinedButton(onClick = { vm.updateAudioSampleRate(hz) }) { Text("${hz / 1000}k") }
+                }
+            }
+            Text("Audio bitrate: ${settings.export.audioBitrateKbps} kbps", color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(96, 128, 192, 256, 320).forEach { kbps ->
+                    OutlinedButton(onClick = { vm.updateAudioBitrate(kbps) }) { Text("$kbps") }
+                }
+            }
+        }
+
+        if (!error.isNullOrBlank()) {
+            Text(error.orEmpty(), color = Color(0xFFFF7777))
+            TextButton(onClick = vm::clearError) { Text("Dismiss", color = SettingsGold) }
+        }
+
+        Button(onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Reset All Settings")
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset settings?") },
+            text = { Text("All editor and export preferences will return to their default values.") },
+            confirmButton = {
+                TextButton(onClick = { confirmReset = false; vm.resetDefaults() }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable Column.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = SettingsPanel), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, color = SettingsGold, style = MaterialTheme.typography.titleMedium)
+            Divider(color = Color(0xFF51445F))
+            content()
         }
     }
 }
 
 @Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary
-    )
-}
-
-@Composable
-private fun SwitchSettingItem(
+private fun SettingSwitch(
     title: String,
-    subtitle: String,
+    description: String?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White)
+            if (description != null) Text(description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         }
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
-    }
-}
-
-@Composable
-private fun <T> ChipSelectorSetting(
-    title: String,
-    options: List<T>,
-    selectedOption: T,
-    labelProvider: (T) -> String,
-    onOptionSelected: (T) -> Unit
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium
-        )
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            options.forEach { option ->
-                FilterChip(
-                    selected = option == selectedOption,
-                    onClick = {
-                        onOptionSelected(option)
-                    },
-                    label = {
-                        Text(labelProvider(option))
-                    }
-                )
-            }
-        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
