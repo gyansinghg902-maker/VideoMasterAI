@@ -317,37 +317,40 @@ object Media3ExportEngine {
                         )
                         .build()
 
-                // AUDIO VOLUME
-
-                val volume =
-                    clip.volume.coerceIn(0f, 2f)
+                
+                // AUDIO VOLUME — MONO से 5.1 CHANNEL तक
+                val volume = clip.volume.coerceIn(0f, 2f)
 
                 val muted =
                     !config.includeAudio ||
                     clip.isMuted ||
                     volume <= 0f
 
-                val audioProcessors =
-                    mutableListOf<AudioProcessor>()
+                val audioProcessors = mutableListOf<AudioProcessor>()
 
                 if (!muted && volume != 1f) {
+                    val mixer = ChannelMixingAudioProcessor()
 
-                    val matrix =
-                        ChannelMixingMatrix(
-                            2,
-                            2,
-                            floatArrayOf(
-                                volume, 0f,
-                                0f, volume
-                            )
+                    // अलग-अलग input channel counts के लिए matrix
+                    for (channelCount in 1..6) {
+                        val matrixValues = FloatArray(
+                            channelCount * channelCount
                         )
 
-                    val mixer =
-                        ChannelMixingAudioProcessor()
+                        for (channel in 0 until channelCount) {
+                            matrixValues[
+                                channel * channelCount + channel
+                            ] = volume
+                        }
 
-                    mixer.putChannelMixingMatrix(
-                        matrix
-                    )
+                        mixer.putChannelMixingMatrix(
+                            ChannelMixingMatrix(
+                                channelCount,
+                                channelCount,
+                                matrixValues
+                            )
+                        )
+                    }
 
                     audioProcessors.add(mixer)
                 }
