@@ -7,8 +7,10 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +31,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.djgyansingh.videomasterai.model.ExportConfig
 
 private val Purple = Color(0xFF8B5CF6)
 private val Gold = Color(0xFFD6B66A)
@@ -54,17 +57,30 @@ private val filters = listOf(
 
 @Composable
 fun EffectsFiltersScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onExport: ((Uri, ExportConfig) -> Unit)? = null
 ) {
     val context = LocalContext.current
 
     var videoUri by remember { mutableStateOf<Uri?>(null) }
-    var videoName by remember { mutableStateOf("कोई वीडियो नहीं चुना गया") }
+    var videoName by remember {
+        mutableStateOf("कोई वीडियो नहीं चुना गया")
+    }
 
     var brightness by remember { mutableFloatStateOf(0f) }
     var contrast by remember { mutableFloatStateOf(1f) }
     var saturation by remember { mutableFloatStateOf(1f) }
-    var selectedFilter by remember { mutableStateOf("Original") }
+    var selectedFilter by remember {
+        mutableStateOf("Original")
+    }
+
+    val exportConfig = ExportConfig(
+        brightness = brightness,
+        contrast = (contrast - 1f).coerceIn(-1f, 1f),
+        saturation = ((saturation - 1f) * 100f)
+            .coerceIn(-100f, 100f),
+        filterPreset = selectedFilter
+    )
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -80,6 +96,7 @@ fun EffectsFiltersScreen(
             videoUri = uri
             videoName = uri.lastPathSegment
                 ?.substringAfterLast('/')
+                ?.takeIf { it.isNotBlank() }
                 ?: "Selected video"
 
             brightness = 0f
@@ -89,7 +106,7 @@ fun EffectsFiltersScreen(
         }
     }
 
-    fun reset() {
+    fun resetAdjustments() {
         brightness = 0f
         contrast = 1f
         saturation = 1f
@@ -109,7 +126,7 @@ fun EffectsFiltersScreen(
         }
 
         Text(
-            "Effects & Filters Studio",
+            text = "Effects & Filters Studio",
             color = Color.White,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
@@ -127,19 +144,25 @@ fun EffectsFiltersScreen(
             Text("वीडियो चुनें")
         }
 
-        Text(videoName, color = Gold)
+        Text(
+            text = videoName,
+            color = Gold
+        )
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(230.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(
                 containerColor = Panel
             )
         ) {
-            if (videoUri == null) {
+            val uri = videoUri
+
+            if (uri == null) {
                 Box(
-                    Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -149,7 +172,7 @@ fun EffectsFiltersScreen(
                 }
             } else {
                 FilteredVideoPreview(
-                    uri = videoUri!!,
+                    uri = uri,
                     brightness = brightness,
                     contrast = contrast,
                     saturation = saturation
@@ -165,8 +188,8 @@ fun EffectsFiltersScreen(
 
         filters.chunked(2).forEach { group ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 group.forEach { filter ->
                     OutlinedButton(
@@ -177,16 +200,22 @@ fun EffectsFiltersScreen(
                             saturation = filter.saturation
                             selectedFilter = filter.name
                         },
-                        border = androidx.compose.foundation.BorderStroke(
+                        border = BorderStroke(
                             1.dp,
-                            if (selectedFilter == filter.name) Gold
-                            else Color.Gray
+                            if (selectedFilter == filter.name) {
+                                Gold
+                            } else {
+                                Color.Gray
+                            }
                         )
                     ) {
                         Text(
-                            filter.name,
-                            color = if (selectedFilter == filter.name)
-                                Gold else Color.White
+                            text = filter.name,
+                            color = if (selectedFilter == filter.name) {
+                                Gold
+                            } else {
+                                Color.White
+                            }
                         )
                     }
                 }
@@ -204,47 +233,56 @@ fun EffectsFiltersScreen(
         )
 
         Adjustment(
-            "Brightness",
-            brightness,
-            -0.5f..0.5f
+            title = "Brightness",
+            value = brightness,
+            range = -0.5f..0.5f
         ) {
             brightness = it
             selectedFilter = "Custom"
         }
 
         Adjustment(
-            "Contrast",
-            contrast,
-            0.5f..1.8f
+            title = "Contrast",
+            value = contrast,
+            range = 0.5f..1.8f
         ) {
             contrast = it
             selectedFilter = "Custom"
         }
 
         Adjustment(
-            "Saturation",
-            saturation,
-            0f..2f
+            title = "Saturation",
+            value = saturation,
+            range = 0f..2f
         ) {
             saturation = it
             selectedFilter = "Custom"
         }
 
         OutlinedButton(
-            onClick = { reset() },
+            onClick = { resetAdjustments() },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Reset All Adjustments", color = Gold)
+            Text(
+                "Reset All Adjustments",
+                color = Gold
+            )
         }
 
         Card(
+            modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
                 containerColor = Panel
-            ),
-            modifier = Modifier.fillMaxWidth()
+            )
         ) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Current Filter: $selectedFilter", color = Gold)
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    "Current Filter: $selectedFilter",
+                    color = Gold
+                )
                 Text(
                     "Brightness: ${"%.2f".format(brightness)}",
                     color = Color.White
@@ -260,10 +298,35 @@ fun EffectsFiltersScreen(
             }
         }
 
+        Button(
+            onClick = {
+                val uri = videoUri
+                if (uri != null) {
+                    onExport?.invoke(uri, exportConfig)
+                }
+            },
+            enabled = videoUri != null && onExport != null,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Purple
+            )
+        ) {
+            Text("EXPORT VIDEO")
+        }
+
+        if (onExport == null) {
+            Text(
+                "Export चलाने के लिए इस स्क्रीन को Navigation में " +
+                    "वास्तविक export callback से जोड़ना बाकी है।",
+                color = Gold,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
         Text(
-            "Preview adjustments are applied to the video display. " +
-                "Permanent export requires passing these values " +
-                "to the Media3 export pipeline.",
+            "Preview adjustments स्क्रीन पर दिखाई देते हैं। " +
+                "स्थायी वीडियो export के लिए Media3 export engine " +
+                "में color effects processing जोड़ना आवश्यक है।",
             color = Color.LightGray,
             style = MaterialTheme.typography.bodySmall
         )
@@ -279,7 +342,7 @@ private fun Adjustment(
 ) {
     Column {
         Row(
-            Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(title, color = Color.White)
@@ -320,28 +383,33 @@ private fun FilteredVideoPreview(
         contrast,
         saturation
     ) {
-        val b = brightness * 255f
-        val c = contrast
-        val offset = (0.5f - 0.5f * c) * 255f + b
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val brightnessOffset = brightness * 255f
+            val contrastOffset =
+                (0.5f - 0.5f * contrast) * 255f +
+                    brightnessOffset
 
-        val matrix = ColorMatrix(
-            floatArrayOf(
-                c, 0f, 0f, 0f, offset,
-                0f, c, 0f, 0f, offset,
-                0f, 0f, c, 0f, offset,
-                0f, 0f, 0f, 1f, 0f
+            val matrix = ColorMatrix(
+                floatArrayOf(
+                    contrast, 0f, 0f, 0f, contrastOffset,
+                    0f, contrast, 0f, 0f, contrastOffset,
+                    0f, 0f, contrast, 0f, contrastOffset,
+                    0f, 0f, 0f, 1f, 0f
+                )
             )
-        )
 
-        matrix.postConcat(
-            ColorMatrix().apply {
-                setSaturation(saturation)
-            }
-        )
+            matrix.postConcat(
+                ColorMatrix().apply {
+                    setSaturation(saturation)
+                }
+            )
 
-        RenderEffect.createColorFilterEffect(
-            ColorMatrixColorFilter(matrix)
-        ).asComposeRenderEffect()
+            RenderEffect.createColorFilterEffect(
+                ColorMatrixColorFilter(matrix)
+            ).asComposeRenderEffect()
+        } else {
+            null
+        }
     }
 
     DisposableEffect(player) {
@@ -358,12 +426,12 @@ private fun FilteredVideoPreview(
             },
         factory = { viewContext ->
             PlayerView(viewContext).apply {
-                this.player = player
+                player = player
                 useController = true
             }
         },
-        update = {
-            it.player = player
+        update = { view ->
+            view.player = player
         }
     )
 }
