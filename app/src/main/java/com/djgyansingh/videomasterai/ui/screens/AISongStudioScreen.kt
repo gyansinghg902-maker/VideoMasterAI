@@ -113,9 +113,10 @@ fun AISongStudioScreen(onBack: () -> Unit) {
         busy = true
         error = ""
 
-        BackendApi.get(
-            "/api/ai/song/status/${Uri.encode(jobId)}"
-        ) { response ->
+        BackendApi.generateAiSong(
+    jsonBody = body.toString(),
+    clientRequestId = requestId
+) { response ->
 
             busy = false
 
