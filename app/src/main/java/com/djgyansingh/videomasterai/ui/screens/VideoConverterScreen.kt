@@ -70,7 +70,7 @@ private val VcGold = Color(0xFFD6B66A)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoConverterFeatureScreen(onBack: () -> Unit) {
+fun VideoConverterScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
