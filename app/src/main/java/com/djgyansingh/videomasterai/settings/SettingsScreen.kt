@@ -1,5 +1,6 @@
 package com.djgyansingh.videomasterai.settings
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -136,7 +137,10 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable Column.() -> Unit) {
+private fun SettingsSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+)
     Card(colors = CardDefaults.cardColors(containerColor = SettingsPanel), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, color = SettingsGold, style = MaterialTheme.typography.titleMedium)
