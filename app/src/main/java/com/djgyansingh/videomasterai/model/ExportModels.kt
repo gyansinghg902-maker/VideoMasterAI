@@ -18,7 +18,10 @@ enum class ExportResolution(
     UHD_4K("4K UHD Portrait", 2160, 3840, 35_000_000)
 }
 
-enum class ExportFrameRate(val fps: Int, val label: String) {
+enum class ExportFrameRate(
+    val fps: Int,
+    val label: String
+) {
     FPS_24(24, "24 FPS"),
     FPS_30(30, "30 FPS"),
     FPS_60(60, "60 FPS")
@@ -51,21 +54,77 @@ enum class ExportQuality {
 
 data class ExportConfig(
     val resolution: ExportResolution = ExportResolution.RES_4K,
+
     val frameRate: ExportFrameRate = ExportFrameRate.FPS_60,
+
     val aspectPreset: ExportAspectPreset = ExportAspectPreset.ORIGINAL,
-    val videoBitrateMbps: Int = 50,
+
+    val videoBitrateMbps: Int = resolution.bitrate / 1_000_000,
+
     val audioBitrateKbps: Int = 320,
+
     val outputFileName: String = "VideoMasterAI_Export",
+
     val removeWatermark: Boolean = true,
+
     val saveToGallery: Boolean = true,
+
     val preset: ExportPreset = ExportPreset.CUSTOM,
+
     val fps: Int = frameRate.fps,
+
     val bitrateMbps: Int = videoBitrateMbps,
+
     val containerMimeType: String = "video/mp4",
-    val includeAudio: Boolean = true
-)
+
+    val includeAudio: Boolean = true,
+
+    // Video effects and filter settings
+    val brightness: Float = 0f,
+
+    val contrast: Float = 0f,
+
+    val saturation: Float = 0f,
+
+    val filterPreset: String = "Original"
+) {
+    init {
+        require(videoBitrateMbps > 0) {
+            "Video bitrate must be greater than zero."
+        }
+
+        require(audioBitrateKbps > 0) {
+            "Audio bitrate must be greater than zero."
+        }
+
+        require(fps in 1..120) {
+            "FPS must be between 1 and 120."
+        }
+
+        require(brightness in -1f..1f) {
+            "Brightness must be between -1 and 1."
+        }
+
+        require(contrast in -1f..1f) {
+            "Contrast must be between -1 and 1."
+        }
+
+        require(saturation in -100f..100f) {
+            "Saturation must be between -100 and 100."
+        }
+
+        require(outputFileName.isNotBlank()) {
+            "Output file name cannot be empty."
+        }
+
+        require(containerMimeType == "video/mp4") {
+            "Only MP4 export is currently supported."
+        }
+    }
+}
 
 sealed interface ExportProgressState {
+
     data object Idle : ExportProgressState
 
     data class InProgress(
