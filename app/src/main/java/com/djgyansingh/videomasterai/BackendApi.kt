@@ -23,10 +23,10 @@ object BackendApi {
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(180, TimeUnit.SECONDS)
         .build()
 
-    private val mainHandler =
-        Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val jsonType =
         "application/json; charset=utf-8".toMediaType()
@@ -40,31 +40,71 @@ object BackendApi {
         }
     }
 
-    private fun authenticatedRequest(
-        path: String,
-        method: String,
-        jsonBody: String? = null,
-        onResult: (String) -> Unit
+    /**
+     * Get Firebase ID token.
+     * Used by API requests and authenticated audio playback.
+     */
+    fun getIdToken(
+        forceRefresh: Boolean = false,
+        onResult: (String?, String?) -> Unit
     ) {
         val user = FirebaseAuth.getInstance().currentUser
 
         if (user == null) {
-            deliver(onResult, "पहले Login करें")
+            mainHandler.post {
+                onResult(null, "पहले Login करें")
+            }
             return
         }
 
-        user.getIdToken(true)
+        user.getIdToken(forceRefresh)
             .addOnSuccessListener { result ->
-
-                val token = result.token
-
-                if (token.isNullOrBlank()) {
-                    deliver(onResult, "Firebase ID Token नहीं मिला")
-                    return@addOnSuccessListener
+                mainHandler.post {
+                    if (result.token.isNullOrBlank()) {
+                        onResult(
+                            null,
+                            "Firebase ID Token नहीं मिला"
+                        )
+                    } else {
+                        onResult(result.token, null)
+                    }
                 }
+            }
+            .addOnFailureListener { error ->
+                mainHandler.post {
+                    onResult(
+                        null,
+                        "Firebase Token Error: ${error.message}"
+                    )
+                }
+            }
+    }
 
-                val url = "$BASE_URL/${path.trimStart('/')}"
+    private fun authenticatedRequest(
+        path: String,
+        method: String,
+        jsonBody: String? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+        onResult: (String) -> Unit
+    ) {
+        if (!path.startsWith("/api/")) {
+            deliver(onResult, "Invalid API path")
+            return
+        }
 
+        getIdToken { token, tokenError ->
+
+            if (token == null) {
+                deliver(
+                    onResult,
+                    tokenError ?: "Authentication failed"
+                )
+                return@getIdToken
+            }
+
+            val url = "$BASE_URL/${path.trimStart('/')}"
+
+            try {
                 val builder = Request.Builder()
                     .url(url)
                     .header(
@@ -76,17 +116,42 @@ object BackendApi {
                         "application/json"
                     )
 
+                extraHeaders.forEach { (name, value) ->
+                    if (
+                        name.isNotBlank() &&
+                        value.isNotBlank() &&
+                        !name.equals(
+                            "Authorization",
+                            ignoreCase = true
+                        )
+                    ) {
+                        builder.header(name, value)
+                    }
+                }
+
                 val request = when (method) {
                     "POST" -> {
                         val body = (jsonBody ?: "{}")
                             .toRequestBody(jsonType)
 
                         builder
+                            .header(
+                                "Content-Type",
+                                "application/json"
+                            )
                             .post(body)
                             .build()
                     }
 
-                    else -> builder.get().build()
+                    "GET" -> builder.get().build()
+
+                    else -> {
+                        deliver(
+                            onResult,
+                            "Unsupported HTTP method: $method"
+                        )
+                        return@getIdToken
+                    }
                 }
 
                 client.newCall(request).enqueue(
@@ -110,10 +175,13 @@ object BackendApi {
                                 val body =
                                     it.body?.string().orEmpty()
 
-                                val output = if (body.isNotBlank()) {
-                                    body
-                                } else {
-                                    "HTTP ${it.code}: ${it.message}"
+                                val output = when {
+                                    body.isNotBlank() -> body
+
+                                    !it.isSuccessful ->
+                                        "HTTP ${it.code}: ${it.message}"
+
+                                    else -> "{}"
                                 }
 
                                 deliver(onResult, output)
@@ -121,15 +189,19 @@ object BackendApi {
                         }
                     }
                 )
-            }
-            .addOnFailureListener { error ->
+
+            } catch (e: Exception) {
                 deliver(
                     onResult,
-                    "Firebase Token Error: ${error.message}"
+                    "Request Error: ${e.message}"
                 )
             }
+        }
     }
 
+    /**
+     * Standard authenticated GET.
+     */
     fun get(
         path: String,
         onResult: (String) -> Unit
@@ -141,6 +213,25 @@ object BackendApi {
         )
     }
 
+    /**
+     * GET with custom headers.
+     */
+    fun getWithHeaders(
+        path: String,
+        headers: Map<String, String>,
+        onResult: (String) -> Unit
+    ) {
+        authenticatedRequest(
+            path = path,
+            method = "GET",
+            extraHeaders = headers,
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Standard authenticated JSON POST.
+     */
     fun postJson(
         path: String,
         jsonBody: String,
@@ -154,6 +245,98 @@ object BackendApi {
         )
     }
 
+    /**
+     * POST with Idempotency-Key and custom headers.
+     */
+    fun postJsonWithHeaders(
+        path: String,
+        jsonBody: String,
+        headers: Map<String, String>,
+        onResult: (String) -> Unit
+    ) {
+        authenticatedRequest(
+            path = path,
+            method = "POST",
+            jsonBody = jsonBody,
+            extraHeaders = headers,
+            onResult = onResult
+        )
+    }
+
+    /**
+     * AI Song Generate.
+     */
+    fun generateAiSong(
+        jsonBody: String,
+        clientRequestId: String,
+        onResult: (String) -> Unit
+    ) {
+        postJsonWithHeaders(
+            path = "/api/ai/song/generate",
+            jsonBody = jsonBody,
+            headers = mapOf(
+                "Idempotency-Key" to clientRequestId
+            ),
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Generate original lyrics.
+     */
+    fun generateAiLyrics(
+        jsonBody: String,
+        onResult: (String) -> Unit
+    ) {
+        postJson(
+            path = "/api/ai/song/lyrics",
+            jsonBody = jsonBody,
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Check AI Song provider configuration.
+     */
+    fun getAiSongConfig(
+        onResult: (String) -> Unit
+    ) {
+        get(
+            path = "/api/ai/song/config",
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Refresh AI Song job status.
+     */
+    fun getAiSongStatus(
+        jobId: String,
+        onResult: (String) -> Unit
+    ) {
+        get(
+            path = "/api/ai/song/status/${android.net.Uri.encode(jobId)}",
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Cancel AI Song generation.
+     */
+    fun cancelAiSong(
+        jobId: String,
+        onResult: (String) -> Unit
+    ) {
+        postJson(
+            path = "/api/ai/song/cancel/${android.net.Uri.encode(jobId)}",
+            jsonBody = "{}",
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Existing credits API.
+     */
     fun getCredits(
         onResult: (String) -> Unit
     ) {
