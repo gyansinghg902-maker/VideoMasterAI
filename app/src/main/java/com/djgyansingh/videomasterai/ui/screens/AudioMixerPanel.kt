@@ -31,21 +31,22 @@ fun AudioMixerPanel(
     val context = LocalContext.current
 
     val audioPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
+            try {
                 vm.persistUriPermission(context, uri)
 
                 vm.addAudioTrack(
                     context = context,
+                    uri = uri,
                     title = "Music ${state.audioTracks.size + 1}",
-                    uri = uri
+                    type = "music"
                 )
-            }.onFailure {
+            } catch (error: Exception) {
                 android.widget.Toast.makeText(
                     context,
-                    "Audio import failed: ${it.message}",
+                    "Audio import failed: ${error.message}",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
@@ -62,7 +63,6 @@ fun AudioMixerPanel(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -71,14 +71,14 @@ fun AudioMixerPanel(
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    text = "AUDIO MIXER",
+                    "AUDIO MIXER",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
 
                 Text(
-                    text = "${state.audioTracks.size} Audio Tracks",
+                    "${state.audioTracks.size} Audio Tracks",
                     color = Color.LightGray,
                     fontSize = 11.sp
                 )
@@ -92,10 +92,7 @@ fun AudioMixerPanel(
                     containerColor = MixerPurple
                 )
             ) {
-                Text(
-                    text = "+ Add Music",
-                    color = Color.White
-                )
+                Text("+ Add Music")
             }
         }
 
@@ -115,7 +112,7 @@ fun AudioMixerPanel(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "♫\nAdd music, sound effects or voice recordings",
+                    "♫\nAdd music, sound effects or voice recordings",
                     color = Color.LightGray,
                     fontSize = 12.sp
                 )
@@ -123,7 +120,6 @@ fun AudioMixerPanel(
         }
 
         state.audioTracks.forEach { track ->
-
             AudioTrackCard(
                 id = track.id,
                 title = track.title,
@@ -155,27 +151,20 @@ private fun AudioTrackCard(
     positionMs: Long,
     vm: EditorViewModel
 ) {
-
     var volume by remember(id) {
-        mutableFloatStateOf(
-            initialVolume.coerceIn(0f, 1.5f)
-        )
+        mutableFloatStateOf(initialVolume.coerceIn(0f, 2f))
     }
 
     var fadeIn by remember(id) {
-        mutableFloatStateOf(
-            initialFadeIn.coerceIn(0f, 10f)
-        )
+        mutableFloatStateOf(initialFadeIn.coerceIn(0f, 10f))
     }
 
     var fadeOut by remember(id) {
-        mutableFloatStateOf(
-            initialFadeOut.coerceIn(0f, 10f)
-        )
+        mutableFloatStateOf(initialFadeOut.coerceIn(0f, 10f))
     }
 
     LaunchedEffect(initialVolume) {
-        volume = initialVolume.coerceIn(0f, 1.5f)
+        volume = initialVolume.coerceIn(0f, 2f)
     }
 
     LaunchedEffect(initialFadeIn) {
@@ -196,30 +185,28 @@ private fun AudioTrackCard(
             .padding(11.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             Column(
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    text = title,
+                    title,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
 
                 Text(
-                    text = type.uppercase(),
+                    type.uppercase(),
                     color = Color(0xFFB7A6D9),
                     fontSize = 10.sp
                 )
 
                 Text(
-                    text = "Position: ${formatAudioTime(positionMs)} • Duration: ${formatAudioTime(durationMs)}",
+                    "Position: ${formatAudioTime(positionMs)} • Duration: ${formatAudioTime(durationMs)}",
                     color = Color.LightGray,
                     fontSize = 10.sp
                 )
@@ -230,11 +217,7 @@ private fun AudioTrackCard(
                     vm.duplicateAudioTrack(id)
                 }
             ) {
-                Text(
-                    text = "COPY",
-                    color = MixerGold,
-                    fontSize = 11.sp
-                )
+                Text("COPY", color = MixerGold)
             }
 
             TextButton(
@@ -243,9 +226,8 @@ private fun AudioTrackCard(
                 }
             ) {
                 Text(
-                    text = "DELETE",
-                    color = Color(0xFFFF7777),
-                    fontSize = 11.sp
+                    "DELETE",
+                    color = Color(0xFFFF7777)
                 )
             }
         }
@@ -254,21 +236,13 @@ private fun AudioTrackCard(
             color = Color.White.copy(alpha = 0.08f)
         )
 
-        // MUTE CONTROL
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             Text(
-                text = if (isMuted) {
-                    "Audio Muted"
-                } else {
-                    "Audio Enabled"
-                },
+                if (isMuted) "Audio Muted" else "Audio Enabled",
                 color = Color.White,
-                fontSize = 12.sp,
                 modifier = Modifier.weight(1f)
             )
 
@@ -276,32 +250,23 @@ private fun AudioTrackCard(
                 checked = isMuted,
                 onCheckedChange = {
                     vm.toggleAudioMute(id)
-                },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = MixerPurple
-                )
+                }
             )
         }
-
-        // NOISE REDUCTION
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             Column(
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    text = "Noise Reduction",
-                    color = Color.White,
-                    fontSize = 12.sp
+                    "Noise Reduction",
+                    color = Color.White
                 )
-
                 Text(
-                    text = "Reduce unwanted background noise",
+                    "Background noise reduction setting",
                     color = Color.LightGray,
                     fontSize = 10.sp
                 )
@@ -311,11 +276,7 @@ private fun AudioTrackCard(
                 checked = noiseReduction,
                 onCheckedChange = {
                     vm.toggleAudioNoiseReduction(id)
-                },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = MixerPurple
-                )
+                }
             )
         }
 
@@ -323,12 +284,9 @@ private fun AudioTrackCard(
             color = Color.White.copy(alpha = 0.08f)
         )
 
-        // VOLUME
-
         Text(
-            text = "Volume ${(volume * 100).toInt()}%",
-            color = Color.White,
-            fontSize = 12.sp
+            "Volume ${(volume * 100).toInt()}%",
+            color = Color.White
         )
 
         Slider(
@@ -338,23 +296,16 @@ private fun AudioTrackCard(
             },
             onValueChangeFinished = {
                 vm.updateAudioVolume(
-                    id,
-                    volume
+                    id = id,
+                    volume = volume
                 )
             },
-            valueRange = 0f..1.5f,
-            colors = SliderDefaults.colors(
-                thumbColor = MixerGold,
-                activeTrackColor = MixerPurple
-            )
+            valueRange = 0f..2f
         )
 
-        // FADE IN
-
         Text(
-            text = "Fade In: ${"%.1f".format(fadeIn)} sec",
-            color = Color.White,
-            fontSize = 12.sp
+            "Fade In: ${"%.1f".format(fadeIn)} sec",
+            color = Color.White
         )
 
         Slider(
@@ -369,19 +320,12 @@ private fun AudioTrackCard(
                     fadeOutSec = fadeOut
                 )
             },
-            valueRange = 0f..10f,
-            colors = SliderDefaults.colors(
-                thumbColor = MixerGold,
-                activeTrackColor = MixerPurple
-            )
+            valueRange = 0f..10f
         )
 
-        // FADE OUT
-
         Text(
-            text = "Fade Out: ${"%.1f".format(fadeOut)} sec",
-            color = Color.White,
-            fontSize = 12.sp
+            "Fade Out: ${"%.1f".format(fadeOut)} sec",
+            color = Color.White
         )
 
         Slider(
@@ -396,24 +340,16 @@ private fun AudioTrackCard(
                     fadeOutSec = fadeOut
                 )
             },
-            valueRange = 0f..10f,
-            colors = SliderDefaults.colors(
-                thumbColor = MixerGold,
-                activeTrackColor = MixerPurple
-            )
+            valueRange = 0f..10f
         )
     }
 }
 
 private fun formatAudioTime(ms: Long): String {
-
-    val totalSeconds = ms.coerceAtLeast(0L) / 1000L
-
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
+    val seconds = ms.coerceAtLeast(0L) / 1000L
 
     return "%02d:%02d".format(
-        minutes,
-        seconds
+        seconds / 60,
+        seconds % 60
     )
 }
