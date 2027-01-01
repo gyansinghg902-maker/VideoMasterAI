@@ -140,7 +140,7 @@ fun SettingsScreen(
 private fun SettingsSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
-)
+) {
     Card(colors = CardDefaults.cardColors(containerColor = SettingsPanel), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, color = SettingsGold, style = MaterialTheme.typography.titleMedium)
