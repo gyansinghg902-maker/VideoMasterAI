@@ -97,9 +97,13 @@ data class ExportConfig(
             "Audio bitrate must be greater than zero."
         }
 
-        require(fps in 1..120) {
-            "FPS must be between 1 and 120."
-        }
+        require(frameRate.fps in 24..60) {
+    "Frame rate must be 24, 30 or 60 FPS."
+}
+
+require(fps == frameRate.fps) {
+    "FPS and frameRate settings must match."
+}
 
         require(brightness in -1f..1f) {
             "Brightness must be between -1 and 1."
