@@ -14,10 +14,9 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.Presentation
-import androidx.media3.effect.RgbAdjustment
-import androidx.media3.effect.RgbFilter
 import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -50,11 +49,25 @@ object Media3ExportEngine {
     private val cancelled = AtomicBoolean(false)
 
     @Volatile
-    private var exportGeneration = 0L
+    private var exportGeneration: Long = 0L
 
-    // ------------------------------------------------
-    // VIDEO EFFECTS
-    // ------------------------------------------------
+    @Synchronized
+    fun cancelExport() {
+        exportGeneration++
+        cancelled.set(true)
+
+        runCatching {
+            activeTransformer?.cancel()
+        }
+
+        runCatching {
+            activeOutputFile?.delete()
+        }
+
+        activeTransformer = null
+        activeOutputFile = null
+        activeCallback = null
+    }
 
     private fun buildVideoEffects(
         config: ExportConfig,
@@ -63,61 +76,56 @@ object Media3ExportEngine {
 
         val effects = mutableListOf<Effect>()
 
-        val brightness =
-            config.brightness.coerceIn(-1f, 1f)
+        val brightness = config.brightness
+            .coerceIn(-1f, 1f)
 
-        val contrast =
-            config.contrast.coerceIn(-1f, 1f)
+        val contrast = config.contrast
+            .coerceIn(-1f, 1f)
 
-        val saturation =
-            config.saturation.coerceIn(-100f, 100f)
+        val saturation = config.saturation
+            .coerceIn(-100f, 100f)
 
-        when (config.filterPreset.trim().lowercase()) {
+        val filterName = config.filterPreset
+            .toString()
+            .lowercase()
 
-            "mono" -> {
+        when (filterName) {
+            "mono", "black_white", "grayscale" -> {
                 effects.add(
-                    RgbFilter.createGrayscaleFilter()
+                    HslAdjustment.Builder()
+                        .adjustSaturation(-100f)
+                        .build()
                 )
             }
 
             "warm" -> {
                 effects.add(
-                    RgbAdjustment.Builder()
-                        .setRedScale(1.12f)
-                        .setGreenScale(1.04f)
-                        .setBlueScale(0.90f)
+                    HslAdjustment.Builder()
+                        .adjustHue(8f)
+                        .adjustSaturation(8f)
+                        .adjustLightness(2f)
                         .build()
                 )
             }
 
             "vintage" -> {
                 effects.add(
-                    RgbAdjustment.Builder()
-                        .setRedScale(1.08f)
-                        .setGreenScale(0.98f)
-                        .setBlueScale(0.88f)
-                        .build()
-                )
-
-                effects.add(
                     HslAdjustment.Builder()
+                        .adjustHue(-8f)
                         .adjustSaturation(-20f)
                         .adjustLightness(3f)
                         .build()
                 )
             }
 
-            "cinema" -> {
+            "cinema", "cinematic" -> {
                 effects.add(
                     HslAdjustment.Builder()
                         .adjustSaturation(-18f)
                         .adjustLightness(-3f)
                         .build()
                 )
-
-                effects.add(
-                    Contrast(0.20f)
-                )
+                effects.add(Contrast(0.15f))
             }
 
             "vivid" -> {
@@ -129,22 +137,16 @@ object Media3ExportEngine {
             }
 
             "bright" -> {
-                effects.add(
-                    Brightness(0.12f)
-                )
+                effects.add(Brightness(0.12f))
             }
         }
 
         if (brightness != 0f) {
-            effects.add(
-                Brightness(brightness)
-            )
+            effects.add(Brightness(brightness))
         }
 
         if (contrast != 0f) {
-            effects.add(
-                Contrast(contrast)
-            )
+            effects.add(Contrast(contrast))
         }
 
         if (saturation != 0f) {
@@ -157,8 +159,8 @@ object Media3ExportEngine {
 
         effects.add(
             Presentation.createForWidthAndHeight(
-                resolution.width,
-                resolution.height,
+                config.resolution.width,
+                config.resolution.height,
                 Presentation.LAYOUT_SCALE_TO_FIT
             )
         )
@@ -166,30 +168,32 @@ object Media3ExportEngine {
         return effects
     }
 
-    // ------------------------------------------------
-    // CANCEL EXPORT
-    // ------------------------------------------------
+    private fun createAudioProcessors(
+        volume: Float,
+        muted: Boolean
+    ): List<AudioProcessor> {
 
-    @Synchronized
-    fun cancelExport() {
-
-        exportGeneration++
-        cancelled.set(true)
-
-        runCatching {
-            activeTransformer?.cancel()
+        if (muted || volume <= 0f || volume == 1f) {
+            return emptyList()
         }
 
-        activeOutputFile?.delete()
+        val safeVolume = volume.coerceIn(0f, 2f)
 
-        activeTransformer = null
-        activeOutputFile = null
-        activeCallback = null
+        val stereoMatrix = ChannelMixingMatrix(
+            2,
+            2,
+            floatArrayOf(
+                safeVolume, 0f,
+                0f, safeVolume
+            )
+        )
+
+        val processor = ChannelMixingAudioProcessor().apply {
+            putChannelMixingMatrix(stereoMatrix)
+        }
+
+        return listOf(processor)
     }
-
-    // ------------------------------------------------
-    // START EXPORT
-    // ------------------------------------------------
 
     @Synchronized
     fun export(
@@ -201,58 +205,48 @@ object Media3ExportEngine {
             resolution = resolution
         )
     ) {
-
         cancelExport()
 
         val generation = exportGeneration
         cancelled.set(false)
 
         if (clips.isEmpty()) {
-            callback.onError(
-                "Export ke liye video nahi hai."
-            )
+            callback.onError("Export ke liye video nahi hai.")
             return
         }
 
-        val validClips = clips.filter {
-            it.isValid &&
-                it.uri != Uri.EMPTY &&
-                it.trimEndMs > it.trimStartMs
+        val validClips = clips.filter { clip ->
+            clip.isValid &&
+                clip.uri != Uri.EMPTY &&
+                clip.trimStartMs >= 0L &&
+                clip.trimEndMs > clip.trimStartMs
         }
 
         if (validClips.isEmpty()) {
-            callback.onError(
-                "Valid video clip nahi mili."
-            )
+            callback.onError("Koi valid video clip nahi mili.")
             return
         }
 
         val appContext = context.applicationContext
 
-        var outputFile: File? = null
-
         try {
+            val outputBase = appContext.getExternalFilesDir(
+                Environment.DIRECTORY_MOVIES
+            ) ?: appContext.filesDir
 
-            // OUTPUT DIRECTORY
+            val outputDirectory = File(
+                outputBase,
+                "VideoMasterAI"
+            )
 
-            val baseDirectory =
-                appContext.getExternalFilesDir(
-                    Environment.DIRECTORY_MOVIES
-                ) ?: appContext.filesDir
-
-            val outputDirectory =
-                File(baseDirectory, "VideoMasterAI")
-
-            if (
-                !outputDirectory.exists() &&
+            if (!outputDirectory.exists() &&
                 !outputDirectory.mkdirs()
             ) {
-                throw IllegalStateException(
-                    "Output folder nahi ban paya."
+                callback.onError(
+                    "Export folder create nahi ho paya."
                 )
+                return
             }
-
-            // SAFE FILE NAME
 
             val safeName = config.outputFileName
                 .trim()
@@ -266,129 +260,116 @@ object Media3ExportEngine {
                     "VideoMasterAI_Export"
                 }
 
-            val baseName =
+            val requestedName =
                 if (safeName.endsWith(".mp4", true)) {
-                    safeName.dropLast(4)
-                } else {
                     safeName
+                } else {
+                    "$safeName.mp4"
                 }
 
-            var destination = File(
+            var outputFile = File(
                 outputDirectory,
-                "$baseName.mp4"
+                requestedName
             )
 
-            if (destination.exists()) {
-                destination = File(
+            if (outputFile.exists()) {
+                val nameWithoutExtension =
+                    requestedName.removeSuffix(".mp4")
+
+                outputFile = File(
                     outputDirectory,
-                    "${baseName}_${System.currentTimeMillis()}.mp4"
+                    "${nameWithoutExtension}_${System.currentTimeMillis()}.mp4"
                 )
             }
 
-            outputFile = destination
-
-            activeOutputFile = destination
+            activeOutputFile = outputFile
             activeCallback = callback
 
-            // VIDEO EFFECTS
+            val effectiveResolution = config.resolution
 
-            val videoEffects =
-                buildVideoEffects(
-                    config = config,
-                    resolution = resolution
+            val targetFps = config.frameRate.fps
+                .coerceIn(24, 60)
+
+            val videoEffects = buildVideoEffects(
+                config,
+                effectiveResolution
+            ).toMutableList()
+
+            videoEffects.add(
+                0,
+                FrameDropEffect.createDefaultFrameDropEffect(
+                    targetFps.toFloat()
                 )
-
-            // TIMELINE CLIPS
+            )
 
             val editedItems = validClips.map { clip ->
 
-                val mediaItem =
-                    MediaItem.Builder()
-                        .setUri(clip.uri)
-                        .setClippingConfiguration(
-                            MediaItem.ClippingConfiguration.Builder()
-                                .setStartPositionMs(
-                                    clip.trimStartMs
-                                )
-                                .setEndPositionMs(
-                                    clip.trimEndMs
-                                )
-                                .build()
-                        )
-                        .build()
+                val mediaItem = MediaItem.Builder()
+                    .setUri(clip.uri)
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(
+                                clip.trimStartMs
+                            )
+                            .setEndPositionMs(
+                                clip.trimEndMs
+                            )
+                            .build()
+                    )
+                    .build()
 
-                
-                // AUDIO VOLUME — MONO से 5.1 CHANNEL तक
-                val volume = clip.volume.coerceIn(0f, 2f)
+                val volume = clip.volume
+                    .takeIf { it.isFinite() }
+                    ?.coerceIn(0f, 2f)
+                    ?: 1f
 
                 val muted =
                     !config.includeAudio ||
                     clip.isMuted ||
                     volume <= 0f
 
-                val audioProcessors = mutableListOf<AudioProcessor>()
+                val audioProcessors = createAudioProcessors(
+                    volume,
+                    muted
+                )
 
-                if (!muted && volume != 1f) {
-                    val mixer = ChannelMixingAudioProcessor()
-
-                    // अलग-अलग input channel counts के लिए matrix
-                    for (channelCount in 1..6) {
-                        val matrixValues = FloatArray(
-                            channelCount * channelCount
-                        )
-
-                        for (channel in 0 until channelCount) {
-                            matrixValues[
-                                channel * channelCount + channel
-                            ] = volume
-                        }
-
-                        mixer.putChannelMixingMatrix(
-                            ChannelMixingMatrix(
-                                channelCount,
-                                channelCount,
-                                matrixValues
-                            )
-                        )
-                    }
-
-                    audioProcessors.add(mixer)
-                }
-
-                val effects = Effects(
+                val itemEffects = Effects(
                     audioProcessors,
                     videoEffects
                 )
 
                 EditedMediaItem.Builder(mediaItem)
                     .setRemoveAudio(muted)
-                    .setEffects(effects)
+                    .setEffects(itemEffects)
                     .build()
             }
 
-            // COMPOSITION
+            val sequence = EditedMediaItemSequence.Builder(
+                editedItems
+            ).build()
 
-            val sequence =
-                EditedMediaItemSequence.Builder(
-                    editedItems
-                ).build()
+            val composition = Composition.Builder(
+                listOf(sequence)
+            ).build()
 
-            val composition =
-                Composition.Builder(
-                    listOf(sequence)
-                ).build()
-
-            // ENCODING SETTINGS
-
-            val videoBitrate =
+            val requestedVideoBitrate =
                 config.videoBitrateMbps
-                    .coerceIn(1, 50)
-                    .times(1_000_000)
+                    .takeIf { it in 1..100 }
+                    ?.toLong()
+                    ?.times(1_000_000L)
+                    ?: effectiveResolution.bitrate.toLong()
 
-            val audioBitrate =
+            val videoBitrate = requestedVideoBitrate
+                .coerceIn(
+                    1_000_000L,
+                    50_000_000L
+                )
+                .toInt()
+
+            val audioBitrate = (
                 config.audioBitrateKbps
-                    .coerceIn(64, 512)
-                    .times(1_000)
+                    .coerceIn(64, 512) * 1_000
+                )
 
             val videoEncoderSettings =
                 VideoEncoderSettings.Builder()
@@ -410,19 +391,11 @@ object Media3ExportEngine {
                     )
                     .build()
 
-            // TRANSFORMER
-
             val transformer =
                 Transformer.Builder(appContext)
-                    .setVideoMimeType(
-                        MimeTypes.VIDEO_H264
-                    )
-                    .setAudioMimeType(
-                        MimeTypes.AUDIO_AAC
-                    )
-                    .setEncoderFactory(
-                        encoderFactory
-                    )
+                    .setVideoMimeType(MimeTypes.VIDEO_H264)
+                    .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                    .setEncoderFactory(encoderFactory)
                     .addListener(
                         object : Transformer.Listener {
 
@@ -430,38 +403,29 @@ object Media3ExportEngine {
                                 composition: Composition,
                                 exportResult: ExportResult
                             ) {
-
                                 if (
                                     cancelled.get() ||
                                     generation != exportGeneration
                                 ) {
-                                    destination.delete()
+                                    outputFile.delete()
                                     return
                                 }
 
-                                if (
-                                    destination.exists() &&
-                                    destination.length() > 0L
-                                ) {
+                                val fileIsValid =
+                                    outputFile.exists() &&
+                                    outputFile.length() > 0L
 
+                                if (fileIsValid) {
                                     callback.onProgress(100)
-
-                                    callback.onCompleted(
-                                        destination
-                                    )
-
+                                    callback.onCompleted(outputFile)
                                 } else {
-
-                                    destination.delete()
-
                                     callback.onError(
-                                        "Export output empty hai."
+                                        "Export file create nahi hui."
                                     )
+                                    outputFile.delete()
                                 }
 
-                                clearActiveExport(
-                                    generation
-                                )
+                                clearActiveExport(generation)
                             }
 
                             override fun onError(
@@ -469,8 +433,7 @@ object Media3ExportEngine {
                                 exportResult: ExportResult,
                                 exportException: ExportException
                             ) {
-
-                                destination.delete()
+                                outputFile.delete()
 
                                 if (
                                     !cancelled.get() &&
@@ -482,9 +445,7 @@ object Media3ExportEngine {
                                     )
                                 }
 
-                                clearActiveExport(
-                                    generation
-                                )
+                                clearActiveExport(generation)
                             }
                         }
                     )
@@ -496,14 +457,16 @@ object Media3ExportEngine {
 
             transformer.start(
                 composition,
-                destination.absolutePath
+                outputFile.absolutePath
             )
 
         } catch (error: Exception) {
 
-            outputFile?.delete()
+            runCatching {
+                activeOutputFile?.delete()
+            }
 
-            outputFileCleanup(generation)
+            clearActiveExport(generation)
 
             if (
                 !cancelled.get() &&
@@ -517,62 +480,33 @@ object Media3ExportEngine {
         }
     }
 
-    // ------------------------------------------------
-    // EXPORT PROGRESS
-    // ------------------------------------------------
-
     fun updateExportProgress() {
-
-        val transformer =
-            activeTransformer ?: return
-
-        val callback =
-            activeCallback ?: return
+        val transformer = activeTransformer ?: return
+        val callback = activeCallback ?: return
 
         if (cancelled.get()) return
 
         try {
+            val progressHolder = ProgressHolder()
 
-            val holder = ProgressHolder()
-
-            val result =
-                transformer.getProgress(holder)
+            val progressState =
+                transformer.getProgress(progressHolder)
 
             if (
-                result ==
+                progressState ==
                 Transformer.PROGRESS_STATE_AVAILABLE
             ) {
                 callback.onProgress(
-                    holder.progress.coerceIn(0, 99)
+                    progressHolder.progress.coerceIn(0, 99)
                 )
             }
-
         } catch (_: Exception) {
-            // Progress polling error does not stop export.
+            // Progress polling error should not stop export.
         }
     }
 
-    // ------------------------------------------------
-    // CLEANUP
-    // ------------------------------------------------
-
     @Synchronized
-    private fun outputFileCleanup(
-        generation: Long
-    ) {
-
-        if (generation != exportGeneration) return
-
-        activeTransformer = null
-        activeOutputFile = null
-        activeCallback = null
-    }
-
-    @Synchronized
-    private fun clearActiveExport(
-        generation: Long
-    ) {
-
+    private fun clearActiveExport(generation: Long) {
         if (generation != exportGeneration) return
 
         activeTransformer = null
