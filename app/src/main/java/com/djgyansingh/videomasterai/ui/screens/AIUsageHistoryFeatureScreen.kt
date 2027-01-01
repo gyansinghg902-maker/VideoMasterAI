@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.ui.screens
 
 import androidx.compose.foundation.background
@@ -63,8 +64,9 @@ fun AIUsageHistoryFeatureScreen(
 
             try {
                 records = repository.load()
-            } catch (e: Exception) {
-                error = e.message ?: "AI usage history लोड नहीं हो सकी।"
+            } catch (exception: Exception) {
+                error = exception.message
+                    ?: "AI Usage History लोड नहीं हो सकी।"
             } finally {
                 loading = false
             }
@@ -81,28 +83,31 @@ fun AIUsageHistoryFeatureScreen(
             .background(UsageBackground)
             .padding(16.dp)
     ) {
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
                     tint = UsageText
                 )
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
-                    "AI Usage History",
+                    text = "AI Usage History",
                     color = UsageText,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
                 )
 
                 Text(
-                    "AI tools और credits का रिकॉर्ड",
+                    text = "AI tools और credits का रिकॉर्ड",
                     color = UsageMuted,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -112,7 +117,10 @@ fun AIUsageHistoryFeatureScreen(
                 onClick = { refresh() },
                 enabled = !loading
             ) {
-                Text("Refresh", color = UsageGold)
+                Text(
+                    text = "Refresh",
+                    color = UsageGold
+                )
             }
         }
 
@@ -130,7 +138,7 @@ fun AIUsageHistoryFeatureScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    Icons.Default.History,
+                    imageVector = Icons.Default.History,
                     contentDescription = null,
                     tint = UsageGold
                 )
@@ -139,52 +147,102 @@ fun AIUsageHistoryFeatureScreen(
 
                 Column {
                     Text(
-                        "AI Activity",
+                        text = "AI Activity",
                         color = UsageText,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     Text(
-                        "${records.size} records",
-                        color = UsageMuted
+                        text = "${records.size} usage records",
+                        color = UsageMuted,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
         }
 
-        if (loading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = UsageGold)
+        when {
+            loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = UsageGold
+                    )
+                }
             }
-        }
 
-        error?.let {
-            Text(
-                text = it,
-                color = Color(0xFFFF8585),
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        }
+            error != null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = error.orEmpty(),
+                        color = Color(0xFFFF8585)
+                    )
 
-        if (!loading && error == null && records.isEmpty()) {
-            Text(
-                "अभी कोई AI usage record नहीं है।",
-                color = UsageMuted
-            )
-        }
+                    Spacer(Modifier.height(12.dp))
 
-        if (records.isNotEmpty()) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(records, key = { it.id }) { record ->
-                    UsageHistoryRow(record)
+                    Button(
+                        onClick = { refresh() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = UsagePurple
+                        )
+                    ) {
+                        Text("Try Again")
+                    }
+                }
+            }
+
+            records.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.History,
+                        contentDescription = null,
+                        tint = UsagePurple,
+                        modifier = Modifier.size(42.dp)
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        text = "अभी कोई AI usage record नहीं है।",
+                        color = UsageText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Text(
+                        text = "AI tools इस्तेमाल करने के बाद रिकॉर्ड यहाँ दिखेंगे।",
+                        color = UsageMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(
+                        items = records,
+                        key = { it.id }
+                    ) { record ->
+                        UsageHistoryCard(record)
+                    }
                 }
             }
         }
@@ -192,18 +250,19 @@ fun AIUsageHistoryFeatureScreen(
 }
 
 @Composable
-private fun UsageHistoryRow(
+private fun UsageHistoryCard(
     record: AiUsageHistoryItem
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = UsageCard
         )
     ) {
         Column(
-            modifier = Modifier.padding(14.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -213,16 +272,16 @@ private fun UsageHistoryRow(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        record.featureName,
+                        text = record.featureName,
                         color = UsageText,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
                     if (record.description.isNotBlank()) {
                         Text(
-                            record.description,
+                            text = record.description,
                             color = UsageMuted,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
@@ -232,45 +291,52 @@ private fun UsageHistoryRow(
                 }
 
                 Text(
-                    "-${record.creditsUsed.coerceAtLeast(0)} credits",
+                    text = "-${record.creditsUsed.coerceAtLeast(0)} credits",
                     color = UsageGold,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = Color(0xFF443653))
-            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(
+                color = Color(0xFF443653)
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    record.createdAt,
+                    text = record.createdAt,
                     color = UsageMuted,
                     style = MaterialTheme.typography.labelSmall
                 )
 
                 Text(
-                    record.status.name,
-                    color = when (record.status) {
-                        AiUsageStatus.COMPLETED ->
-                            Color(0xFF70D6A5)
-
-                        AiUsageStatus.PROCESSING ->
-                            UsageGold
-
-                        AiUsageStatus.FAILED ->
-                            Color(0xFFFF8585)
-
-                        AiUsageStatus.REFUNDED ->
-                            UsagePurple
-                    },
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelSmall
+                    text = record.status.displayLabel(),
+                    color = record.status.displayColor(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
+    }
+}
+
+private fun AiUsageStatus.displayLabel(): String {
+    return when (this) {
+        AiUsageStatus.COMPLETED -> "Completed"
+        AiUsageStatus.PROCESSING -> "Processing"
+        AiUsageStatus.FAILED -> "Failed"
+        AiUsageStatus.REFUNDED -> "Refunded"
+    }
+}
+
+private fun AiUsageStatus.displayColor(): Color {
+    return when (this) {
+        AiUsageStatus.COMPLETED -> Color(0xFF70D6A5)
+        AiUsageStatus.PROCESSING -> UsageGold
+        AiUsageStatus.FAILED -> Color(0xFFFF8585)
+        AiUsageStatus.REFUNDED -> UsagePurple
     }
 }
