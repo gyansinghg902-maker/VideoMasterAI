@@ -1,6 +1,7 @@
 
 package com.djgyansingh.videomasterai
 
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.google.firebase.auth.FirebaseAuth
@@ -19,17 +20,23 @@ object BackendApi {
     const val BASE_URL =
         "https://videomasterai.onrender.com"
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(180, TimeUnit.SECONDS)
-        .build()
+    private const val JSON_CONTENT_TYPE =
+        "application/json; charset=utf-8"
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val client: OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .callTimeout(180, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+
+    private val mainHandler =
+        Handler(Looper.getMainLooper())
 
     private val jsonType =
-        "application/json; charset=utf-8".toMediaType()
+        JSON_CONTENT_TYPE.toMediaType()
 
     private fun deliver(
         callback: (String) -> Unit,
@@ -41,8 +48,7 @@ object BackendApi {
     }
 
     /**
-     * Get Firebase ID token.
-     * Used by API requests and authenticated audio playback.
+     * Firebase ID Token
      */
     fun getIdToken(
         forceRefresh: Boolean = false,
@@ -60,13 +66,15 @@ object BackendApi {
         user.getIdToken(forceRefresh)
             .addOnSuccessListener { result ->
                 mainHandler.post {
-                    if (result.token.isNullOrBlank()) {
+                    val token = result.token
+
+                    if (token.isNullOrBlank()) {
                         onResult(
                             null,
                             "Firebase ID Token नहीं मिला"
                         )
                     } else {
-                        onResult(result.token, null)
+                        onResult(token, null)
                     }
                 }
             }
@@ -80,6 +88,9 @@ object BackendApi {
             }
     }
 
+    /**
+     * Common authenticated API request.
+     */
     private fun authenticatedRequest(
         path: String,
         method: String,
@@ -87,14 +98,25 @@ object BackendApi {
         extraHeaders: Map<String, String> = emptyMap(),
         onResult: (String) -> Unit
     ) {
-        if (!path.startsWith("/api/")) {
+        if (!path.startsWith("/api/") ||
+            path.startsWith("//") ||
+            path.contains("..")
+        ) {
             deliver(onResult, "Invalid API path")
+            return
+        }
+
+        if (method != "GET" && method != "POST") {
+            deliver(
+                onResult,
+                "Unsupported HTTP method: $method"
+            )
             return
         }
 
         getIdToken { token, tokenError ->
 
-            if (token == null) {
+            if (token.isNullOrBlank()) {
                 deliver(
                     onResult,
                     tokenError ?: "Authentication failed"
@@ -102,7 +124,7 @@ object BackendApi {
                 return@getIdToken
             }
 
-            val url = "$BASE_URL/${path.trimStart('/')}"
+            val url = "$BASE_URL${path}"
 
             try {
                 val builder = Request.Builder()
@@ -123,6 +145,10 @@ object BackendApi {
                         !name.equals(
                             "Authorization",
                             ignoreCase = true
+                        ) &&
+                        !name.equals(
+                            "Host",
+                            ignoreCase = true
                         )
                     ) {
                         builder.header(name, value)
@@ -130,9 +156,15 @@ object BackendApi {
                 }
 
                 val request = when (method) {
+
+                    "GET" -> {
+                        builder.get().build()
+                    }
+
                     "POST" -> {
-                        val body = (jsonBody ?: "{}")
-                            .toRequestBody(jsonType)
+                        val body = (
+                            jsonBody ?: "{}"
+                        ).toRequestBody(jsonType)
 
                         builder
                             .header(
@@ -143,15 +175,7 @@ object BackendApi {
                             .build()
                     }
 
-                    "GET" -> builder.get().build()
-
-                    else -> {
-                        deliver(
-                            onResult,
-                            "Unsupported HTTP method: $method"
-                        )
-                        return@getIdToken
-                    }
+                    else -> return@getIdToken
                 }
 
                 client.newCall(request).enqueue(
@@ -161,10 +185,17 @@ object BackendApi {
                             call: Call,
                             e: IOException
                         ) {
-                            deliver(
-                                onResult,
-                                "Network Error: ${e.message}"
-                            )
+                            if (call.isCanceled()) {
+                                deliver(
+                                    onResult,
+                                    "Request cancelled"
+                                )
+                            } else {
+                                deliver(
+                                    onResult,
+                                    "Network Error: ${e.message ?: "Connection failed"}"
+                                )
+                            }
                         }
 
                         override fun onResponse(
@@ -172,11 +203,14 @@ object BackendApi {
                             response: Response
                         ) {
                             response.use {
-                                val body =
+
+                                val responseBody =
                                     it.body?.string().orEmpty()
 
                                 val output = when {
-                                    body.isNotBlank() -> body
+
+                                    responseBody.isNotBlank() ->
+                                        responseBody
 
                                     !it.isSuccessful ->
                                         "HTTP ${it.code}: ${it.message}"
@@ -193,14 +227,14 @@ object BackendApi {
             } catch (e: Exception) {
                 deliver(
                     onResult,
-                    "Request Error: ${e.message}"
+                    "Request Error: ${e.message ?: "Unknown error"}"
                 )
             }
         }
     }
 
     /**
-     * Standard authenticated GET.
+     * Authenticated GET.
      */
     fun get(
         path: String,
@@ -230,7 +264,7 @@ object BackendApi {
     }
 
     /**
-     * Standard authenticated JSON POST.
+     * Authenticated JSON POST.
      */
     fun postJson(
         path: String,
@@ -246,7 +280,7 @@ object BackendApi {
     }
 
     /**
-     * POST with Idempotency-Key and custom headers.
+     * POST with custom headers.
      */
     fun postJsonWithHeaders(
         path: String,
@@ -264,25 +298,19 @@ object BackendApi {
     }
 
     /**
-     * AI Song Generate.
+     * AI Song provider configuration.
      */
-    fun generateAiSong(
-        jsonBody: String,
-        clientRequestId: String,
+    fun getAiSongConfig(
         onResult: (String) -> Unit
     ) {
-        postJsonWithHeaders(
-            path = "/api/ai/song/generate",
-            jsonBody = jsonBody,
-            headers = mapOf(
-                "Idempotency-Key" to clientRequestId
-            ),
+        get(
+            path = "/api/ai/song/config",
             onResult = onResult
         )
     }
 
     /**
-     * Generate original lyrics.
+     * Generate original AI lyrics.
      */
     fun generateAiLyrics(
         jsonBody: String,
@@ -296,26 +324,46 @@ object BackendApi {
     }
 
     /**
-     * Check AI Song provider configuration.
+     * Generate AI Song.
+     * clientRequestId is used for idempotency.
      */
-    fun getAiSongConfig(
+    fun generateAiSong(
+        jsonBody: String,
+        clientRequestId: String,
         onResult: (String) -> Unit
     ) {
-        get(
-            path = "/api/ai/song/config",
+        if (clientRequestId.isBlank()) {
+            deliver(
+                onResult,
+                "Invalid song request ID"
+            )
+            return
+        }
+
+        postJsonWithHeaders(
+            path = "/api/ai/song/generate",
+            jsonBody = jsonBody,
+            headers = mapOf(
+                "Idempotency-Key" to clientRequestId
+            ),
             onResult = onResult
         )
     }
 
     /**
-     * Refresh AI Song job status.
+     * Get AI Song job status.
      */
     fun getAiSongStatus(
         jobId: String,
         onResult: (String) -> Unit
     ) {
+        if (jobId.isBlank()) {
+            deliver(onResult, "Invalid song job ID")
+            return
+        }
+
         get(
-            path = "/api/ai/song/status/${android.net.Uri.encode(jobId)}",
+            path = "/api/ai/song/status/${Uri.encode(jobId)}",
             onResult = onResult
         )
     }
@@ -327,8 +375,13 @@ object BackendApi {
         jobId: String,
         onResult: (String) -> Unit
     ) {
+        if (jobId.isBlank()) {
+            deliver(onResult, "Invalid song job ID")
+            return
+        }
+
         postJson(
-            path = "/api/ai/song/cancel/${android.net.Uri.encode(jobId)}",
+            path = "/api/ai/song/cancel/${Uri.encode(jobId)}",
             jsonBody = "{}",
             onResult = onResult
         )
