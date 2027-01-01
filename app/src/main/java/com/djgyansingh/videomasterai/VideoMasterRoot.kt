@@ -250,9 +250,7 @@ fun VideoMasterRoot(
                         }
 
                         "Video Converter" -> VideoConverterFeatureScreen(
-    onBack = {
-        showHome = true
-    }
+    onBack = { showHome = true }
 )
 
                         "Video History" -> VideoHistoryFeatureScreen {
