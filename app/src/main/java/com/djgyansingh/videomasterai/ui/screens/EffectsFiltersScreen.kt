@@ -426,8 +426,8 @@ private fun FilteredVideoPreview(
             },
         factory = { viewContext ->
             PlayerView(viewContext).apply {
-                player = player
-                useController = true
+    this.player = player
+    useController = true
             }
         },
         update = { view ->
