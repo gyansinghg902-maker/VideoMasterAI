@@ -1507,92 +1507,121 @@ class EditorViewModel : ViewModel() {
         )
     }
 
-    fun exportToMp4(
-        context: Context,
-        resolution: ExportResolution
-    ) {
-        val state = _uiState.value
+    
+fun exportToMp4(
+    context: Context,
+    resolution: ExportResolution
+) {
+    val state = _uiState.value
 
-        if (state.clips.isEmpty() || state.exporting) return
+    if (state.clips.isEmpty() || state.exporting) {
+        Toast.makeText(
+            context,
+            "Export ke liye video select karein.",
+            Toast.LENGTH_SHORT
+        ).show()
+        return
+    }
 
-        val timelineClips = state.clips.map {
-            it.toTimelineClip()
+    val timelineClips = state.clips.map {
+        it.toTimelineClip()
+    }
+
+    if (timelineClips.any { !it.isValid }) {
+        Toast.makeText(
+            context,
+            "Timeline mein invalid video clip hai.",
+            Toast.LENGTH_LONG
+        ).show()
+        return
+    }
+
+    appContextRef = context.applicationContext
+
+    val config = ExportConfig(
+        resolution = resolution,
+        fps = 30,
+        videoBitrateMbps = 20,
+        audioBitrateKbps = 320,
+        outputFileName = "VideoMasterAI_${System.currentTimeMillis()}",
+        saveToGallery = true,
+        includeAudio = true
+    )
+
+    viewModelScope.launch {
+        _uiState.update {
+            it.copy(
+                exporting = true,
+                exportProgress = 0f
+            )
         }
 
-        appContextRef = context.applicationContext
+        try {
+            Media3ExportEngine.export(
+                context = context.applicationContext,
+                clips = timelineClips,
+                resolution = resolution,
+                config = config,
+                callback = object :
+                    Media3ExportEngine.ExportCallback {
 
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    exporting = true,
-                    exportProgress = 0.1f
-                )
-            }
-
-            try {
-                Media3ExportEngine.export(
-                    context = context,
-                    clips = timelineClips,
-                    resolution = resolution,
-                    callback = object : Media3ExportEngine.ExportCallback {
-
-                        override fun onProgress(progress: Int) {
-                            val fraction = (
-                                progress / 100f
-                            ).coerceIn(0.1f, 0.99f)
-
-                            _uiState.update {
-                                it.copy(exportProgress = fraction)
-                            }
-                        }
-
-                        override fun onCompleted(file: File) {
-                            _uiState.update {
-                                it.copy(
-                                    exporting = false,
-                                    exportProgress = 1f
-                                )
-                            }
-
-                            Toast.makeText(
-                                context,
-                                "Export Complete: ${resolution.label} (${file.name})",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-
-                        override fun onError(message: String) {
-                            _uiState.update {
-                                it.copy(
-                                    exporting = false,
-                                    exportProgress = 0f
-                                )
-                            }
-
-                            Toast.makeText(
-                                context,
-                                "Export failed: $message",
-                                Toast.LENGTH_LONG
-                            ).show()
+                    override fun onProgress(progress: Int) {
+                        _uiState.update {
+                            it.copy(
+                                exporting = true,
+                                exportProgress =
+                                    progress.coerceIn(0, 100) / 100f
+                            )
                         }
                     }
-                )
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        exporting = false,
-                        exportProgress = 0f
-                    )
-                }
 
-                Toast.makeText(
-                    context,
-                    "Export failed: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+                    override fun onCompleted(file: File) {
+                        _uiState.update {
+                            it.copy(
+                                exporting = false,
+                                exportProgress = 1f
+                            )
+                        }
+
+                        Toast.makeText(
+                            context,
+                            "Export Complete: ${file.name}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+
+                    override fun onError(message: String) {
+                        _uiState.update {
+                            it.copy(
+                                exporting = false,
+                                exportProgress = 0f
+                            )
+                        }
+
+                        Toast.makeText(
+                            context,
+                            "Export failed: $message",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            )
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(
+                    exporting = false,
+                    exportProgress = 0f
+                )
             }
+
+            Toast.makeText(
+                context,
+                "Export failed: ${error.message}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
+}
 
     // SELECTED CLIP HELPERS
 
