@@ -50,7 +50,7 @@ import com.djgyansingh.videomasterai.ui.screens.ThumbnailMakerScreen
 import com.djgyansingh.videomasterai.ui.screens.TransitionsStudioScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoBackgroundRemoverFeatureScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoCompressorScreen
-import com.djgyansingh.videomasterai.ui.screens.VideoConverterScreen
+import com.djgyansingh.videomasterai.ui.screens.VideoConverterFeatureScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoEditorFeatureScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoHistoryFeatureScreen
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
@@ -211,11 +211,16 @@ fun VideoMasterRoot(
                         )
 
                         "Video Editor" -> VideoEditorFeatureScreen(
-                            state = editorState,
-                            viewModel = vm,
-                            onBack = { showHome = true },
-                            onExport = { selectedTool = "Export Studio" }
-                        )
+    state = editorState,
+    viewModel = vm,
+    onBack = {
+        showHome = true
+    },
+    onExport = {
+        selectedTool = "Export Studio"
+        showHome = false
+    }
+)
 
                         "Video Background Remover" ->
                             VideoBackgroundRemoverFeatureScreen(
@@ -223,7 +228,9 @@ fun VideoMasterRoot(
                             )
 
                         "Effects & Filters" -> EffectsFiltersScreen(
-    onBack = { showHome = true }
+    onBack = {
+        showHome = true
+    }
 )
 
                         "Transitions Studio" -> TransitionsStudioScreen {
@@ -242,8 +249,10 @@ fun VideoMasterRoot(
                             showHome = true
                         }
 
-                        "Video Converter" -> VideoConverterScreen(
-    onBack = { showHome = true }
+                        "Video Converter" -> VideoConverterFeatureScreen(
+    onBack = {
+        showHome = true
+    }
 )
 
                         "Video History" -> VideoHistoryFeatureScreen {
@@ -255,8 +264,10 @@ fun VideoMasterRoot(
                         }
 
                         "Export Studio" -> ExportScreen(
-                            onBackClick = { showHome = true }
-                        )
+    onBackClick = {
+        showHome = true
+    }
+)
 
                         "Settings" -> SettingsScreen(
                             onBackClick = { showHome = true }
