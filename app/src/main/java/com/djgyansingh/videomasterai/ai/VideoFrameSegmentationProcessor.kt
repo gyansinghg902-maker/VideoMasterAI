@@ -7,6 +7,7 @@ import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.Segmenter
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import java.io.Closeable
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -52,7 +53,10 @@ class VideoFrameSegmentationProcessor(
 
         val maskWidth = mask.width
         val maskHeight = mask.height
-        val confidence: FloatBuffer = mask.buffer
+        val confidence: FloatBuffer =
+    mask.buffer.duplicate()
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
         require(maskWidth > 0 && maskHeight > 0) { "ML Kit returned an empty segmentation mask." }
         require(confidence.remaining() >= maskWidth * maskHeight) {
             "ML Kit returned an incomplete segmentation mask."
