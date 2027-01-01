@@ -1318,6 +1318,11 @@ function buildDuetLyricsPrompt({
       "Use clear Hindi Devanagari script (देवनागरी) with natural Hindi pronunciation, singable rhythm, and poetic phrasing."
     );
   }
+  else if (languageInfo.code === "haryanvi") {
+  lines.push(
+    "Write authentic conversational Haryanvi as spoken in Haryana. Use readable Devanagari script, regional vocabulary and natural Haryanvi pronunciation. Do not convert it into standard Hindi. Keep lyrics rhythmic and easy to sing."
+  );
+  }
   if (vocalType === "duet") {
     const dir = AI_SONG_DUET_DIRECTIONS[duetStructure] || AI_SONG_DUET_DIRECTIONS.alternating_verses;
     lines.push(
@@ -1397,6 +1402,11 @@ function buildSparkStationGeneratePayload({
     promptParts.push(`Language: ${languageInfo.label} (${languageInfo.code}).`);
     if (languageInfo.code === "hi") {
       promptParts.push("Natural Hindi singing voice with clear Hindi Devanagari pronunciation.");
+    }
+    else if (languageInfo.code === "haryanvi") {
+  promptParts.push(
+    "Authentic Haryanvi singing voice, regional Haryanvi pronunciation and natural Haryana dialect. Sing in Haryanvi, not standard Hindi."
+  );
     }
     if (vocalMap.vocalType === "duet") {
       const duetDir = AI_SONG_DUET_DIRECTIONS[duetStructure] || AI_SONG_DUET_DIRECTIONS.alternating_verses;
