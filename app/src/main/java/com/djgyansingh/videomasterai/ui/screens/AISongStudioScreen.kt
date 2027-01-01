@@ -4,38 +4,12 @@ package com.djgyansingh.videomasterai.ui.screens
 import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -52,58 +26,69 @@ private val SongGold = Color(0xFFD6B66A)
 private val SongBackground = Color(0xFF100B1D)
 private val SongPanel = Color(0xFF211832)
 
-private const val POLL_INTERVAL_MS = 5000L
+private const val SONG_POLL_INTERVAL = 5000L
 
-private fun isTerminalSongStatus(status: String): Boolean {
-    return status.lowercase() in setOf(
-        "succeeded",
-        "success",
-        "completed",
-        "failed",
-        "cancelled",
-        "canceled"
+private fun terminalSongStatus(value: String): Boolean =
+    value.lowercase() in setOf(
+        "succeeded", "success", "completed",
+        "failed", "cancelled", "canceled"
     )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AISongStudioScreen(onBack: () -> Unit) {
+
     val context = LocalContext.current
 
+    var title by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var lyrics by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
 
     var language by remember { mutableStateOf("hi") }
     var genre by remember { mutableStateOf("desi_dj") }
     var mood by remember { mutableStateOf("energetic") }
     var vocalType by remember { mutableStateOf("male") }
 
-    var maleVocalStyle by remember { mutableStateOf("powerful") }
-    var femaleVocalStyle by remember { mutableStateOf("melodic") }
-    var duetStructure by remember { mutableStateOf("alternating") }
-    var vocalDirection by remember { mutableStateOf("natural") }
-    var arrangement by remember { mutableStateOf("full_band") }
+    var maleVocalStyle by remember {
+        mutableStateOf("male_powerful_bollywood")
+    }
+
+    var femaleVocalStyle by remember {
+        mutableStateOf("female_melodic")
+    }
+
+    var duetStructure by remember {
+        mutableStateOf("alternating_verses")
+    }
+
+    var vocalDirection by remember {
+        mutableStateOf("Natural studio-quality singing with clear regional pronunciation")
+    }
+
+    var arrangement by remember {
+        mutableStateOf("full_bollywood_orchestra")
+    }
 
     var autoGenerateLyrics by remember { mutableStateOf(true) }
+
     var bpmText by remember { mutableStateOf("110") }
     var durationText by remember { mutableStateOf("60") }
     var format by remember { mutableStateOf("mp3") }
 
     var configured by remember { mutableStateOf(false) }
     var configLoaded by remember { mutableStateOf(false) }
-    var providerName by remember {
-        mutableStateOf("Checking server provider…")
-    }
-    var creditCost by remember { mutableStateOf(2) }
-    var maxDuration by remember { mutableStateOf(180) }
+    var providerName by remember { mutableStateOf("Checking provider...") }
+
+    var creditCost by remember { mutableIntStateOf(2) }
+    var maxDuration by remember { mutableIntStateOf(180) }
 
     var busy by remember { mutableStateOf(false) }
     var lyricsBusy by remember { mutableStateOf(false) }
-    var polling by remember { mutableStateOf(false) }
+    var statusBusy by remember { mutableStateOf(false) }
 
     var jobId by remember { mutableStateOf("") }
     var audioUrl by remember { mutableStateOf("") }
+
     var status by remember { mutableStateOf("Ready") }
     var error by remember { mutableStateOf("") }
 
@@ -112,42 +97,79 @@ fun AISongStudioScreen(onBack: () -> Unit) {
     var audioPlaying by remember { mutableStateOf(false) }
     var audioError by remember { mutableStateOf("") }
 
+    // ------------------------------------------------
+    // Configuration
+    // ------------------------------------------------
+
     fun readConfig(response: String) {
         try {
             val json = JSONObject(response)
 
+            if (json.has("success") &&
+                !json.optBoolean("success", true)
+            ) {
+                configured = false
+                error = json.optString(
+                    "error",
+                    "Provider configuration failed"
+                )
+                return
+            }
+
             configured = json.optBoolean("configured", false)
+
             providerName = json.optString(
                 "providerName",
-                "AI music provider"
+                "AI Music Provider"
             )
-            creditCost = json.optInt("creditCost", 2).coerceAtLeast(0)
-            maxDuration = json.optInt("maxDurationSec", 180)
-                .coerceIn(15, 600)
+
+            creditCost = json.optInt("creditCost", 2)
+                .coerceAtLeast(0)
+
+            maxDuration = json.optInt(
+                "maxDurationSec", 180
+            ).coerceIn(15, 600)
 
             status = json.optString(
                 "message",
                 if (configured) "Provider ready"
-                else "Provider not configured"
+                else "Provider unavailable"
             )
 
             error = if (configured) "" else status
+
         } catch (_: Exception) {
             configured = false
-            error = "Server configuration response सही JSON नहीं है।"
-            status = "Provider unavailable"
+            error = "Provider configuration response invalid"
+        } finally {
+            configLoaded = true
         }
-
-        configLoaded = true
     }
+
+    LaunchedEffect(Unit) {
+        BackendApi.getAiSongConfig(::readConfig)
+    }
+
+    // ------------------------------------------------
+    // Status response
+    // ------------------------------------------------
 
     fun readSongStatus(response: String) {
         try {
             val json = JSONObject(response)
 
+            if (json.has("success") &&
+                !json.optBoolean("success", true)
+            ) {
+                error = json.optString(
+                    "error",
+                    json.optString("message", "Status request failed")
+                )
+                return
+            }
+
             val state = json.optString(
-                "status",
-                "unknown"
+                "status", "unknown"
             ).lowercase()
 
             status = when (state) {
@@ -165,123 +187,352 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 else -> "Generation status: $state"
             }
 
-            val returnedAudio = json.optString(
+            val returnedUrl = json.optString(
                 "audioUrl",
                 json.optString("audio_url", "")
             )
 
-            if (returnedAudio.startsWith("https://")) {
-                audioUrl = returnedAudio
+            if (returnedUrl.startsWith("https://")) {
+                audioUrl = returnedUrl
             }
 
-            if (state == "failed" ||
-                state == "cancelled" ||
-                state == "canceled"
-            ) {
-                error = json.optString(
-                    "error",
-                    json.optString("message", status)
-                )
-            } else if (state == "succeeded" ||
-                state == "success" ||
-                state == "completed"
-            ) {
-                if (audioUrl.isBlank()) {
-                    error = "Generation complete, लेकिन audio URL नहीं मिला।"
-                } else {
-                    error = ""
+            when (state) {
+                "failed", "cancelled", "canceled" -> {
+                    error = json.optString(
+                        "error",
+                        json.optString("message", status)
+                    )
                 }
+
+                "succeeded", "success", "completed" -> {
+                    error = if (audioUrl.isBlank()) {
+                        "Song complete, but valid audio URL was not returned."
+                    } else {
+                        ""
+                    }
+                }
+
+                else -> error = ""
             }
+
         } catch (_: Exception) {
-            error = "Status response पढ़ा नहीं जा सका।"
+            error = "Invalid song status response"
         }
     }
 
-    fun refreshStatus() {
-        if (jobId.isBlank() || busy) return
+    // ------------------------------------------------
+    // Manual status refresh
+    // ------------------------------------------------
 
-        busy = true
-        error = ""
+    fun refreshStatus() {
+        if (jobId.isBlank() || statusBusy || busy) return
+
+        statusBusy = true
 
         BackendApi.getAiSongStatus(jobId) { response ->
             readSongStatus(response)
-            busy = false
+            statusBusy = false
         }
     }
 
-    // Load provider configuration.
-    LaunchedEffect(Unit) {
-        BackendApi.getAiSongConfig(::readConfig)
-    }
+    // ------------------------------------------------
+    // Automatic status polling
+    // ------------------------------------------------
 
-    // Automatic status polling every five seconds.
     LaunchedEffect(jobId) {
         if (jobId.isBlank()) return@LaunchedEffect
 
-        polling = true
+        while (true) {
+            delay(SONG_POLL_INTERVAL)
 
-        try {
-            while (true) {
-                delay(POLL_INTERVAL_MS)
+            if (terminalSongStatus(status)) {
+                break
+            }
 
-                if (isTerminalSongStatus(status)) {
-                    break
-                }
+            if (!statusBusy && !busy) {
+                statusBusy = true
 
                 BackendApi.getAiSongStatus(jobId) { response ->
                     readSongStatus(response)
+                    statusBusy = false
                 }
             }
-        } finally {
-            polling = false
         }
     }
 
-    // Release audio resources when the screen or URL changes.
+    // ------------------------------------------------
+    // Audio player lifecycle
+    // ------------------------------------------------
+
     DisposableEffect(audioUrl) {
         audioPrepared = false
         audioPlaying = false
         audioError = ""
 
-        player?.release()
-        player = null
+        var media: MediaPlayer? = null
 
         if (audioUrl.startsWith("https://")) {
             try {
-                val mediaPlayer = MediaPlayer()
-                player = mediaPlayer
+                media = MediaPlayer()
+                player = media
 
-                mediaPlayer.setOnPreparedListener {
+                media.setOnPreparedListener {
                     audioPrepared = true
                     audioError = ""
                 }
 
-                mediaPlayer.setOnCompletionListener {
+                media.setOnCompletionListener {
                     audioPlaying = false
                 }
 
-                mediaPlayer.setOnErrorListener { _, _, _ ->
+                media.setOnErrorListener { _, _, _ ->
                     audioPlaying = false
                     audioPrepared = false
-                    audioError = "Audio preview चल नहीं सका।"
+                    audioError = "Audio playback failed"
                     true
                 }
 
-                mediaPlayer.setDataSource(
+                media.setDataSource(
                     context,
                     Uri.parse(audioUrl)
                 )
-                mediaPlayer.prepareAsync()
+
+                media.prepareAsync()
+
             } catch (e: Exception) {
-                audioError = "Audio player error: ${e.message}"
+                audioError = e.message ?: "Audio player error"
             }
         }
 
         onDispose {
-            player?.release()
-            player = null
+            runCatching {
+                media?.release()
+            }
+            if (player === media) player = null
+            audioPrepared = false
+            audioPlaying = false
         }
     }
+
+    // ------------------------------------------------
+    // Song submission
+    // ------------------------------------------------
+
+    fun submitSong(finalLyrics: String) {
+
+        if (busy) return
+
+        val duration = (
+            durationText.toIntOrNull() ?: 60
+        ).coerceIn(15, maxDuration)
+
+        val bpm = (
+            bpmText.toIntOrNull() ?: 110
+        ).coerceIn(40, 240)
+
+        val requestId = UUID.randomUUID().toString()
+
+        val selectedMode = when {
+            vocalType == "none" -> "instrumental"
+            finalLyrics.isNotBlank() -> "lyrics_to_song"
+            else -> "text_to_song"
+        }
+
+        val body = JSONObject().apply {
+
+            put("clientRequestId", requestId)
+            put("title", title.trim())
+            put("mode", selectedMode)
+
+            put("prompt", prompt.trim())
+            put("lyrics", finalLyrics)
+
+            put("language", language)
+            put("multilingual", false)
+
+            put("genre", genre)
+            put("mood", mood)
+            put("vocalType", vocalType)
+
+            put(
+                "maleVocalStyle",
+                if (vocalType == "male" || vocalType == "duet")
+                    maleVocalStyle else ""
+            )
+
+            put(
+                "femaleVocalStyle",
+                if (vocalType == "female" || vocalType == "duet")
+                    femaleVocalStyle else ""
+            )
+
+            put(
+                "duetStructure",
+                if (vocalType == "duet")
+                    duetStructure else ""
+            )
+
+            put("vocalDirection", vocalDirection)
+            put("arrangement", arrangement)
+
+            put("autoGenerateLyrics", autoGenerateLyrics)
+
+            put(
+                "hindiPronunciationHint",
+                language == "hi" || language == "bgc"
+            )
+
+            put("bpm", bpm)
+            put("durationSec", duration)
+            put("format", format)
+
+            put("instruments", JSONArray())
+            put("originalitySafeguard", true)
+        }
+
+        busy = true
+        error = ""
+        audioUrl = ""
+        jobId = ""
+        status = "Submitting song request..."
+
+        BackendApi.generateAiSong(
+            jsonBody = body.toString(),
+            clientRequestId = requestId
+        ) { response ->
+
+            busy = false
+
+            try {
+                val json = JSONObject(response)
+
+                if (json.has("success") &&
+                    !json.optBoolean("success", true)
+                ) {
+                    error = json.optString(
+                        "error",
+                        json.optString("message", "Song generation failed")
+                    )
+                    status = "Request failed"
+                    return@generateAiSong
+                }
+
+                val id = json.optString(
+                    "jobId",
+                    json.optString("id", "")
+                )
+
+                val state = json.optString(
+                    "status", "queued"
+                ).lowercase()
+
+                jobId = id
+
+                val returnedUrl = json.optString(
+                    "audioUrl",
+                    json.optString("audio_url", "")
+                )
+
+                if (returnedUrl.startsWith("https://")) {
+                    audioUrl = returnedUrl
+                }
+
+                status = when {
+                    id.isNotBlank() ->
+                        "Song job submitted: $state"
+
+                    audioUrl.isNotBlank() ->
+                        "Song generated successfully"
+
+                    else -> "Invalid generation response"
+                }
+
+                if (id.isBlank() && audioUrl.isBlank()) {
+                    error = json.optString(
+                        "error",
+                        "Server response में jobId नहीं मिला।"
+                    )
+                }
+
+            } catch (_: Exception) {
+                error = "Song API response पढ़ा नहीं जा सका।"
+                status = "Request failed"
+            }
+        }
+    }
+
+    // ------------------------------------------------
+    // Generate lyrics separately
+    // ------------------------------------------------
+
+    fun generateLyrics() {
+
+        if (lyricsBusy || busy) return
+
+        val request = JSONObject().apply {
+            put("language", language)
+            put("prompt", prompt.trim())
+            put("genre", genre)
+            put("mood", mood)
+            put("vocalType", vocalType)
+
+            put("maleVocalStyle", maleVocalStyle)
+            put("femaleVocalStyle", femaleVocalStyle)
+            put("duetStructure", duetStructure)
+
+            put("vocalDirection", vocalDirection)
+            put("arrangement", arrangement)
+
+            put("autoGenerateLyrics", true)
+            put(
+                "hindiPronunciationHint",
+                language == "hi" || language == "bgc"
+            )
+        }
+
+        lyricsBusy = true
+        error = ""
+        status = "Generating original lyrics..."
+
+        BackendApi.generateAiLyrics(
+            request.toString()
+        ) { response ->
+
+            lyricsBusy = false
+
+            try {
+                val json = JSONObject(response)
+
+                val generated = json.optString(
+                    "lyrics",
+                    json.optString("text", "")
+                )
+
+                if (json.has("success") &&
+                    !json.optBoolean("success", true)
+                ) {
+                    error = json.optString(
+                        "error", "Lyrics generation failed"
+                    )
+                } else if (generated.isNotBlank()) {
+                    lyrics = generated
+                    status = "Original lyrics generated"
+                } else {
+                    error = json.optString(
+                        "error",
+                        "Lyrics response में lyrics नहीं मिले।"
+                    )
+                }
+
+            } catch (_: Exception) {
+                error = "Lyrics API response invalid"
+            }
+        }
+    }
+
+    // ------------------------------------------------
+    // Main UI
+    // ------------------------------------------------
 
     Column(
         modifier = Modifier
@@ -291,6 +542,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -314,9 +566,11 @@ fun AISongStudioScreen(onBack: () -> Unit) {
         )
 
         Text(
-            "Original Lyrics, Vocals और Music Generator",
+            "Original Lyrics • Vocals • Music Generation",
             color = Color.LightGray
         )
+
+        // Provider card
 
         Card(
             colors = CardDefaults.cardColors(
@@ -329,26 +583,23 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    if (!configLoaded) {
-                        "Server provider जाँचा जा रहा है…"
-                    } else if (configured) {
-                        "Provider: $providerName"
-                    } else {
-                        "AI Song Provider उपलब्ध नहीं है"
+                    when {
+                        !configLoaded -> "Checking provider..."
+                        configured -> "Provider: $providerName"
+                        else -> "AI Song Provider unavailable"
                     },
                     color = if (configured) SongGold
                     else Color(0xFFFFB4AB),
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
 
                 Text(
                     if (configured) {
-                        "Cost: $creditCost credits · Maximum ${maxDuration}s"
+                        "Cost: $creditCost credits • Maximum ${maxDuration}s"
                     } else {
-                        "Backend provider configure होने तक Generate बंद रहेगा।"
+                        "Server AI provider configuration required."
                     },
-                    color = Color.LightGray,
-                    style = MaterialTheme.typography.bodySmall
+                    color = Color.LightGray
                 )
             }
         }
@@ -357,7 +608,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             value = title,
             onValueChange = { title = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Song title") },
+            label = { Text("Song Title") },
             singleLine = true
         )
 
@@ -365,14 +616,32 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             value = prompt,
             onValueChange = { prompt = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Song description / Prompt") },
+            label = { Text("Song Description / Prompt") },
             placeholder = {
-                Text("हरियाणवी DJ शादी का गाना, ढोल और दमदार बीट…")
+                Text("हरियाणवी DJ शादी का गाना, ढोल और दमदार बीट...")
             },
             minLines = 3
         )
 
-        // Lyrics Generator
+        // Language
+
+        SongChoiceField(
+            "Language",
+            language,
+            listOf(
+                "hi" to "Hindi",
+                "bgc" to "Haryanvi",
+                "pa" to "Punjabi",
+                "en" to "English",
+                "bho" to "Bhojpuri",
+                "mr" to "Marathi",
+                "ur" to "Urdu",
+                "raj" to "Rajasthani"
+            )
+        ) { language = it }
+
+        // Lyrics
+
         Text(
             "Lyrics Generator",
             color = SongGold,
@@ -383,61 +652,15 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             value = lyrics,
             onValueChange = { lyrics = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("अपने Lyrics लिखें या Generate करें") },
+            label = { Text("Original Lyrics") },
             placeholder = {
-                Text("यहाँ अपने original lyrics लिखें…")
+                Text("अपने गीत के बोल लिखें...")
             },
-            minLines = 4
+            minLines = 5
         )
 
         Button(
-            onClick = {
-                val lyricsRequest = JSONObject().apply {
-                    put("language", language)
-                    put("prompt", prompt.trim())
-                    put("genre", genre)
-                    put("mood", mood)
-                    put("vocalType", vocalType)
-                    put("maleVocalStyle", maleVocalStyle)
-                    put("femaleVocalStyle", femaleVocalStyle)
-                    put("duetStructure", duetStructure)
-                    put("vocalDirection", vocalDirection)
-                    put("autoGenerateLyrics", true)
-                }
-
-                lyricsBusy = true
-                error = ""
-                status = "Generating original lyrics…"
-
-                BackendApi.generateAiLyrics(
-                    lyricsRequest.toString()
-                ) { response ->
-                    lyricsBusy = false
-
-                    try {
-                        val json = JSONObject(response)
-                        val generated = json.optString(
-                            "lyrics",
-                            json.optString("text", "")
-                        )
-
-                        if (generated.isNotBlank()) {
-                            lyrics = generated
-                            status = "Lyrics generated successfully"
-                        } else {
-                            error = json.optString(
-                                "error",
-                                json.optString(
-                                    "message",
-                                    "Lyrics response में lyrics नहीं मिले।"
-                                )
-                            )
-                        }
-                    } catch (_: Exception) {
-                        error = "Lyrics API response पढ़ा नहीं जा सका।"
-                    }
-                }
-            },
+            onClick = ::generateLyrics,
             enabled = configured &&
                 configLoaded &&
                 !lyricsBusy &&
@@ -450,30 +673,35 @@ fun AISongStudioScreen(onBack: () -> Unit) {
         ) {
             if (lyricsBusy) {
                 CircularProgressIndicator(
-                    color = SongGold,
-                    modifier = Modifier.height(20.dp)
+                    modifier = Modifier.size(20.dp),
+                    color = SongGold
                 )
             } else {
                 Text("Generate Original Lyrics", color = SongGold)
             }
         }
 
-        // Language
-        SongChoiceField(
-            "Language",
-            language,
-            listOf(
-                "hi" to "Hindi",
-                "bgc" to "Haryanvi",
-                "pa" to "Punjabi",
-                "en" to "English",
-                "bho" to "Bhojpuri",
-                "mr" to "Marathi",
-                "ur" to "Urdu"
+        // Auto lyrics option
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Checkbox(
+                checked = autoGenerateLyrics,
+                onCheckedChange = { autoGenerateLyrics = it },
+                enabled = !busy
             )
-        ) { language = it }
+
+            Text(
+                "Automatic Lyrics Generation",
+                color = Color.White,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
 
         // Genre
+
         SongChoiceField(
             "Music Genre",
             genre,
@@ -487,7 +715,6 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         ) { genre = it }
 
-        // Mood
         SongChoiceField(
             "Mood",
             mood,
@@ -501,7 +728,14 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         ) { mood = it }
 
-        // Male / Female / Duet / Instrumental
+        // Vocal Type
+
+        Text(
+            "Vocal Studio",
+            color = SongGold,
+            fontWeight = FontWeight.Bold
+        )
+
         SongChoiceField(
             "Vocal Type",
             vocalType,
@@ -509,7 +743,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 "male" to "Male Vocal",
                 "female" to "Female Vocal",
                 "duet" to "Male + Female Duet",
-                "none" to "Instrumental Only"
+                "none" to "Instrumental"
             )
         ) { vocalType = it }
 
@@ -518,11 +752,14 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 "Male Vocal Style",
                 maleVocalStyle,
                 listOf(
-                    "powerful" to "Powerful",
-                    "soft" to "Soft",
-                    "romantic" to "Romantic",
-                    "folk" to "Desi Folk",
-                    "energetic" to "Energetic"
+                    "male_romantic" to "Romantic",
+                    "male_powerful_bollywood" to "Powerful Bollywood",
+                    "male_deep_ghazal" to "Deep Ghazal",
+                    "male_punjabi_folk" to "Punjabi Folk",
+                    "male_haryanvi_desi" to "Haryanvi Desi",
+                    "male_rap_hiphop" to "Rap / Hip Hop",
+                    "male_classical" to "Classical",
+                    "male_devotional" to "Devotional"
                 )
             ) { maleVocalStyle = it }
         }
@@ -532,11 +769,14 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 "Female Vocal Style",
                 femaleVocalStyle,
                 listOf(
-                    "melodic" to "Melodic",
-                    "powerful" to "Powerful",
-                    "soft" to "Soft",
-                    "folk" to "Desi Folk",
-                    "energetic" to "Energetic"
+                    "female_melodic" to "Melodic",
+                    "female_soulful_bollywood" to "Soulful Bollywood",
+                    "female_emotional" to "Emotional",
+                    "female_classical" to "Classical",
+                    "female_energetic_pop" to "Energetic Pop",
+                    "female_punjabi_folk" to "Punjabi Folk",
+                    "female_devotional" to "Devotional",
+                    "female_soft_lofi" to "Soft Lo-fi"
                 )
             ) { femaleVocalStyle = it }
         }
@@ -546,10 +786,11 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 "Duet Structure",
                 duetStructure,
                 listOf(
-                    "alternating" to "Male / Female Alternating",
-                    "call_response" to "Call and Response",
-                    "chorus_together" to "Together in Chorus",
-                    "verse_chorus" to "Separate Verses, Shared Chorus"
+                    "alternating_verses" to "Alternating Verses",
+                    "call_and_response" to "Call and Response",
+                    "male_lead_female_harmony" to "Male Lead / Female Harmony",
+                    "female_lead_male_harmony" to "Female Lead / Male Harmony",
+                    "combined_chorus_heavy" to "Combined Duet Chorus"
                 )
             ) { duetStructure = it }
         }
@@ -559,10 +800,10 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 "Vocal Direction",
                 vocalDirection,
                 listOf(
-                    "natural" to "Natural",
-                    "studio" to "Studio Quality",
-                    "folk" to "Desi Folk Style",
-                    "dj" to "DJ Performance"
+                    "Natural studio-quality singing with clear regional pronunciation" to "Natural Studio",
+                    "Powerful expressive cinematic vocal performance" to "Powerful",
+                    "Authentic regional folk singing pronunciation" to "Desi Folk",
+                    "Energetic DJ performance with rhythmic vocals" to "DJ Performance"
                 )
             ) { vocalDirection = it }
         }
@@ -571,13 +812,18 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             "Arrangement",
             arrangement,
             listOf(
-                "full_band" to "Full Music Arrangement",
-                "acoustic" to "Acoustic",
-                "electronic" to "Electronic",
-                "dhol" to "Desi Dhol",
-                "minimal" to "Minimal"
+                "full_bollywood_orchestra" to "Full Bollywood Orchestra",
+                "acoustic_unplugged" to "Acoustic Unplugged",
+                "modern_pop_electro" to "Modern Pop Electro",
+                "desi_dhol_dj" to "Desi Dhol DJ",
+                "classical_semi_classical" to "Classical",
+                "cinematic_epic" to "Cinematic Epic",
+                "lofi_chill" to "Lo-fi Chill",
+                "devotional_temple" to "Devotional Temple"
             )
         ) { arrangement = it }
+
+        // BPM / Duration
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -612,121 +858,65 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         ) { format = it }
 
-        // Generate Song
+        // Generate
+
         Button(
             onClick = {
-                val duration = durationText.toIntOrNull()
-                    ?.coerceIn(15, maxDuration) ?: 60
+                if (autoGenerateLyrics && lyrics.isBlank() && vocalType != "none") {
+                    lyricsBusy = true
+                    error = ""
+                    status = "Generating lyrics before song..."
 
-                val bpm = bpmText.toIntOrNull()
-                    ?.coerceIn(40, 240) ?: 110
-
-                val requestId = UUID.randomUUID().toString()
-
-                val selectedMode = when {
-                    vocalType == "none" -> "instrumental"
-                    lyrics.isNotBlank() -> "lyrics_to_song"
-                    autoGenerateLyrics -> "text_to_song"
-                    else -> "text_to_song"
-                }
-
-                val body = JSONObject().apply {
-                    put("clientRequestId", requestId)
-                    put("title", title.trim())
-                    put("mode", selectedMode)
-                    put("prompt", prompt.trim())
-                    put("lyrics", lyrics.trim())
-                    put("language", language)
-                    put("multilingual", false)
-                    put("genre", genre)
-                    put("mood", mood)
-                    put("vocalType", vocalType)
-                    put("maleVocalStyle", maleVocalStyle)
-                    put("femaleVocalStyle", femaleVocalStyle)
-                    put("duetStructure", duetStructure)
-                    put("vocalDirection", vocalDirection)
-                    put("arrangement", arrangement)
-                    put("autoGenerateLyrics", autoGenerateLyrics)
-                    put(
-                        "hindiPronunciationHint",
-                        if (language == "hi" || language == "bgc") {
-                            "Use natural Hindi/Haryanvi pronunciation."
-                        } else {
-                            ""
-                        }
-                    )
-                    put("bpm", bpm)
-                    put("durationSec", duration)
-                    put("format", format)
-                    put("instruments", JSONArray())
-                    put("originalitySafeguard", true)
-                }
-
-                busy = true
-                error = ""
-                audioUrl = ""
-                jobId = ""
-                status = "Submitting song request…"
-
-                BackendApi.generateAiSong(
-                    jsonBody = body.toString(),
-                    clientRequestId = requestId
-                ) { response ->
-                    busy = false
-
-                    try {
-                        val json = JSONObject(response)
-
-                        val id = json.optString(
-                            "jobId",
-                            json.optString("id", "")
+                    val request = JSONObject().apply {
+                        put("language", language)
+                        put("prompt", prompt.trim())
+                        put("genre", genre)
+                        put("mood", mood)
+                        put("vocalType", vocalType)
+                        put("maleVocalStyle", maleVocalStyle)
+                        put("femaleVocalStyle", femaleVocalStyle)
+                        put("duetStructure", duetStructure)
+                        put("vocalDirection", vocalDirection)
+                        put("arrangement", arrangement)
+                        put("autoGenerateLyrics", true)
+                        put(
+                            "hindiPronunciationHint",
+                            language == "hi" || language == "bgc"
                         )
-
-                        jobId = id
-
-                        val state = json.optString(
-                            "status",
-                            "queued"
-                        ).lowercase()
-
-                        val returnedAudio = json.optString(
-                            "audioUrl",
-                            json.optString("audio_url", "")
-                        )
-
-                        if (returnedAudio.startsWith("https://")) {
-                            audioUrl = returnedAudio
-                        }
-
-                        status = if (id.isNotBlank()) {
-                            "Song job submitted: $state"
-                        } else {
-                            json.optString(
-                                "message",
-                                "Request received"
-                            )
-                        }
-
-                        if (json.has("success") &&
-                            !json.optBoolean("success")
-                        ) {
-                            error = json.optString(
-                                "error",
-                                json.optString(
-                                    "message",
-                                    "Song request failed"
-                                )
-                            )
-                        } else if (id.isBlank() && audioUrl.isBlank()) {
-                            error = json.optString(
-                                "error",
-                                "Server response में jobId नहीं मिला।"
-                            )
-                        }
-                    } catch (_: Exception) {
-                        error = "Song API response पढ़ा नहीं जा सका।"
-                        status = "Request failed"
                     }
+
+                    BackendApi.generateAiLyrics(
+                        request.toString()
+                    ) { response ->
+                        lyricsBusy = false
+
+                        try {
+                            val json = JSONObject(response)
+                            val generated = json.optString(
+                                "lyrics",
+                                json.optString("text", "")
+                            )
+
+                            if (generated.isBlank() ||
+                                (json.has("success") &&
+                                    !json.optBoolean("success", true))
+                            ) {
+                                error = json.optString(
+                                    "error",
+                                    "Automatic lyrics generation failed"
+                                )
+                                status = "Lyrics generation failed"
+                            } else {
+                                lyrics = generated
+                                submitSong(generated)
+                            }
+
+                        } catch (_: Exception) {
+                            error = "Lyrics API response invalid"
+                        }
+                    }
+                } else {
+                    submitSong(lyrics.trim())
                 }
             },
             enabled = configured &&
@@ -739,10 +929,14 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 containerColor = SongPurple
             )
         ) {
-            Text("Generate Original Song")
+            Text(
+                "Generate Original Song",
+                color = Color.White
+            )
         }
 
-        // Generation status
+        // Status
+
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = SongPanel
@@ -761,20 +955,11 @@ fun AISongStudioScreen(onBack: () -> Unit) {
 
                 Text(status, color = Color.White)
 
-                if (busy || polling || lyricsBusy) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = SongGold,
-                            modifier = Modifier.height(22.dp)
-                        )
-                        Text(
-                            if (polling) "Automatic status checking…"
-                            else "Please wait…",
-                            color = Color.LightGray
-                        )
-                    }
+                if (busy || lyricsBusy || statusBusy) {
+                    CircularProgressIndicator(
+                        color = SongGold,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
 
                 if (jobId.isNotBlank()) {
@@ -786,11 +971,8 @@ fun AISongStudioScreen(onBack: () -> Unit) {
 
                     Button(
                         onClick = ::refreshStatus,
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SongPurple
-                        )
+                        enabled = !statusBusy && !busy,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Refresh Status Now")
                     }
@@ -805,7 +987,8 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         }
 
-        // In-app Audio Preview
+        // Audio Preview
+
         if (audioUrl.startsWith("https://")) {
             Card(
                 colors = CardDefaults.cardColors(
@@ -823,20 +1006,16 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                         fontWeight = FontWeight.Bold
                     )
 
-                    Text(
-                        "Generated song",
-                        color = Color.White
-                    )
-
                     if (!audioPrepared) {
                         CircularProgressIndicator(color = SongGold)
+
                         Text(
-                            "Audio तैयार हो रहा है…",
+                            "Preparing audio...",
                             color = Color.LightGray
                         )
                     } else {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = {
@@ -844,14 +1023,10 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                                         player?.start()
                                         audioPlaying = true
                                     }.onFailure {
-                                        audioError = it.message
-                                            ?: "Playback error"
+                                        audioError = it.message ?: "Playback error"
                                     }
                                 },
-                                enabled = !audioPlaying,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = SongPurple
-                                )
+                                enabled = !audioPlaying
                             ) {
                                 Text("Play")
                             }
@@ -862,14 +1037,10 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                                         player?.pause()
                                         audioPlaying = false
                                     }.onFailure {
-                                        audioError = it.message
-                                            ?: "Pause error"
+                                        audioError = it.message ?: "Pause error"
                                     }
                                 },
-                                enabled = audioPlaying,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = SongPurple
-                                )
+                                enabled = audioPlaying
                             ) {
                                 Text("Pause")
                             }
@@ -890,6 +1061,10 @@ fun AISongStudioScreen(onBack: () -> Unit) {
     }
 }
 
+// ----------------------------------------------------
+// Reusable dropdown
+// ----------------------------------------------------
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SongChoiceField(
@@ -906,7 +1081,9 @@ private fun SongChoiceField(
 
     ExposedDropdownMenuBox(
         expanded = expanded,
-        onExpandedChange = { expanded = !expanded }
+        onExpandedChange = {
+            expanded = !expanded
+        }
     ) {
         OutlinedTextField(
             value = selectedLabel,
@@ -925,7 +1102,9 @@ private fun SongChoiceField(
 
         ExposedDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = {
+                expanded = false
+            }
         ) {
             options.forEach { (value, text) ->
                 DropdownMenuItem(
