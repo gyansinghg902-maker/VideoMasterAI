@@ -1,96 +1,73 @@
+
+@file:Suppress("DEPRECATION")
+
 package com.djgyansingh.videomasterai.ui.screens
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.RenderEffect
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 
-private val EffectsPurple = Color(0xFF8B5CF6)
-private val EffectsGold = Color(0xFFD6B66A)
-private val EffectsBackground = Color(0xFF100B1D)
-private val EffectsPanel = Color(0xFF211832)
+private val Purple = Color(0xFF8B5CF6)
+private val Gold = Color(0xFFD6B66A)
+private val Background = Color(0xFF100B1D)
+private val Panel = Color(0xFF211832)
 
-private data class VideoFilterPreset(
+private data class FilterPreset(
     val name: String,
     val brightness: Float,
     val contrast: Float,
     val saturation: Float
 )
 
-private val videoFilterPresets = listOf(
-    VideoFilterPreset("Original", 0f, 1f, 1f),
-    VideoFilterPreset("Bright", 0.12f, 1.08f, 1.08f),
-    VideoFilterPreset("Warm", 0.04f, 1.05f, 1.18f),
-    VideoFilterPreset("Cinema", -0.04f, 1.22f, 0.82f),
-    VideoFilterPreset("Vintage", 0.03f, 0.92f, 0.72f),
-    VideoFilterPreset("Vivid", 0.06f, 1.18f, 1.35f),
-    VideoFilterPreset("Mono", 0f, 1.12f, 0f)
+private val filters = listOf(
+    FilterPreset("Original", 0f, 1f, 1f),
+    FilterPreset("Bright", 0.12f, 1.08f, 1.08f),
+    FilterPreset("Warm", 0.04f, 1.05f, 1.18f),
+    FilterPreset("Cinema", -0.04f, 1.22f, 0.82f),
+    FilterPreset("Vintage", 0.03f, 0.92f, 0.72f),
+    FilterPreset("Vivid", 0.06f, 1.18f, 1.35f),
+    FilterPreset("Mono", 0f, 1.12f, 0f)
 )
 
-/**
- * Effects & Filters screen.
- *
- * This screen provides video selection, playback preview, preset selection,
- * and editable effect values. These values are UI controls only; rendering
- * them into an exported video requires connecting the project's Media3
- * Transformer export pipeline.
- */
 @Composable
 fun EffectsFiltersScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
 
-    var selectedVideo by remember { mutableStateOf<Uri?>(null) }
-    var selectedVideoName by remember { mutableStateOf("कोई वीडियो नहीं चुना गया") }
-    var selectedPreset by remember { mutableStateOf(videoFilterPresets.first()) }
+    var videoUri by remember { mutableStateOf<Uri?>(null) }
+    var videoName by remember { mutableStateOf("कोई वीडियो नहीं चुना गया") }
 
     var brightness by remember { mutableFloatStateOf(0f) }
     var contrast by remember { mutableFloatStateOf(1f) }
     var saturation by remember { mutableFloatStateOf(1f) }
+    var selectedFilter by remember { mutableStateOf("Original") }
 
-    val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             runCatching {
@@ -99,214 +76,236 @@ fun EffectsFiltersScreen(
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            selectedVideo = uri
-            selectedVideoName = uri.lastPathSegment
+
+            videoUri = uri
+            videoName = uri.lastPathSegment
                 ?.substringAfterLast('/')
-                ?.takeIf { it.isNotBlank() }
                 ?: "Selected video"
-            selectedPreset = videoFilterPresets.first()
+
             brightness = 0f
             contrast = 1f
             saturation = 1f
+            selectedFilter = "Original"
         }
+    }
+
+    fun reset() {
+        brightness = 0f
+        contrast = 1f
+        saturation = 1f
+        selectedFilter = "Original"
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(EffectsBackground)
+            .background(Background)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         TextButton(onClick = onBack) {
-            Text("‹ Home", color = EffectsPurple)
+            Text("‹ Home", color = Purple)
         }
 
         Text(
-            text = "Effects & Filters",
+            "Effects & Filters Studio",
             color = Color.White,
-            fontWeight = FontWeight.ExtraBold,
-            style = androidx.compose.material3.MaterialTheme.typography.headlineMedium
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
         )
-        Text(
-            text = "वीडियो चुनें और अपने look के controls सेट करें",
-            color = Color.LightGray
-        )
-
-        Spacer(Modifier.height(16.dp))
 
         Button(
-            onClick = { videoPicker.launch(arrayOf("video/*")) },
+            onClick = {
+                picker.launch(arrayOf("video/*"))
+            },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = EffectsPurple)
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Purple
+            )
         ) {
             Text("वीडियो चुनें")
         }
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = selectedVideoName,
-            color = EffectsGold,
-            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-        )
-
-        Spacer(Modifier.height(14.dp))
+        Text(videoName, color = Gold)
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = EffectsPanel)
+                .height(230.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Panel
+            )
         ) {
-            val uri = selectedVideo
-            if (uri == null) {
+            if (videoUri == null) {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("वीडियो preview यहाँ दिखाई देगा", color = Color.LightGray)
+                    Text(
+                        "वीडियो Preview",
+                        color = Color.LightGray
+                    )
                 }
             } else {
-                VideoPreview(uri = uri)
+                FilteredVideoPreview(
+                    uri = videoUri!!,
+                    brightness = brightness,
+                    contrast = contrast,
+                    saturation = saturation
+                )
             }
         }
 
-        Spacer(Modifier.height(18.dp))
         Text(
-            "Filter Presets",
-            color = EffectsGold,
-            fontWeight = FontWeight.Bold,
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge
+            "FILTER PRESETS",
+            color = Gold,
+            fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(8.dp))
 
-        videoFilterPresets.chunked(2).forEach { rowPresets ->
+        filters.chunked(2).forEach { group ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                rowPresets.forEach { preset ->
-                    val isSelected = selectedPreset.name == preset.name
+                group.forEach { filter ->
                     OutlinedButton(
-                        onClick = {
-                            selectedPreset = preset
-                            brightness = preset.brightness
-                            contrast = preset.contrast
-                            saturation = preset.saturation
-                        },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (isSelected) EffectsGold else Color.White
-                        ),
+                        onClick = {
+                            brightness = filter.brightness
+                            contrast = filter.contrast
+                            saturation = filter.saturation
+                            selectedFilter = filter.name
+                        },
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (isSelected) EffectsGold else Color.Gray
+                            if (selectedFilter == filter.name) Gold
+                            else Color.Gray
                         )
                     ) {
-                        Text(preset.name)
+                        Text(
+                            filter.name,
+                            color = if (selectedFilter == filter.name)
+                                Gold else Color.White
+                        )
                     }
                 }
-                if (rowPresets.size == 1) {
+
+                if (group.size == 1) {
                     Spacer(Modifier.weight(1f))
                 }
             }
-            Spacer(Modifier.height(6.dp))
         }
 
-        Spacer(Modifier.height(12.dp))
         Text(
-            "Manual Adjustments",
-            color = EffectsGold,
-            fontWeight = FontWeight.Bold,
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge
+            "MANUAL COLOR ADJUSTMENTS",
+            color = Gold,
+            fontWeight = FontWeight.Bold
         )
 
-        AdjustmentControl(
-            title = "Brightness",
-            valueText = String.format("%.2f", brightness),
-            value = brightness,
-            valueRange = -0.5f..0.5f,
-            onValueChange = {
-                brightness = it
-                selectedPreset = videoFilterPresets.first()
-            }
-        )
-        AdjustmentControl(
-            title = "Contrast",
-            valueText = String.format("%.2f", contrast),
-            value = contrast,
-            valueRange = 0.5f..1.8f,
-            onValueChange = {
-                contrast = it
-                selectedPreset = videoFilterPresets.first()
-            }
-        )
-        AdjustmentControl(
-            title = "Saturation",
-            valueText = String.format("%.2f", saturation),
-            value = saturation,
-            valueRange = 0f..2f,
-            onValueChange = {
-                saturation = it
-                selectedPreset = videoFilterPresets.first()
-            }
-        )
-
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = {
-                selectedPreset = videoFilterPresets.first()
-                brightness = 0f
-                contrast = 1f
-                saturation = 1f
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+        Adjustment(
+            "Brightness",
+            brightness,
+            -0.5f..0.5f
         ) {
-            Text("Reset adjustments")
+            brightness = it
+            selectedFilter = "Custom"
         }
 
-        Spacer(Modifier.height(12.dp))
+        Adjustment(
+            "Contrast",
+            contrast,
+            0.5f..1.8f
+        ) {
+            contrast = it
+            selectedFilter = "Custom"
+        }
+
+        Adjustment(
+            "Saturation",
+            saturation,
+            0f..2f
+        ) {
+            saturation = it
+            selectedFilter = "Custom"
+        }
+
+        OutlinedButton(
+            onClick = { reset() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Reset All Adjustments", color = Gold)
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = Panel
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Current Filter: $selectedFilter", color = Gold)
+                Text(
+                    "Brightness: ${"%.2f".format(brightness)}",
+                    color = Color.White
+                )
+                Text(
+                    "Contrast: ${"%.2f".format(contrast)}",
+                    color = Color.White
+                )
+                Text(
+                    "Saturation: ${"%.2f".format(saturation)}",
+                    color = Color.White
+                )
+            }
+        }
+
         Text(
-            "नोट: इस स्क्रीन में वीडियो चयन और playback preview काम करते हैं। " +
-                "Preset और sliders अभी adjustment values सेट करते हैं; " +
-                "वीडियो में effect स्थायी रूप से लगाने और export करने के लिए " +
-                "इन्हें आपके Media3 Transformer export engine से जोड़ना बाकी है।",
-            color = Color(0xFFFFD58A),
-            style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+            "Preview adjustments are applied to the video display. " +
+                "Permanent export requires passing these values " +
+                "to the Media3 export pipeline.",
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodySmall
         )
-        Spacer(Modifier.height(20.dp))
     }
 }
 
 @Composable
-private fun AdjustmentControl(
+private fun Adjustment(
     title: String,
-    valueText: String,
     value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+    Column {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(title, color = Color.White, fontWeight = FontWeight.Medium)
-            Text(valueText, color = EffectsGold)
+            Text(title, color = Color.White)
+            Text(
+                "%.2f".format(value),
+                color = Gold
+            )
         }
+
         Slider(
             value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange
+            onValueChange = onChange,
+            valueRange = range
         )
     }
 }
 
 @Composable
-private fun VideoPreview(uri: Uri) {
+private fun FilteredVideoPreview(
+    uri: Uri,
+    brightness: Float,
+    contrast: Float,
+    saturation: Float
+) {
     val context = LocalContext.current
+
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
@@ -316,18 +315,55 @@ private fun VideoPreview(uri: Uri) {
         }
     }
 
+    val renderEffect = remember(
+        brightness,
+        contrast,
+        saturation
+    ) {
+        val b = brightness * 255f
+        val c = contrast
+        val offset = (0.5f - 0.5f * c) * 255f + b
+
+        val matrix = ColorMatrix(
+            floatArrayOf(
+                c, 0f, 0f, 0f, offset,
+                0f, c, 0f, 0f, offset,
+                0f, 0f, c, 0f, offset,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+
+        matrix.postConcat(
+            ColorMatrix().apply {
+                setSaturation(saturation)
+            }
+        )
+
+        RenderEffect.createColorFilterEffect(
+            ColorMatrixColorFilter(matrix)
+        ).asComposeRenderEffect()
+    }
+
     DisposableEffect(player) {
-        onDispose { player.release() }
+        onDispose {
+            player.release()
+        }
     }
 
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                this.renderEffect = renderEffect
+            },
         factory = { viewContext ->
             PlayerView(viewContext).apply {
                 this.player = player
                 useController = true
             }
         },
-        update = { it.player = player }
+        update = {
+            it.player = player
+        }
     )
 }
