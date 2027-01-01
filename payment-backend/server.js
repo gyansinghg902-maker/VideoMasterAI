@@ -1230,8 +1230,19 @@ function getSparkStationConfig(env = process.env) {
   };
 }
 
+
 function mapSparkStationLanguage(rawCode) {
   const key = String(rawCode || "hi").trim().toLowerCase();
+
+  // Android app Haryanvi code and common aliases
+  if (
+    key === "bgc" ||
+    key === "hr" ||
+    key.startsWith("haryanvi")
+  ) {
+    return AI_SONG_LANGUAGE_MAP.haryanvi;
+  }
+
   if (AI_SONG_LANGUAGE_MAP[key]) return AI_SONG_LANGUAGE_MAP[key];
   if (key.startsWith("hi")) return AI_SONG_LANGUAGE_MAP.hi;
   if (key.startsWith("en")) return AI_SONG_LANGUAGE_MAP.en;
@@ -1245,7 +1256,12 @@ function mapSparkStationLanguage(rawCode) {
   if (key.startsWith("fr")) return AI_SONG_LANGUAGE_MAP.fr;
   if (key.startsWith("ar")) return AI_SONG_LANGUAGE_MAP.ar;
   if (key.startsWith("zh")) return AI_SONG_LANGUAGE_MAP.zh;
-  return { code: "en", label: "English", scriptHint: "natural English" };
+
+  return {
+    code: "en",
+    label: "English",
+    scriptHint: "natural English"
+  };
 }
 
 function mapSparkStationVocals(mode, rawVocalType) {
