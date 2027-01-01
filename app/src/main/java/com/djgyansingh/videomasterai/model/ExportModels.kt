@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.model
 
 enum class ExportResolution(
@@ -12,10 +11,11 @@ enum class ExportResolution(
     RES_4K("4K Ultra HD", 3840, 2160, 35_000_000),
 
     SD_480("480p SD", 480, 854, 2_000_000),
-    HD_720("720p HD", 720, 1280, 5_000_000),
-    FHD_1080("1080p Full HD", 1080, 1920, 10_000_000),
-    QHD_1440("2K QHD", 1440, 2560, 20_000_000),
-    UHD_4K("4K UHD", 2160, 3840, 35_000_000)
+    HD_720("720p HD Portrait", 720, 1280, 5_000_000),
+    FHD_1080("1080p Full HD Portrait", 1080, 1920, 10_000_000),
+    FHD_1080P("1080p Full HD", 1920, 1080, 10_000_000),
+    QHD_1440("2K QHD Portrait", 1440, 2560, 20_000_000),
+    UHD_4K("4K UHD Portrait", 2160, 3840, 35_000_000)
 }
 
 enum class ExportFrameRate(val fps: Int, val label: String) {
@@ -43,7 +43,10 @@ enum class ExportPreset {
 }
 
 enum class ExportQuality {
-    ULTRA, HIGH, BALANCED, COMPACT
+    ULTRA,
+    HIGH,
+    BALANCED,
+    COMPACT
 }
 
 data class ExportConfig(
@@ -63,7 +66,6 @@ data class ExportConfig(
 )
 
 sealed interface ExportProgressState {
-
     data object Idle : ExportProgressState
 
     data class InProgress(
