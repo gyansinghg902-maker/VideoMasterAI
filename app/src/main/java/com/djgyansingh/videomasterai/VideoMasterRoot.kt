@@ -222,9 +222,9 @@ fun VideoMasterRoot(
                                 onBack = { showHome = true }
                             )
 
-                        "Effects & Filters" -> EffectsFiltersScreen {
-                            showHome = true
-                        }
+                        "Effects & Filters" -> EffectsFiltersScreen(
+    onBack = { showHome = true }
+)
 
                         "Transitions Studio" -> TransitionsStudioScreen {
                             showHome = true
@@ -242,9 +242,9 @@ fun VideoMasterRoot(
                             showHome = true
                         }
 
-                        "Video Converter" -> VideoConverterScreen {
-                            showHome = true
-                        }
+                        "Video Converter" -> VideoConverterScreen(
+    onBack = { showHome = true }
+)
 
                         "Video History" -> VideoHistoryFeatureScreen {
                             showHome = true
