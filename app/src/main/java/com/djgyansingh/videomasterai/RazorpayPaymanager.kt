@@ -21,13 +21,6 @@ object RazorpayPaymentManager {
         "p_999"
     )
 
-    /**
-     * Backend से Order बनाकर Razorpay Checkout खोलता है।
-     *
-     * ध्यान दें:
-     * Host Activity को PaymentResultWithDataListener
-     * implement करना होगा। यह अगले कदम में जोड़ेंगे।
-     */
     fun startPayment(
         activity: Activity,
         planId: String,
@@ -160,9 +153,6 @@ object RazorpayPaymentManager {
         }
     }
 
-    /**
-     * MainActivity से Payment Success पर बुलाएँ।
-     */
     fun onPaymentSuccess(paymentData: PaymentData?) {
 
         val planId = pendingPlanId
@@ -233,9 +223,6 @@ object RazorpayPaymentManager {
         }
     }
 
-    /**
-     * MainActivity से Payment Error पर बुलाएँ।
-     */
     fun onPaymentError(
         errorCode: Int,
         description: String?
