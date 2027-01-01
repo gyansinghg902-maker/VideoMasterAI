@@ -1,35 +1,67 @@
+
 package com.djgyansingh.videomasterai.model
 
+/**
+ * Export resolution helper.
+ *
+ * ExportResolution enum is declared only in ExportModels.kt.
+ * This file must not declare another ExportResolution enum.
+ */
 object ExportResolutionHelper {
 
     fun fromLabel(label: String): ExportResolution {
-        return ExportResolution.entries.firstOrNull {
-            it.label.equals(label, ignoreCase = true) ||
-                it.name.equals(label, ignoreCase = true)
+        val normalized = label.trim()
+
+        return ExportResolution.entries.firstOrNull { resolution ->
+            resolution.label.equals(normalized, ignoreCase = true) ||
+                resolution.name.equals(normalized, ignoreCase = true)
         } ?: ExportResolution.FHD_1080
     }
 
-    fun fromSize(width: Int, height: Int): ExportResolution {
-        val maxDimension = maxOf(width, height)
-        val isPortrait = height >= width
+    fun fromSize(
+        width: Int,
+        height: Int
+    ): ExportResolution {
+
+        if (width <= 0 || height <= 0) {
+            return ExportResolution.FHD_1080
+        }
+
+        val isLandscape = width >= height
+        val longestSide = maxOf(width, height)
 
         return when {
-            maxDimension >= 3840 ->
-                if (isPortrait) ExportResolution.UHD_4K
-                else ExportResolution.RES_4K
+            longestSide >= 3840 -> {
+                if (isLandscape) {
+                    ExportResolution.RES_4K
+                } else {
+                    ExportResolution.UHD_4K
+                }
+            }
 
-            maxDimension >= 2560 ->
-                ExportResolution.QHD_1440
+            longestSide >= 1920 -> {
+                if (isLandscape) {
+                    ExportResolution.RES_1080P
+                } else {
+                    ExportResolution.FHD_1080
+                }
+            }
 
-            maxDimension >= 1920 ->
-                if (isPortrait) ExportResolution.FHD_1080
-                else ExportResolution.RES_1080P
-
-            maxDimension >= 1280 ->
-                if (isPortrait) ExportResolution.HD_720
-                else ExportResolution.RES_720P
-
-            else -> ExportResolution.SD_480
+            else -> {
+                if (isLandscape) {
+                    ExportResolution.RES_720P
+                } else {
+                    ExportResolution.HD_720
+                }
+            }
         }
+    }
+
+    fun getSupportedResolutions(): List<ExportResolution> {
+        return ExportResolution.entries.toList()
+    }
+
+    fun getDefaultResolution(): ExportResolution {
+        return ExportResolution.FHD_1080
     }
 }
