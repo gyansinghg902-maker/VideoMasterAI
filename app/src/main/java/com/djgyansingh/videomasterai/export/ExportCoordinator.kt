@@ -4,12 +4,15 @@ package com.djgyansingh.videomasterai.export
 import android.content.Context
 import android.net.Uri
 import com.djgyansingh.videomasterai.media.Media3ExportEngine
+import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.ExportConfig
 import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.model.TimelineState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,10 +51,14 @@ class ExportCoordinator(
     private var progressJob: Job? = null
 
     private val cancellationRequested = AtomicBoolean(false)
-    @Volatile private var exportGeneration: Long = 0L
 
-    private fun isCurrentExport(generation: Long): Boolean =
-        generation == exportGeneration && !cancellationRequested.get()
+    @Volatile
+    private var exportGeneration = 0L
+
+    private fun isCurrent(generation: Long): Boolean {
+        return generation == exportGeneration &&
+            !cancellationRequested.get()
+    }
 
     @Synchronized
     fun beginExport(
@@ -63,15 +70,26 @@ class ExportCoordinator(
         customDisplayName: String? = null
     ) {
         cancelExport()
+
         val generation = exportGeneration
         cancellationRequested.set(false)
 
         val clips = timeline.tracks
-            .filter { it.layerType.name == "VIDEO" }
+            .filter {
+                it.layerType ==
+                    com.djgyansingh.videomasterai.model.LayerType.VIDEO
+            }
             .flatMap { track ->
                 track.clips
-                    .filter { it.isValid && it.uri != Uri.EMPTY }
-                    .map { clip -> clip to track.isMuted }
+                    .filter { clip ->
+                        clip.isValid &&
+                            clip.uri != Uri.EMPTY &&
+                            clip.endTimeMs > clip.startTimeMs &&
+                            clip.trimEndMs > clip.trimStartMs
+                    }
+                    .map { clip ->
+                        clip to track.isMuted
+                    }
             }
             .map { (clip, trackMuted) ->
                 TimelineClip(
@@ -82,29 +100,30 @@ class ExportCoordinator(
                     endMs = clip.endTimeMs,
                     trimStartMs = clip.trimStartMs,
                     trimEndMs = clip.trimEndMs,
-                    durationMs = clip.sourceDurationMs,
+                    durationMs = clip.durationMs,
                     speed = clip.speed,
                     volume = clip.volume,
+                    rotation = clip.rotationDeg,
                     isMuted = clip.isMuted || trackMuted
                 )
             }
 
-        if (config.videoBitrateMbps !in 1..100 ||
+        if (
+            config.videoBitrateMbps !in 1..100 ||
             config.audioBitrateKbps !in 64..512 ||
             config.fps !in 12..120
         ) {
-            _state.value = ExportCoordinatorState(
-                status = ExportStatus.FAILED,
-                errorMessage = "Export settings invalid: FPS 12–120, video bitrate 1–100 Mbps, audio bitrate 64–512 kbps."
+            fail(
+                "Invalid export settings.",
+                useForegroundService
             )
             return
         }
 
         if (clips.isEmpty()) {
-            _state.value = ExportCoordinatorState(
-                status = ExportStatus.FAILED,
-                errorMessage =
-                    "Export karne ke liye valid video clip nahi mili."
+            fail(
+                "Export karne ke liye valid video clips nahi mili.",
+                useForegroundService
             )
             return
         }
@@ -115,111 +134,121 @@ class ExportCoordinator(
             status = ExportStatus.EXPORTING
         )
 
-        if (useForegroundService) {
-            ExportForegroundService.startService(appContext, 0)
-        }
-
-        // Poll Media3 progress without blocking the UI thread.
-        progressJob = scope.launch {
-            while (isActive && !cancellationRequested.get()) {
-                Media3ExportEngine.updateExportProgress()
-                delay(250)
+        try {
+            if (useForegroundService) {
+                ExportForegroundService.startService(
+                    appContext,
+                    0
+                )
             }
-        }
 
-        Media3ExportEngine.export(
-            context = appContext,
-            clips = clips,
-            resolution = config.resolution,
-            config = config,
-            callback = object : Media3ExportEngine.ExportCallback {
-
-                override fun onProgress(progress: Int) {
-                    if (!isCurrentExport(generation)) return
-
-                    val safeProgress = progress.coerceIn(0, 99)
-
-                    _state.value = _state.value.copy(
-                        isRunning = true,
-                        progressPercent = maxOf(
-                            _state.value.progressPercent,
-                            safeProgress
-                        ),
-                        status = ExportStatus.EXPORTING
-                    )
-
-                    if (useForegroundService) {
-                        ExportForegroundService.updateProgress(
-                            appContext,
-                            safeProgress
-                        )
-                    }
+            progressJob = scope.launch {
+                while (
+                    isActive &&
+                    isCurrent(generation)
+                ) {
+                    Media3ExportEngine.updateExportProgress()
+                    delay(250)
                 }
+            }
 
-                override fun onCompleted(file: File) {
-                    if (!isCurrentExport(generation)) {
-                        file.delete()
-                        return
+            Media3ExportEngine.export(
+                context = appContext,
+                clips = clips,
+                resolution = config.resolution,
+                config = config,
+                callback = object :
+                    Media3ExportEngine.ExportCallback {
+
+                    override fun onProgress(progress: Int) {
+                        if (!isCurrent(generation)) return
+
+                        val safe =
+                            progress.coerceIn(0, 99)
+
+                        _state.value =
+                            _state.value.copy(
+                                isRunning = true,
+                                progressPercent = maxOf(
+                                    _state.value.progressPercent,
+                                    safe
+                                ),
+                                status = ExportStatus.EXPORTING
+                            )
+
+                        if (useForegroundService) {
+                            runCatching {
+                                ExportForegroundService.updateProgress(
+                                    appContext,
+                                    safe
+                                )
+                            }
+                        }
                     }
 
-                    progressJob?.cancel()
-                    progressJob = null
-
-                    exportJob = scope.launch {
-                        try {
-                            finishExport(
-                                file = file,
-                                config = config,
-                                useForegroundService = useForegroundService,
-                                autoSaveToGallery = autoSaveToGallery,
-                                customDisplayName = customDisplayName,
-                                generation = generation
-                            )
-                        } catch (cancelled: CancellationException) {
+                    override fun onCompleted(file: File) {
+                        if (!isCurrent(generation)) {
                             file.delete()
-                            throw cancelled
-                        } catch (error: Exception) {
-                            if (isCurrentExport(generation)) {
-                                _state.value = _state.value.copy(
-                                    isRunning = false,
-                                    status = ExportStatus.FAILED,
-                                    errorMessage = error.localizedMessage
-                                        ?: "Gallery save failed."
-                                )
+                            return
+                        }
 
-                                if (useForegroundService) {
-                                    ExportForegroundService.failExport(
-                                        appContext,
+                        progressJob?.cancel()
+                        progressJob = null
+
+                        exportJob = scope.launch {
+                            try {
+                                finishExport(
+                                    file = file,
+                                    config = config,
+                                    useForegroundService =
+                                        useForegroundService,
+                                    autoSaveToGallery =
+                                        autoSaveToGallery,
+                                    customDisplayName =
+                                        customDisplayName,
+                                    generation = generation
+                                )
+                            } catch (
+                                error: CancellationException
+                            ) {
+                                file.delete()
+                                throw error
+                            } catch (error: Exception) {
+                                if (isCurrent(generation)) {
+                                    fail(
                                         error.localizedMessage
-                                            ?: "Gallery save failed."
+                                            ?: "Export save failed.",
+                                        useForegroundService
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                override fun onError(message: String) {
-                    if (!isCurrentExport(generation)) return
+                    override fun onError(message: String) {
+                        if (!isCurrent(generation)) return
 
-                    progressJob?.cancel()
-                    progressJob = null
+                        progressJob?.cancel()
+                        progressJob = null
 
-                    _state.value = _state.value.copy(
-                        isRunning = false,
-                        status = ExportStatus.FAILED,
-                        errorMessage = message
-                    )
-
-                    if (useForegroundService) {
-                        ExportForegroundService.failExport(
-                            appContext,
-                            message
+                        fail(
+                            message,
+                            useForegroundService
                         )
                     }
                 }
-            }
-        )
+            )
+
+        } catch (error: Exception) {
+            progressJob?.cancel()
+            progressJob = null
+
+            fail(
+                error.localizedMessage
+                    ?: "Export start nahi ho paya.",
+                useForegroundService
+            )
+        }
     }
 
     private suspend fun finishExport(
@@ -230,43 +259,54 @@ class ExportCoordinator(
         customDisplayName: String?,
         generation: Long
     ) {
-        if (!isCurrentExport(generation)) {
+        if (!isCurrent(generation)) {
             file.delete()
             return
+        }
+
+        if (!file.exists() || file.length() <= 0L) {
+            throw IllegalStateException(
+                "Export output file empty hai."
+            )
         }
 
         var savedUri: Uri? = null
         var displayName = file.name
 
         if (autoSaveToGallery && config.saveToGallery) {
-            val name = customDisplayName
-                ?.takeIf { it.isNotBlank() }
-                ?: "VideoMasterAI_${System.currentTimeMillis()}"
 
-            val result = mediaStoreExportSaver.saveVideoToGallery(
-                sourceFilePath = file.absolutePath,
-                displayName = name,
-                mimeType = config.containerMimeType.ifBlank {
-                    "video/mp4"
-                }
-            )
+            val requestedName =
+                customDisplayName
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "VideoMasterAI_${System.currentTimeMillis()}"
 
-            if (!isCurrentExport(generation)) {
+            val result =
+                mediaStoreExportSaver.saveVideoToGallery(
+                    sourceFilePath = file.absolutePath,
+                    displayName = requestedName,
+                    mimeType = "video/mp4"
+                )
+
+            if (!isCurrent(generation)) {
                 file.delete()
                 return
             }
 
-            if (result.success) {
-                savedUri = result.contentUri
-                displayName = result.displayName ?: displayName
-            } else {
+            if (!result.success ||
+                result.contentUri == null
+            ) {
                 throw IllegalStateException(
-                    "Video export ho gaya, lekin gallery mein save nahi ho paya."
+                    result.errorMessage
+                        ?: "Gallery save failed."
                 )
             }
+
+            savedUri = result.contentUri
+            displayName =
+                result.displayName ?: requestedName
         }
 
-        if (!isCurrentExport(generation)) {
+        if (!isCurrent(generation)) {
             file.delete()
             return
         }
@@ -281,16 +321,41 @@ class ExportCoordinator(
         )
 
         if (useForegroundService) {
-            ExportForegroundService.completeExport(
-                appContext,
-                displayName
-            )
+            runCatching {
+                ExportForegroundService.completeExport(
+                    appContext,
+                    displayName
+                )
+            }
+        }
+    }
+
+    private fun fail(
+        message: String,
+        useForegroundService: Boolean
+    ) {
+        _state.value = _state.value.copy(
+            isRunning = false,
+            status = ExportStatus.FAILED,
+            errorMessage = message
+        )
+
+        progressJob?.cancel()
+        progressJob = null
+
+        if (useForegroundService) {
+            runCatching {
+                ExportForegroundService.failExport(
+                    appContext,
+                    message
+                )
+            }
         }
     }
 
     @Synchronized
     fun cancelExport() {
-        exportGeneration += 1L
+        exportGeneration++
         cancellationRequested.set(true)
 
         progressJob?.cancel()
@@ -307,13 +372,18 @@ class ExportCoordinator(
                 status = ExportStatus.CANCELLED
             )
 
-            ExportForegroundService.cancelExportService(appContext)
+            runCatching {
+                ExportForegroundService.cancelExportService(
+                    appContext
+                )
+            }
         }
     }
 
     suspend fun cleanupOldExports(
         maxAgeMs: Long = 24L * 60L * 60L * 1000L
     ): CleanupSummary {
+
         val directory = File(
             appContext.getExternalFilesDir(
                 android.os.Environment.DIRECTORY_MOVIES
