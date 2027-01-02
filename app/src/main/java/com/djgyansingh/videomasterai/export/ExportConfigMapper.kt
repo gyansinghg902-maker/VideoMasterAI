@@ -101,9 +101,9 @@ object ExportConfigMapper {
             Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
         }
 
-        val sequence = EditedMediaItemSequence(
+        val sequence = EditedMediaItemSequence.Builder(
             editedMediaItems
-        )
+        ).build()
 
         return Composition.Builder(
             listOf(sequence)
