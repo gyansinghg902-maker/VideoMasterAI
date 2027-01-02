@@ -1386,32 +1386,31 @@ function buildSparkStationGeneratePayload({
   }
 
   const promptParts = [
-  prompt ? String(prompt).trim() : "",
-  title && title !== "Untitled AI Song" ? `Title: ${title}` : "",
-  `Genre: ${cleanGenre}`,
-  `Mood: ${cleanMood}`,
-  `Arrangement: ${cleanArrangement}`,
-  `BPM: ${safeBpm}`,
-  `Duration: ${safeDuration} seconds`,
-  cleanInstruments.length
-    ? `Instruments: ${cleanInstruments.join(", ")}`
-    : ""
+  // तुम्हारा पुराना promptParts वाला code
 ];
 
-// यहाँ लगाना है
-if (lyricsSectionInstructions) {
+// नया कोड यहाँ लगेगा
+const safeLyricsSectionInstructions = String(
+  lyricsSectionInstructions || ""
+).trim().slice(0, 1200);
+
+const safeLanguageInstruction = String(
+  languageInstruction || ""
+).trim().slice(0, 600);
+
+if (safeLyricsSectionInstructions) {
   promptParts.push(
-    String(lyricsSectionInstructions).trim()
+    `Lyrics section instructions: ${safeLyricsSectionInstructions}`
   );
 }
 
-if (languageInstruction) {
+if (safeLanguageInstruction) {
   promptParts.push(
-    String(languageInstruction).trim()
+    `Language and pronunciation instructions: ${safeLanguageInstruction}`
   );
 }
 
-// इसके बाद पुराना code जारी रहेगा
+// पुराना code यहीं से जारी रहेगा
 if (vocalMap.isInstrumental) {
   promptParts.push("Instrumental track only, no vocals.");
 } else {
