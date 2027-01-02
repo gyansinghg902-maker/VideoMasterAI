@@ -36,7 +36,7 @@ object PipExportHelper {
             .build()
 
         sequences.add(
-            EditedMediaItemSequence(listOf(pipEditedItem))
+            EditedMediaItemSequence.Builder(listOf(pipEditedItem)).build()
         )
     }
 
@@ -55,7 +55,7 @@ object PipExportHelper {
         val sequences = mutableListOf<EditedMediaItemSequence>()
 
         sequences.add(
-            EditedMediaItemSequence(mainVideoItems)
+            EditedMediaItemSequence.Builder(mainVideoItems).build()
         )
 
         if (musicUri != null) {
@@ -76,7 +76,7 @@ object PipExportHelper {
                 .build()
 
             sequences.add(
-                EditedMediaItemSequence(listOf(musicEditedItem))
+                EditedMediaItemSequence.Builder(listOf(musicEditedItem)).build()
             )
         }
 
