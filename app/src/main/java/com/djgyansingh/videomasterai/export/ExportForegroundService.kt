@@ -62,6 +62,7 @@ class ExportForegroundService : Service() {
                 ExportForegroundService::class.java
             ).apply {
                 this.action = action
+
                 if (key != null && value != null) {
                     putExtra(key, value)
                 }
@@ -117,10 +118,7 @@ class ExportForegroundService : Service() {
         }
 
         fun cancelExportService(context: Context) {
-            sendAction(
-                context,
-                ACTION_CANCEL_EXPORT
-            )
+            sendAction(context, ACTION_CANCEL_EXPORT)
         }
     }
 
@@ -173,10 +171,6 @@ class ExportForegroundService : Service() {
                     EXTRA_OUTPUT_FILE_NAME
                 ) ?: "VideoMasterAI.mp4"
 
-                if (!isForegroundStarted) {
-                    enterForeground(100)
-                }
-
                 notificationController.showCompleted(fileName)
                 stopForegroundAndService()
             }
@@ -186,16 +180,16 @@ class ExportForegroundService : Service() {
                     EXTRA_ERROR_REASON
                 ) ?: "Export failed"
 
-                if (!isForegroundStarted) {
-                    enterForeground(0)
-                }
-
                 notificationController.showFailed(reason)
                 stopForegroundAndService()
             }
 
             ACTION_CANCEL_EXPORT -> {
                 notificationController.dismiss()
+                stopForegroundAndService()
+            }
+
+            else -> {
                 stopForegroundAndService()
             }
         }
@@ -210,24 +204,30 @@ class ExportForegroundService : Service() {
                 progressPercent.coerceIn(0, 100)
             )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
 
-            ServiceCompat.startForeground(
-                this,
-                ExportNotificationController.NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            )
+                ServiceCompat.startForeground(
+                    this,
+                    ExportNotificationController.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+                )
 
-        } else {
+            } else {
 
-            startForeground(
-                ExportNotificationController.NOTIFICATION_ID,
-                notification
-            )
+                startForeground(
+                    ExportNotificationController.NOTIFICATION_ID,
+                    notification
+                )
+            }
+
+            isForegroundStarted = true
+
+        } catch (error: Exception) {
+            isForegroundStarted = false
+            stopSelf()
         }
-
-        isForegroundStarted = true
     }
 
     private fun stopForegroundAndService() {
