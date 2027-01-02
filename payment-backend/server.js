@@ -1377,26 +1377,26 @@ function buildSparkStationGeneratePayload({
     : [];
 
   let finalLyrics = String(lyrics || "").trim().slice(0, 4000);
-  if (!vocalMap.isInstrumental && vocalMap.vocalType === "duet" && finalLyrics) {
-    const hasDuetCue = /male|female|duet|पुरुष|महिला/i.test(finalLyrics);
-    if (!hasDuetCue) {
-      const duetHint = AI_SONG_DUET_DIRECTIONS[duetStructure] || AI_SONG_DUET_DIRECTIONS.alternating_verses;
-      finalLyrics = `[Duet Direction: ${duetHint}]\n${finalLyrics}`.slice(0, 4000);
-    }
+
+if (
+  !vocalMap.isInstrumental &&
+  vocalMap.vocalType === "duet" &&
+  finalLyrics
+) {
+  const hasDuetCue =
+    /male|female|duet|पुरुष|महिला/i.test(finalLyrics);
+
+  if (!hasDuetCue) {
+    const duetHint =
+      AI_SONG_DUET_DIRECTIONS[duetStructure] ||
+      AI_SONG_DUET_DIRECTIONS.alternating_verses;
+
+    finalLyrics =
+      `[Duet Direction: ${duetHint}]\n${finalLyrics}`.slice(0, 4000);
   }
+}
 
-  const safeLyricsSectionInstructions = String(
-  lyricsSectionInstructions || ""
-).trim().slice(0, 1200);
-
-const safeLanguageInstruction = String(
-  languageInstruction || ""
-).trim().slice(0, 600);
-  const promptParts = [
-  // तुम्हारा पुराना promptParts वाला code
-];
-
-// नया कोड यहाँ लगेगा
+// दोनों instructions केवल एक बार declare होंगे
 const safeLyricsSectionInstructions = String(
   lyricsSectionInstructions || ""
 ).trim().slice(0, 1200);
@@ -1405,17 +1405,34 @@ const safeLanguageInstruction = String(
   languageInstruction || ""
 ).trim().slice(0, 600);
 
+// Original prompt parts
+const promptParts = [
+  prompt ? String(prompt).trim() : "",
+  title && title !== "Untitled AI Song" ? `Title: ${title}` : "",
+  `Genre: ${cleanGenre}`,
+  `Mood: ${cleanMood}`,
+  `Arrangement: ${cleanArrangement}`,
+  `BPM: ${safeBpm}`,
+  `Duration: ${safeDuration} seconds`,
+  cleanInstruments.length
+    ? `Instruments: ${cleanInstruments.join(", ")}`
+    : ""
+];
+
+// Lyrics section instructions
 if (safeLyricsSectionInstructions) {
   promptParts.push(
     `Lyrics section instructions: ${safeLyricsSectionInstructions}`
   );
 }
 
+// Language instructions
 if (safeLanguageInstruction) {
   promptParts.push(
     `Language and pronunciation instructions: ${safeLanguageInstruction}`
   );
 }
+
 // पुराना code यहीं से जारी रहेगा
 if (vocalMap.isInstrumental) {
   promptParts.push("Instrumental track only, no vocals.");
