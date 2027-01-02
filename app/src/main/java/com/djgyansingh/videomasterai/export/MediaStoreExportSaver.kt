@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.export
 
 import android.content.ContentValues
@@ -29,7 +30,9 @@ class MediaStoreExportSaver(
         mimeType: String = "video/mp4",
         relativeSubfolder: String = "VideoMasterAI"
     ): SavedMediaResult = withContext(Dispatchers.IO) {
+
         val sourceFile = File(sourceFilePath)
+
         if (!sourceFile.exists() || !sourceFile.isFile || sourceFile.length() <= 0L) {
             return@withContext SavedMediaResult(
                 success = false,
@@ -37,75 +40,150 @@ class MediaStoreExportSaver(
             )
         }
 
-        val cleanName = sanitizeDisplayName(displayName, mimeType)
-        val relativePath = "${Environment.DIRECTORY_MOVIES}/$relativeSubfolder"
-
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, cleanName)
-            put(MediaStore.Video.Media.MIME_TYPE, mimeType)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, relativePath)
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
+        if (!mimeType.startsWith("video/", ignoreCase = true)) {
+            return@withContext SavedMediaResult(
+                success = false,
+                errorMessage = "Invalid video MIME type"
+            )
         }
 
+        val cleanName = sanitizeDisplayName(displayName, mimeType)
+        val safeFolder = sanitizeFolderName(relativeSubfolder)
+
         val resolver = context.contentResolver
+
         val collectionUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            MediaStore.Video.Media.getContentUri(
+                MediaStore.VOLUME_EXTERNAL_PRIMARY
+            )
         } else {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         }
 
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, cleanName)
+            put(MediaStore.Video.Media.MIME_TYPE, mimeType)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Video.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_MOVIES}/$safeFolder"
+                )
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+
         var itemUri: Uri? = null
+
         try {
             itemUri = resolver.insert(collectionUri, values)
-                ?: return@withContext SavedMediaResult(
-                    success = false,
-                    errorMessage = "Failed to create MediaStore video entry"
-                )
+                ?: throw IOException("Failed to create MediaStore video entry")
 
-            resolver.openOutputStream(itemUri)?.use { outStream ->
-                FileInputStream(sourceFile).use { inStream ->
+            val outputStream = resolver.openOutputStream(itemUri, "w")
+                ?: throw IOException("Unable to open gallery output stream")
+
+            outputStream.use { output ->
+                FileInputStream(sourceFile).use { input ->
                     val buffer = ByteArray(64 * 1024)
+
                     while (true) {
-                        val read = inStream.read(buffer)
-                        if (read <= 0) break
-                        outStream.write(buffer, 0, read)
+                        val count = input.read(buffer)
+                        if (count == -1) break
+
+                        output.write(buffer, 0, count)
                     }
-                    outStream.flush()
+
+                    output.flush()
                 }
-            } ?: throw IOException("Unable to open output stream for MediaStore URI")
+            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val publishValues = ContentValues().apply {
                     put(MediaStore.Video.Media.IS_PENDING, 0)
                 }
-                resolver.update(itemUri, publishValues, null, null)
+
+                val updatedRows = resolver.update(
+                    itemUri,
+                    publishValues,
+                    null,
+                    null
+                )
+
+                if (updatedRows <= 0) {
+                    throw IOException("Failed to publish video in gallery")
+                }
             }
 
             SavedMediaResult(
                 success = true,
                 contentUri = itemUri,
-                displayName = cleanName,
-                errorMessage = null
+                displayName = cleanName
             )
+
         } catch (e: Exception) {
-            if (itemUri != null) {
-                runCatching { resolver.delete(itemUri, null, null) }
+
+            itemUri?.let { uri ->
+                runCatching {
+                    resolver.delete(uri, null, null)
+                }
             }
+
             SavedMediaResult(
                 success = false,
                 contentUri = null,
                 displayName = cleanName,
-                errorMessage = e.message ?: "Failed to save video to gallery"
+                errorMessage = e.message
+                    ?: "Failed to save video to gallery"
             )
         }
     }
 
-    private fun sanitizeDisplayName(rawName: String, mimeType: String): String {
-        val ext = if (mimeType.contains("webm", ignoreCase = true)) ".webm" else ".mp4"
-        val cleaned = rawName.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val base = if (cleaned.isBlank()) "VideoMasterAI_${System.currentTimeMillis()}" else cleaned
-        return if (base.endsWith(ext, ignoreCase = true)) base else "$base$ext"
+    private fun sanitizeDisplayName(
+        rawName: String,
+        mimeType: String
+    ): String {
+
+        val extension = when {
+            mimeType.contains("webm", ignoreCase = true) -> ".webm"
+            mimeType.contains("quicktime", ignoreCase = true) -> ".mov"
+            else -> ".mp4"
+        }
+
+        val cleaned = rawName
+            .trim()
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .trim('.')
+
+        val base = if (cleaned.isBlank()) {
+            "VideoMasterAI_${System.currentTimeMillis()}"
+        } else {
+            cleaned
+        }
+
+        val withoutOldExtension = base
+            .removeSuffixIgnoreCase(".mp4")
+            .removeSuffixIgnoreCase(".webm")
+            .removeSuffixIgnoreCase(".mov")
+
+        return withoutOldExtension + extension
+    }
+
+    private fun sanitizeFolderName(rawFolder: String): String {
+        val cleaned = rawFolder
+            .replace("\\", "_")
+            .replace("/", "_")
+            .replace("..", "_")
+            .replace(Regex("[^A-Za-z0-9_-]"), "_")
+            .trim('_')
+
+        return cleaned.ifBlank { "VideoMasterAI" }
+    }
+
+    private fun String.removeSuffixIgnoreCase(suffix: String): String {
+        return if (endsWith(suffix, ignoreCase = true)) {
+            dropLast(suffix.length)
+        } else {
+            this
+        }
     }
 }
