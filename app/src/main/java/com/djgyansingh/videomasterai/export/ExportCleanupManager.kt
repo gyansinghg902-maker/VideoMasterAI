@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.export
 
 import kotlinx.coroutines.Dispatchers
@@ -18,37 +19,64 @@ class ExportCleanupManager {
         maxAgeMs: Long = 24L * 60L * 60L * 1000L,
         excludeFilePaths: Set<String> = emptySet()
     ): CleanupSummary = withContext(Dispatchers.IO) {
-        if (!exportDirectory.exists() || !exportDirectory.isDirectory) {
-            return@withContext CleanupSummary(
-                deletedFileCount = 0,
-                freedBytes = 0L,
-                remainingFileCount = 0
-            )
+
+        if (!exportDirectory.exists() ||
+            !exportDirectory.isDirectory
+        ) {
+            return@withContext CleanupSummary(0, 0L, 0)
         }
 
         val now = System.currentTimeMillis()
         val safeMaxAge = max(0L, maxAgeMs)
+
+        val excluded = excludeFilePaths.map {
+            File(it).canonicalPath
+        }.toSet()
+
         var deletedCount = 0
         var freedBytes = 0L
         var remainingCount = 0
 
-        val files = exportDirectory.listFiles().orEmpty()
+        val files = exportDirectory.listFiles()
+
+        if (files == null) {
+            return@withContext CleanupSummary(0, 0L, 0)
+        }
+
         for (file in files) {
+
             if (!file.isFile) continue
-            if (file.absolutePath in excludeFilePaths) {
+
+            val canonicalPath = runCatching {
+                file.canonicalPath
+            }.getOrNull()
+
+            if (canonicalPath == null ||
+                canonicalPath in excluded
+            ) {
                 remainingCount++
                 continue
             }
 
-            val ageMs = max(0L, now - file.lastModified())
-            if (ageMs >= safeMaxAge) {
-                val size = file.length()
-                if (runCatching { file.delete() }.getOrDefault(false)) {
-                    deletedCount++
-                    freedBytes += max(0L, size)
-                } else {
-                    remainingCount++
-                }
+            val age = max(
+                0L,
+                now - file.lastModified()
+            )
+
+            if (age < safeMaxAge) {
+                remainingCount++
+                continue
+            }
+
+            val fileSize = max(0L, file.length())
+
+            val deleted = runCatching {
+                file.delete()
+            }.getOrDefault(false)
+
+            if (deleted) {
+                deletedCount++
+                freedBytes += fileSize
             } else {
                 remainingCount++
             }
@@ -61,18 +89,36 @@ class ExportCleanupManager {
         )
     }
 
-    suspend fun deleteExportFile(filePath: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun deleteExportFile(
+        filePath: String
+    ): Boolean = withContext(Dispatchers.IO) {
+
         if (filePath.isBlank()) return@withContext false
+
         val target = File(filePath)
-        if (!target.exists() || !target.isFile) return@withContext false
-        runCatching { target.delete() }.getOrDefault(false)
+
+        if (!target.exists() || !target.isFile) {
+            return@withContext false
+        }
+
+        runCatching {
+            target.delete()
+        }.getOrDefault(false)
     }
 
-    fun totalDirectorySizeBytes(directory: File): Long {
-        if (!directory.exists() || !directory.isDirectory) return 0L
+    fun totalDirectorySizeBytes(
+        directory: File
+    ): Long {
+
+        if (!directory.exists() ||
+            !directory.isDirectory
+        ) {
+            return 0L
+        }
+
         return directory.listFiles()
-            .orEmpty()
-            .filter { it.isFile }
-            .sumOf { max(0L, it.length()) }
+            ?.filter { it.isFile }
+            ?.sumOf { max(0L, it.length()) }
+            ?: 0L
     }
 }
