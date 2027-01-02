@@ -96,14 +96,13 @@ data class ExportConfig(
     val noiseReductionEnabled: Boolean = false,
     val noiseReductionStrength: Float = 0.5f,
 
-    // Video settings
+    // Additional video settings
     val preserveOriginalAudio: Boolean = true,
     val maintainAspectRatio: Boolean = true,
     val rotationDegrees: Float = 0f,
     val allowFrameDrop: Boolean = true,
     val exportQuality: ExportQuality = ExportQuality.HIGH
 ) {
-
     val effectiveFrameRate: ExportFrameRate
         get() = ExportFrameRate.fromFps(fps)
 
@@ -119,19 +118,24 @@ data class ExportConfig(
         get() = audioBitrateKbps * 1_000
 
     init {
-        require(videoBitrateMbps in 1..100)
-        require(bitrateMbps in 1..100)
-        require(audioBitrateKbps in 64..512)
-
-        require(fps == 24 || fps == 30 || fps == 60)
-        require(frameRate.fps in 24..60)
-
-        require(bitrateMbps == videoBitrateMbps) {
-            "Bitrate settings must match."
+        require(videoBitrateMbps in 1..100) {
+            "Video bitrate must be between 1 and 100 Mbps."
         }
 
-        require(fps == frameRate.fps) {
-            "FPS settings must match."
+        require(bitrateMbps in 1..100) {
+            "Bitrate must be between 1 and 100 Mbps."
+        }
+
+        require(audioBitrateKbps in 64..512) {
+            "Audio bitrate must be between 64 and 512 Kbps."
+        }
+
+        require(fps == 24 || fps == 30 || fps == 60) {
+            "Supported FPS values are 24, 30 and 60."
+        }
+
+        require(frameRate.fps in 24..60) {
+            "Invalid frame rate."
         }
 
         require(brightness.isFinite() && brightness in -1f..1f)
@@ -145,7 +149,7 @@ data class ExportConfig(
 
         require(
             noiseReductionStrength.isFinite() &&
-                noiseReductionStrength in 0f..1f
+            noiseReductionStrength in 0f..1f
         )
 
         require(rotationDegrees.isFinite())
