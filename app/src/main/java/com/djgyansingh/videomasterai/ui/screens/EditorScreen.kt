@@ -196,6 +196,8 @@ fun EditorScreen(
 ) {
     Text("Export", fontSize = 10.sp)
                     }
+                }
+            }
 
             // LARGE 9:16 VIDEO PREVIEW
             VideoPortraitPreviewFrame(
