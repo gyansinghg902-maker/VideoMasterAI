@@ -48,7 +48,7 @@ import com.djgyansingh.videomasterai.ui.screens.SocialMediaStudioScreen
 import com.djgyansingh.videomasterai.ui.screens.TextSubtitleEditorScreen
 import com.djgyansingh.videomasterai.ui.screens.ThumbnailMakerScreen
 import com.djgyansingh.videomasterai.ui.screens.TransitionsStudioScreen
-import com.djgyansingh.videomasterai.ui.screens.VideoBackgroundRemoverFeatureScreen
+import com.djgyansingh.videomasterai.ui.screens.BackgroundRemoverFeatureScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoCompressorScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoConverterFeatureScreen
 import com.djgyansingh.videomasterai.ui.screens.VideoEditorFeatureScreen
@@ -223,7 +223,7 @@ fun VideoMasterRoot(
 )
 
                         "Video Background Remover" ->
-                            VideoBackgroundRemoverFeatureScreen(
+                            BackgroundRemoverFeatureScreen(
                                 onBack = { showHome = true }
                             )
 
