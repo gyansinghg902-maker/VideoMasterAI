@@ -172,7 +172,7 @@ class VideoExportEngine(
                 .build()
         }
 
-        val sequence = EditedMediaItemSequence(editedItems)
+        val sequence = EditedMediaItemSequence.Builder(editedItems).build()
         val composition = Composition.Builder(listOf(sequence)).build()
 
         _exportState.value = ExportProgressState(
