@@ -1,7 +1,6 @@
 
 package com.djgyansingh.videomasterai.model
 
-import android.net.Uri
 import java.util.UUID
 
 data class ProjectDraftSummary(
@@ -28,29 +27,6 @@ data class StudioSettings(
     val defaultResolution: ExportResolution = ExportResolution.FHD_1080,
     val defaultFps: ExportFps = ExportFps.FPS_30,
     val defaultBitrate: ExportBitrate = ExportBitrate.HIGH
-)
-
-data class TextOverlayItem(
-    val id: String = UUID.randomUUID().toString(),
-    val text: String = "",
-    val isSticker: Boolean = false,
-    val isSubtitle: Boolean = false,
-    val x: Float = 0.5f,
-    val y: Float = 0.8f,
-    val scale: Float = 1f
-)
-
-data class PipLayerItem(
-    val id: String = UUID.randomUUID().toString(),
-    val uri: Uri = Uri.EMPTY,
-    val uriString: String = "",
-    val title: String = "PIP Layer",
-    val x: Float = 0.5f,
-    val y: Float = 0.5f,
-    val scale: Float = 0.35f,
-    val opacity: Float = 1f,
-    val rotationDeg: Float = 0f,
-    val durationMs: Long = 0L
 )
 
 data class ClipKeyframe(
