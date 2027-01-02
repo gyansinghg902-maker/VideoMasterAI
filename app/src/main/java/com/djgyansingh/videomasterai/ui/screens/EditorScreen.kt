@@ -41,6 +41,7 @@ import com.djgyansingh.videomasterai.ui.theme.StudioObsidian
 import com.djgyansingh.videomasterai.ui.theme.StudioSurface
 import com.djgyansingh.videomasterai.viewmodel.EditorUiState
 import com.djgyansingh.videomasterai.viewmodel.EditorViewModel
+import com.djgyansingh.videomasterai.ui.editor.VideoPortraitPreviewFrame
 
 @Composable
 fun EditorScreen(
