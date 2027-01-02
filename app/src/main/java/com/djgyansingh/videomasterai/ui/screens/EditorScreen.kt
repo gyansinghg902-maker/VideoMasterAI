@@ -183,68 +183,65 @@ fun EditorScreen(
                 }
             }
 
-            // VIDEO PREVIEW
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF050408)),
-                contentAlignment = Alignment.Center
+            
+// VIDEO PREVIEW - 9:16 PORTRAIT
+VideoPortraitPreviewFrame(
+    modifier = Modifier
+        .fillMaxWidth()
+        .weight(1f)
+) { previewModifier ->
+
+    Box(
+        modifier = previewModifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF050408)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selectedClip != null) {
+            LivePreviewBox(
+                videoUri = selectedClip.uri,
+                isPlaying = isPlaying,
+                seekToMs = previewPositionMs,
+                colorAdjust = colorAdjust,
+                overlayText = state.overlays.firstOrNull()
+                    ?.text.orEmpty(),
+                textPosX = state.overlays.firstOrNull()?.x ?: 0.5f,
+                textPosY = state.overlays.firstOrNull()?.y ?: 0.8f,
+                onPositionChanged = { position ->
+                    previewPositionMs = position.coerceIn(startMs, endMs)
+                },
+                onDurationLoaded = { duration ->
+                    previewDurationMs = duration
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (selectedClip != null) {
-                    LivePreviewBox(
-                        videoUri = selectedClip.uri,
-                        isPlaying = isPlaying,
-                        seekToMs = previewPositionMs,
-                        colorAdjust = colorAdjust,
-                        overlayText = state.overlays.firstOrNull()
-                            ?.text.orEmpty(),
-                        textPosX = state.overlays.firstOrNull()?.x ?: 0.5f,
-                        textPosY = state.overlays.firstOrNull()?.y ?: 0.8f,
-                        onPositionChanged = { position ->
-                            previewPositionMs =
-                                position.coerceIn(startMs, endMs)
-                        },
-                        onDurationLoaded = { duration ->
-                            previewDurationMs = duration
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            "▣",
-                            color = AmethystBright,
-                            fontSize = 42.sp
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            "अपना वीडियो चुनें",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Text(
-                            "Video editing timeline",
-                            color = Color(0xFFAAA4B8),
-                            fontSize = 11.sp
-                        )
-
-                        TextButton(
-                            onClick = {
-                                videoPicker.launch(arrayOf("video/*"))
-                            }
-                        ) {
-                            Text("＋ Add Video", color = AmethystBright)
-                        }
+                Text("▣", color = AmethystBright, fontSize = 42.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "अपना वीडियो चुनें",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Video editing timeline",
+                    color = Color(0xFFAAA4B8),
+                    fontSize = 11.sp
+                )
+                TextButton(
+                    onClick = {
+                        videoPicker.launch(arrayOf("video/*"))
                     }
+                ) {
+                    Text("＋ Add Video", color = AmethystBright)
                 }
             }
+        }
+    }
+}
 
             // PLAYBACK CONTROLS
             Row(
