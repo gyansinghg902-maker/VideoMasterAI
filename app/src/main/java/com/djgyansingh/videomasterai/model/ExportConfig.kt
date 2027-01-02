@@ -17,7 +17,10 @@ enum class ExportResolution(
     UHD_4K("4K UHD Portrait", 2160, 3840, 35_000_000)
 }
 
-enum class ExportFrameRate(val fps: Int, val label: String) {
+enum class ExportFrameRate(
+    val fps: Int,
+    val label: String
+) {
     FPS_24(24, "24 FPS"),
     FPS_30(30, "30 FPS"),
     FPS_60(60, "60 FPS");
@@ -75,26 +78,28 @@ data class ExportConfig(
     // Backward compatibility
     val fps: Int = frameRate.fps,
     val bitrateMbps: Int = videoBitrateMbps,
+
     val containerMimeType: String = "video/mp4",
     val includeAudio: Boolean = true,
 
-    // Video adjustments
+    // Video settings
     val brightness: Float = 0f,
     val contrast: Float = 0f,
     val saturation: Float = 0f,
     val filterPreset: String = "Original",
-    val maintainAspectRatio: Boolean = true,
-    val rotationDegrees: Float = 0f,
-    val allowFrameDrop: Boolean = true,
 
-    // Audio adjustments
+    // Audio settings
     val masterVolume: Float = 1f,
     val audioFadeInMs: Long = 0L,
     val audioFadeOutMs: Long = 0L,
     val noiseReductionEnabled: Boolean = false,
     val noiseReductionStrength: Float = 0.5f,
-    val preserveOriginalAudio: Boolean = true,
 
+    // Additional video settings
+    val preserveOriginalAudio: Boolean = true,
+    val maintainAspectRatio: Boolean = true,
+    val rotationDegrees: Float = 0f,
+    val allowFrameDrop: Boolean = true,
     val exportQuality: ExportQuality = ExportQuality.HIGH
 ) {
     val effectiveFrameRate: ExportFrameRate
@@ -113,22 +118,29 @@ data class ExportConfig(
 
     init {
         require(videoBitrateMbps in 1..100) {
-            "Video bitrate must be between 1 and 100 Mbps"
+            "Video bitrate must be between 1 and 100 Mbps."
         }
+
         require(bitrateMbps in 1..100) {
-            "Bitrate must be between 1 and 100 Mbps"
+            "Bitrate must be between 1 and 100 Mbps."
         }
+
         require(audioBitrateKbps in 64..512) {
-            "Audio bitrate must be between 64 and 512 Kbps"
+            "Audio bitrate must be between 64 and 512 Kbps."
         }
+
         require(fps == 24 || fps == 30 || fps == 60) {
-            "FPS must be 24, 30 or 60"
+            "Supported FPS values are 24, 30 and 60."
         }
-        require(frameRate.fps in 24..60)
+
+        require(frameRate.fps in 24..60) {
+            "Invalid frame rate."
+        }
 
         require(brightness.isFinite() && brightness in -1f..1f)
         require(contrast.isFinite() && contrast in -1f..1f)
         require(saturation.isFinite() && saturation in -100f..100f)
+
         require(masterVolume.isFinite() && masterVolume in 0f..2f)
 
         require(audioFadeInMs >= 0L)
@@ -136,7 +148,7 @@ data class ExportConfig(
 
         require(
             noiseReductionStrength.isFinite() &&
-                noiseReductionStrength in 0f..1f
+            noiseReductionStrength in 0f..1f
         )
 
         require(rotationDegrees.isFinite())
