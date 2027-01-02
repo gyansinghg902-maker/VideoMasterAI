@@ -1386,19 +1386,35 @@ function buildSparkStationGeneratePayload({
   }
 
   const promptParts = [
-    prompt ? String(prompt).trim() : "",
-    title && title !== "Untitled AI Song" ? `Title: ${title}` : "",
-    `Genre: ${cleanGenre}`,
-    `Mood: ${cleanMood}`,
-    `Arrangement: ${cleanArrangement}`,
-    `BPM: ${safeBpm}`,
-    `Duration: ${safeDuration} seconds`,
-    cleanInstruments.length ? `Instruments: ${cleanInstruments.join(", ")}` : ""
-  ];
+  prompt ? String(prompt).trim() : "",
+  title && title !== "Untitled AI Song" ? `Title: ${title}` : "",
+  `Genre: ${cleanGenre}`,
+  `Mood: ${cleanMood}`,
+  `Arrangement: ${cleanArrangement}`,
+  `BPM: ${safeBpm}`,
+  `Duration: ${safeDuration} seconds`,
+  cleanInstruments.length
+    ? `Instruments: ${cleanInstruments.join(", ")}`
+    : ""
+];
 
-  if (vocalMap.isInstrumental) {
-    promptParts.push("Instrumental track only, no vocals.");
-  } else {
+// यहाँ लगाना है
+if (lyricsSectionInstructions) {
+  promptParts.push(
+    String(lyricsSectionInstructions).trim()
+  );
+}
+
+if (languageInstruction) {
+  promptParts.push(
+    String(languageInstruction).trim()
+  );
+}
+
+// इसके बाद पुराना code जारी रहेगा
+if (vocalMap.isInstrumental) {
+  promptParts.push("Instrumental track only, no vocals.");
+} else {
     promptParts.push(`Language: ${languageInfo.label} (${languageInfo.code}).`);
     if (languageInfo.code === "hi") {
       promptParts.push("Natural Hindi singing voice with clear Hindi Devanagari pronunciation.");
