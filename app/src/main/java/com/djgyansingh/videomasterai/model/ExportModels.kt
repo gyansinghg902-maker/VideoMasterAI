@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.model
 
 enum class ExportResolution(
@@ -28,8 +27,7 @@ enum class ExportFrameRate(
 
     companion object {
         fun fromFps(fps: Int): ExportFrameRate {
-            return entries.firstOrNull { it.fps == fps }
-                ?: FPS_30
+            return entries.firstOrNull { it.fps == fps } ?: FPS_30
         }
     }
 }
@@ -61,43 +59,34 @@ enum class ExportQuality {
 
 data class ExportConfig(
 
-    val resolution: ExportResolution =
-        ExportResolution.RES_4K,
+    val resolution: ExportResolution = ExportResolution.RES_4K,
 
-    val frameRate: ExportFrameRate =
-        ExportFrameRate.FPS_60,
+    val frameRate: ExportFrameRate = ExportFrameRate.FPS_60,
 
-    val aspectPreset: ExportAspectPreset =
-        ExportAspectPreset.ORIGINAL,
+    val aspectPreset: ExportAspectPreset = ExportAspectPreset.ORIGINAL,
 
-    val videoBitrateMbps: Int =
-        resolution.bitrate / 1_000_000,
+    val videoBitrateMbps: Int = resolution.bitrate / 1_000_000,
 
     val audioBitrateKbps: Int = 320,
 
-    val outputFileName: String =
-        "VideoMasterAI_Export",
+    val outputFileName: String = "VideoMasterAI_Export",
 
     val removeWatermark: Boolean = true,
 
     val saveToGallery: Boolean = true,
 
-    val preset: ExportPreset =
-        ExportPreset.CUSTOM,
+    val preset: ExportPreset = ExportPreset.CUSTOM,
 
-    // Backward-compatible FPS field.
-    // Media3ExportEngine should use this value.
+    // Backward compatibility
     val fps: Int = frameRate.fps,
 
-    // Backward-compatible bitrate field.
     val bitrateMbps: Int = videoBitrateMbps,
 
     val containerMimeType: String = "video/mp4",
 
     val includeAudio: Boolean = true,
 
-    // VIDEO COLOR SETTINGS
-
+    // Video color settings
     val brightness: Float = 0f,
 
     val contrast: Float = 0f,
@@ -106,8 +95,7 @@ data class ExportConfig(
 
     val filterPreset: String = "Original",
 
-    // AUDIO SETTINGS
-
+    // Audio settings
     val masterVolume: Float = 1f,
 
     val audioFadeInMs: Long = 0L,
@@ -118,8 +106,7 @@ data class ExportConfig(
 
     val noiseReductionStrength: Float = 0.5f,
 
-    // VIDEO SETTINGS
-
+    // Video settings
     val preserveOriginalAudio: Boolean = true,
 
     val maintainAspectRatio: Boolean = true,
@@ -128,21 +115,25 @@ data class ExportConfig(
 
     val allowFrameDrop: Boolean = true,
 
-    val exportQuality: ExportQuality =
-        ExportQuality.HIGH
+    val exportQuality: ExportQuality = ExportQuality.HIGH
 
 ) {
 
+    // Effective frame rate used by export engine
     val effectiveFrameRate: ExportFrameRate
         get() = ExportFrameRate.fromFps(fps)
 
+    // Effective video bitrate
     val effectiveVideoBitrateMbps: Int
         get() = videoBitrateMbps
 
+    // Convert Mbps to bits per second safely
     val videoBitrateBps: Int
-        get() = (effectiveVideoBitrateMbps * 1_000_000)
-            .coerceIn(1_000_000, 50_000_000)
+        get() = (effectiveVideoBitrateMbps.toLong() * 1_000_000L)
+            .coerceIn(1_000_000L, 50_000_000L)
+            .toInt()
 
+    // Convert Kbps to bits per second
     val audioBitrateBps: Int
         get() = audioBitrateKbps * 1_000
 
@@ -158,10 +149,6 @@ data class ExportConfig(
 
         require(audioBitrateKbps in 64..512) {
             "Audio bitrate must be between 64 and 512 Kbps."
-        }
-
-        require(fps in 24..60) {
-            "FPS must be between 24 and 60."
         }
 
         require(fps == 24 || fps == 30 || fps == 60) {
@@ -184,10 +171,7 @@ data class ExportConfig(
             "Saturation must be between -100 and 100."
         }
 
-        require(
-            masterVolume.isFinite() &&
-                masterVolume in 0f..2f
-        ) {
+        require(masterVolume.isFinite() && masterVolume in 0f..2f) {
             "Master volume must be between 0 and 2."
         }
 
