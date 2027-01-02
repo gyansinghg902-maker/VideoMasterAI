@@ -1385,6 +1385,13 @@ function buildSparkStationGeneratePayload({
     }
   }
 
+  const safeLyricsSectionInstructions = String(
+  lyricsSectionInstructions || ""
+).trim().slice(0, 1200);
+
+const safeLanguageInstruction = String(
+  languageInstruction || ""
+).trim().slice(0, 600);
   const promptParts = [
   // तुम्हारा पुराना promptParts वाला code
 ];
