@@ -4,39 +4,12 @@ package com.djgyansingh.videomasterai.ui.screens
 import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,17 +44,18 @@ fun AISongStudioScreen(onBack: () -> Unit) {
 
     val context = LocalContext.current
 
-    // Song information
+    // Song details
     var title by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var lyrics by remember { mutableStateOf("") }
 
-    // Language and music
+    // Music settings
     var language by remember { mutableStateOf("hi") }
     var genre by remember { mutableStateOf("desi_dj") }
     var mood by remember { mutableStateOf("energetic") }
+    var arrangement by remember { mutableStateOf("desi_dhol_dj") }
 
-    // Vocals
+    // Vocal selection
     var vocalType by remember { mutableStateOf("duet") }
 
     var maleVocalStyle by remember {
@@ -100,15 +74,8 @@ fun AISongStudioScreen(onBack: () -> Unit) {
         mutableStateOf("Natural studio-quality Hindi/Haryanvi vocals")
     }
 
-    var arrangement by remember {
-        mutableStateOf("desi_dhol_dj")
-    }
-
-    var autoGenerateLyrics by remember {
-        mutableStateOf(true)
-    }
-
-    // Audio settings
+    // Song settings
+    var autoGenerateLyrics by remember { mutableStateOf(true) }
     var bpmText by remember { mutableStateOf("110") }
     var durationText by remember { mutableStateOf("60") }
     var format by remember { mutableStateOf("mp3") }
@@ -120,23 +87,26 @@ fun AISongStudioScreen(onBack: () -> Unit) {
     var creditCost by remember { mutableStateOf(2) }
     var maxDuration by remember { mutableStateOf(180) }
 
-    // Requests and status
+    // Request state
     var busy by remember { mutableStateOf(false) }
     var lyricsBusy by remember { mutableStateOf(false) }
     var statusRequestInFlight by remember { mutableStateOf(false) }
 
     var jobId by remember { mutableStateOf("") }
-    var audioUrl by remember { mutableStateOf("") }
+    var statusCode by remember { mutableStateOf("ready") }
     var songStatus by remember { mutableStateOf("Ready") }
+    var audioUrl by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var polling by remember { mutableStateOf(false) }
 
-    // Audio preview
+    // Audio player
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var audioPrepared by remember { mutableStateOf(false) }
     var audioPlaying by remember { mutableStateOf(false) }
+    var audioLoading by remember { mutableStateOf(false) }
     var audioError by remember { mutableStateOf("") }
 
+    // Read server configuration
     fun readConfig(response: String) {
         try {
             val json = JSONObject(response)
@@ -168,13 +138,14 @@ fun AISongStudioScreen(onBack: () -> Unit) {
 
         } catch (_: Exception) {
             configured = false
-            error = "Provider configuration response invalid."
             songStatus = "Provider unavailable"
+            error = "Invalid provider configuration response."
         }
 
         configLoaded = true
     }
 
+    // Parse song status
     fun readSongStatus(response: String) {
         try {
             val json = JSONObject(response)
@@ -182,19 +153,26 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             val state = json.optString(
                 "status",
                 "unknown"
-            ).lowercase()
+            ).trim().lowercase()
+
+            statusCode = state
 
             songStatus = when (state) {
-                "queued", "starting", "processing", "running" ->
-                    "Song generation: $state"
+                "queued" -> "Song queued"
+                "starting" -> "Starting song generation"
+                "processing" -> "Song is processing"
+                "running" -> "Song generation running"
 
-                "succeeded", "success", "completed" ->
+                "succeeded",
+                "success",
+                "completed" ->
                     "Song generated successfully"
 
                 "failed" ->
                     "Song generation failed"
 
-                "cancelled", "canceled" ->
+                "cancelled",
+                "canceled" ->
                     "Song generation cancelled"
 
                 else ->
@@ -206,10 +184,11 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 json.optString("audio_url", "")
             )
 
-            if (returnedUrl.startsWith("https://")) {
-                if (returnedUrl != audioUrl) {
-                    audioUrl = returnedUrl
-                }
+            if (
+                returnedUrl.startsWith("https://") ||
+                returnedUrl.startsWith("http://")
+            ) {
+                audioUrl = returnedUrl
             }
 
             when (state) {
@@ -221,25 +200,26 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 }
 
                 "succeeded", "success", "completed" -> {
-                    error = if (audioUrl.isBlank() &&
-                        returnedUrl.isBlank()
-                    ) {
+                    error = if (audioUrl.isBlank()) {
                         "Song completed, but audio URL was not returned."
                     } else {
                         ""
                     }
                 }
 
-                else -> error = ""
+                else -> {
+                    error = ""
+                }
             }
 
         } catch (_: Exception) {
             error = response.take(500).ifBlank {
-                "Status response could not be read."
+                "Unable to read status response."
             }
         }
     }
 
+    // Manual and automatic status refresh
     fun refreshStatus() {
         if (jobId.isBlank() || statusRequestInFlight) return
 
@@ -251,24 +231,28 @@ fun AISongStudioScreen(onBack: () -> Unit) {
         }
     }
 
-    // Load server configuration
+    // Load configuration
     LaunchedEffect(Unit) {
         BackendApi.getAiSongConfig(::readConfig)
     }
 
-    // Automatic status polling
+    // Automatic polling.
+    // Stop only when the actual status code becomes terminal.
     LaunchedEffect(jobId) {
-        if (jobId.isBlank()) return@LaunchedEffect
+
+        if (jobId.isBlank()) {
+            polling = false
+            return@LaunchedEffect
+        }
 
         polling = true
 
         try {
-            while (true) {
+            while (statusCode !in terminalSongStates) {
+
                 delay(SONG_POLL_INTERVAL)
 
-                if (songStatus.substringAfterLast(":")
-                        .trim().lowercase() in terminalSongStates
-                ) {
+                if (statusCode in terminalSongStates) {
                     break
                 }
 
@@ -281,53 +265,144 @@ fun AISongStudioScreen(onBack: () -> Unit) {
         }
     }
 
-    // Audio player lifecycle
+    // Authenticated audio preview lifecycle
     DisposableEffect(audioUrl) {
+
+        var disposed = false
+        var mediaPlayer: MediaPlayer? = null
+
+        audioPrepared = false
+        audioPlaying = false
+        audioLoading = audioUrl.isNotBlank()
+        audioError = ""
 
         player?.release()
         player = null
 
-        audioPrepared = false
-        audioPlaying = false
-        audioError = ""
+        if (audioUrl.startsWith("https://") ||
+            audioUrl.startsWith("http://")
+        ) {
 
-        if (audioUrl.startsWith("https://")) {
-            try {
-                val mediaPlayer = MediaPlayer()
-                player = mediaPlayer
+            BackendApi.getIdToken { token, tokenError ->
 
-                mediaPlayer.setOnPreparedListener {
-                    audioPrepared = true
-                    audioError = ""
+                if (disposed) return@getIdToken
+
+                if (token.isNullOrBlank()) {
+                    audioLoading = false
+                    audioError = tokenError ?: "Authentication failed"
+                    return@getIdToken
                 }
 
-                mediaPlayer.setOnCompletionListener {
-                    audioPlaying = false
+                try {
+                    val mp = MediaPlayer()
+                    mediaPlayer = mp
+                    player = mp
+
+                    mp.setOnPreparedListener {
+                        if (!disposed) {
+                            audioPrepared = true
+                            audioLoading = false
+                            audioError = ""
+                        }
+                    }
+
+                    mp.setOnCompletionListener {
+                        if (!disposed) {
+                            audioPlaying = false
+                        }
+                    }
+
+                    mp.setOnErrorListener { _, _, _ ->
+                        if (!disposed) {
+                            audioPlaying = false
+                            audioPrepared = false
+                            audioLoading = false
+                            audioError = "Audio playback failed."
+                        }
+                        true
+                    }
+
+                    mp.setDataSource(
+                        context,
+                        Uri.parse(audioUrl),
+                        mapOf(
+                            "Authorization" to "Bearer $token",
+                            "Accept" to "*/*"
+                        )
+                    )
+
+                    mp.prepareAsync()
+
+                } catch (e: Exception) {
+                    mediaPlayer?.release()
+                    mediaPlayer = null
+                    audioLoading = false
+                    audioError = e.message ?: "Audio player error"
                 }
-
-                mediaPlayer.setOnErrorListener { _, _, _ ->
-                    audioPlaying = false
-                    audioPrepared = false
-                    audioError = "Audio playback failed."
-                    true
-                }
-
-                mediaPlayer.setDataSource(
-                    context,
-                    Uri.parse(audioUrl)
-                )
-
-                mediaPlayer.prepareAsync()
-
-            } catch (e: Exception) {
-                audioError = e.message ?: "Audio player error"
             }
+        } else {
+            audioLoading = false
         }
 
         onDispose {
-            player?.release()
+            disposed = true
+            mediaPlayer?.release()
+            mediaPlayer = null
             player = null
         }
+    }
+
+    // Vocal-specific lyrics instructions
+    val lyricsSectionInstructions = when (vocalType) {
+
+        "male" -> """
+            Use these exact section markers:
+            [Male Intro]
+            [Male Verse 1]
+            [Male Chorus]
+            [Male Verse 2]
+            [Male Bridge]
+            [Male Final Chorus]
+            [Male Outro]
+            Only male singer performs all sections.
+        """.trimIndent()
+
+        "female" -> """
+            Use these exact section markers:
+            [Female Intro]
+            [Female Verse 1]
+            [Female Chorus]
+            [Female Verse 2]
+            [Female Bridge]
+            [Female Final Chorus]
+            [Female Outro]
+            Only female singer performs all sections.
+        """.trimIndent()
+
+        "duet" -> """
+            Use these exact section markers:
+            [Male Intro]
+            [Female Response]
+            [Male Verse 1]
+            [Female Verse 1]
+            [Male Pre-Chorus]
+            [Female Pre-Chorus]
+            [Male + Female Chorus]
+            [Male Verse 2]
+            [Female Verse 2]
+            [Male + Female Bridge]
+            [Male + Female Final Chorus]
+            [Male + Female Outro]
+
+            Male and female must have distinct singing parts.
+            Both singers must sing together in duet chorus.
+            Do not write the entire song for only one singer.
+        """.trimIndent()
+
+        else -> """
+            Instrumental only.
+            Do not generate sung vocal sections.
+        """.trimIndent()
     }
 
     Column(
@@ -368,7 +443,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             color = Color.LightGray
         )
 
-        // Provider status
+        // Provider information
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = SongPanel
@@ -380,9 +455,11 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    if (!configLoaded) "Checking server provider..."
-                    else if (configured) "Provider: $providerName"
-                    else "AI Song Provider unavailable",
+                    when {
+                        !configLoaded -> "Checking server provider..."
+                        configured -> "Provider: $providerName"
+                        else -> "AI Song Provider unavailable"
+                    },
                     color = if (configured) SongGold
                     else Color(0xFFFFB4AB),
                     fontWeight = FontWeight.Bold
@@ -392,7 +469,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     if (configured) {
                         "Cost: $creditCost credits • Maximum ${maxDuration}s"
                     } else {
-                        "Generation disabled until the backend provider is configured."
+                        "Backend provider must be configured before generation."
                     },
                     color = Color.LightGray
                 )
@@ -408,7 +485,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             singleLine = true
         )
 
-        // Song prompt
+        // Prompt
         OutlinedTextField(
             value = prompt,
             onValueChange = { prompt = it },
@@ -468,7 +545,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         ) { mood = it }
 
-        // Vocal type
+        // Vocal selection
         Text(
             "Vocal Selection",
             color = SongGold,
@@ -486,7 +563,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         ) { vocalType = it }
 
-        // Male vocal settings
+        // Male settings
         if (vocalType == "male" || vocalType == "duet") {
             Card(
                 colors = CardDefaults.cardColors(
@@ -521,7 +598,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             }
         }
 
-        // Female vocal settings
+        // Female settings
         if (vocalType == "female" || vocalType == "duet") {
             Card(
                 colors = CardDefaults.cardColors(
@@ -556,7 +633,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             }
         }
 
-        // Duet structure
+        // Duet settings
         if (vocalType == "duet") {
             Card(
                 colors = CardDefaults.cardColors(
@@ -586,7 +663,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     ) { duetStructure = it }
 
                     Text(
-                        "Male और Female की आवाज़ अलग verses में या एक साथ chorus में रखी जा सकती है।",
+                        "Male और Female की अलग आवाज़ें और साथ में duet chorus।",
                         color = Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -672,10 +749,19 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     put("vocalDirection", vocalDirection)
                     put("arrangement", arrangement)
                     put("autoGenerateLyrics", true)
+                    put("lyricsSectionInstructions", lyricsSectionInstructions)
+
                     put(
                         "hindiPronunciationHint",
                         language == "hi" || language == "bgc"
                     )
+
+                    if (language == "bgc") {
+                        put(
+                            "languageInstruction",
+                            "Write authentic conversational Haryanvi in readable Devanagari. Use natural Haryana regional vocabulary and pronunciation, not standard Hindi."
+                        )
+                    }
                 }
 
                 lyricsBusy = true
@@ -685,10 +771,12 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 BackendApi.generateAiLyrics(
                     lyricsRequest.toString()
                 ) { response ->
+
                     lyricsBusy = false
 
                     try {
                         val json = JSONObject(response)
+
                         val generated = json.optString(
                             "lyrics",
                             json.optString("text", "")
@@ -697,6 +785,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                         if (generated.isNotBlank()) {
                             lyrics = generated
                             songStatus = "Original lyrics generated"
+                            error = ""
                         } else {
                             error = json.optString(
                                 "error",
@@ -706,8 +795,11 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                                 )
                             )
                         }
+
                     } catch (_: Exception) {
-                        error = response.take(500)
+                        error = response.take(500).ifBlank {
+                            "Unable to read lyrics response."
+                        }
                     }
                 }
             },
@@ -724,7 +816,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             if (lyricsBusy) {
                 CircularProgressIndicator(
                     color = SongGold,
-                    modifier = Modifier.height(20.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             } else {
                 Text(
@@ -769,9 +861,10 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         ) { format = it }
 
-        // Generate song
+        // Generate original song
         Button(
             onClick = {
+
                 val duration = durationText.toIntOrNull()
                     ?.coerceIn(15, maxDuration) ?: 60
 
@@ -792,8 +885,10 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     put("mode", selectedMode)
                     put("prompt", prompt.trim())
                     put("lyrics", lyrics.trim())
+
                     put("language", language)
                     put("multilingual", false)
+
                     put("genre", genre)
                     put("mood", mood)
                     put("vocalType", vocalType)
@@ -802,14 +897,22 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     put("femaleVocalStyle", femaleVocalStyle)
                     put("duetStructure", duetStructure)
                     put("vocalDirection", vocalDirection)
-                    put("arrangement", arrangement)
 
+                    put("lyricsSectionInstructions", lyricsSectionInstructions)
+                    put("arrangement", arrangement)
                     put("autoGenerateLyrics", autoGenerateLyrics)
 
                     put(
                         "hindiPronunciationHint",
                         language == "hi" || language == "bgc"
                     )
+
+                    if (language == "bgc") {
+                        put(
+                            "languageInstruction",
+                            "Authentic Haryanvi singing and pronunciation. Use natural Haryana dialect, not standard Hindi."
+                        )
+                    }
 
                     put("bpm", bpm)
                     put("durationSec", duration)
@@ -822,6 +925,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 error = ""
                 audioUrl = ""
                 jobId = ""
+                statusCode = "queued"
                 songStatus = "Submitting song request..."
 
                 BackendApi.generateAiSong(
@@ -834,7 +938,8 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     try {
                         val json = JSONObject(response)
 
-                        if (json.has("success") &&
+                        if (
+                            json.has("success") &&
                             !json.optBoolean("success")
                         ) {
                             error = json.optString(
@@ -844,47 +949,60 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                                     "Song generation request failed."
                                 )
                             )
+                            statusCode = "failed"
                             songStatus = "Request failed"
-                            return@generateAiSong
-                        }
 
-                        val id = json.optString(
-                            "jobId",
-                            json.optString("id", "")
-                        )
-
-                        val state = json.optString(
-                            "status",
-                            "queued"
-                        ).lowercase()
-
-                        val returnedUrl = json.optString(
-                            "audioUrl",
-                            json.optString("audio_url", "")
-                        )
-
-                        if (returnedUrl.startsWith("https://")) {
-                            audioUrl = returnedUrl
-                        }
-
-                        if (id.isBlank() && audioUrl.isBlank()) {
-                            error = json.optString(
-                                "error",
-                                json.optString(
-                                    "message",
-                                    "Server did not return a job ID or audio URL."
-                                )
-                            )
-                            songStatus = "Request failed"
                         } else {
-                            jobId = id
-                            songStatus = "Song generation: $state"
+
+                            val id = json.optString(
+                                "jobId",
+                                json.optString("id", "")
+                            )
+
+                            val state = json.optString(
+                                "status",
+                                if (id.isNotBlank()) "queued" else "unknown"
+                            ).lowercase()
+
+                            val returnedUrl = json.optString(
+                                "audioUrl",
+                                json.optString("audio_url", "")
+                            )
+
+                            if (returnedUrl.startsWith("https://") ||
+                                returnedUrl.startsWith("http://")
+                            ) {
+                                audioUrl = returnedUrl
+                            }
+
+                            statusCode = state
+
+                            if (id.isNotBlank()) {
+                                jobId = id
+                                songStatus = "Song generation: $state"
+                                error = ""
+                            } else if (audioUrl.isNotBlank()) {
+                                songStatus = "Song generated successfully"
+                                statusCode = "completed"
+                                error = ""
+                            } else {
+                                error = json.optString(
+                                    "error",
+                                    json.optString(
+                                        "message",
+                                        "Server did not return a job ID or audio URL."
+                                    )
+                                )
+                                statusCode = "failed"
+                                songStatus = "Request failed"
+                            }
                         }
 
                     } catch (_: Exception) {
                         error = response.take(500).ifBlank {
                             "Song API response could not be read."
                         }
+                        statusCode = "failed"
                         songStatus = "Request failed"
                     }
                 }
@@ -913,6 +1031,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                 Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+
                 Text(
                     "Generation Status",
                     color = SongGold,
@@ -926,22 +1045,24 @@ fun AISongStudioScreen(onBack: () -> Unit) {
 
                 if (busy || polling || statusRequestInFlight) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         CircularProgressIndicator(
                             color = SongGold,
-                            modifier = Modifier.height(22.dp)
+                            modifier = Modifier.size(22.dp)
                         )
 
                         Text(
-                            "Checking generation...",
+                            if (polling) "Automatic status checking..."
+                            else "Please wait...",
                             color = Color.LightGray
                         )
                     }
                 }
 
                 if (jobId.isNotBlank()) {
+
                     Text(
                         "Job ID: $jobId",
                         color = Color.LightGray,
@@ -949,7 +1070,7 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     )
 
                     Button(
-                        onClick = ::refreshStatus,
+                        onClick = { refreshStatus() },
                         enabled = !statusRequestInFlight,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
@@ -957,6 +1078,27 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                         )
                     ) {
                         Text("Refresh Status Now")
+                    }
+
+                    Button(
+                        onClick = {
+                            if (!statusRequestInFlight) {
+                                statusRequestInFlight = true
+
+                                BackendApi.cancelAiSong(jobId) { response ->
+                                    statusRequestInFlight = false
+                                    readSongStatus(response)
+                                }
+                            }
+                        },
+                        enabled = !statusRequestInFlight &&
+                            statusCode !in terminalSongStates,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SongPanel
+                        )
+                    ) {
+                        Text("Cancel Generation", color = SongGold)
                     }
                 }
             }
@@ -969,8 +1111,9 @@ fun AISongStudioScreen(onBack: () -> Unit) {
             )
         }
 
-        // Audio Preview
-        if (audioUrl.startsWith("https://")) {
+        // Authenticated audio preview
+        if (audioUrl.isNotBlank()) {
+
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = SongPanel
@@ -981,58 +1124,73 @@ fun AISongStudioScreen(onBack: () -> Unit) {
                     Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+
                     Text(
                         "Generated Audio Preview",
                         color = SongGold,
                         fontWeight = FontWeight.Bold
                     )
 
-                    if (!audioPrepared) {
-                        CircularProgressIndicator(color = SongGold)
+                    when {
+                        audioLoading -> {
+                            CircularProgressIndicator(
+                                color = SongGold
+                            )
 
-                        Text(
-                            "Preparing audio...",
-                            color = Color.LightGray
-                        )
-                    } else {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    runCatching {
-                                        player?.start()
-                                        audioPlaying = true
-                                    }.onFailure {
-                                        audioError = it.message
-                                            ?: "Playback failed"
-                                    }
-                                },
-                                enabled = !audioPlaying,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = SongPurple
-                                )
-                            ) {
-                                Text("Play")
-                            }
+                            Text(
+                                "Preparing authenticated audio...",
+                                color = Color.LightGray
+                            )
+                        }
 
-                            Button(
-                                onClick = {
-                                    runCatching {
-                                        player?.pause()
-                                        audioPlaying = false
-                                    }.onFailure {
-                                        audioError = it.message
-                                            ?: "Pause failed"
-                                    }
-                                },
-                                enabled = audioPlaying,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = SongPurple
-                                )
+                        audioPrepared -> {
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("Pause")
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            player?.start()
+                                            audioPlaying = true
+                                        }.onFailure {
+                                            audioError = it.message
+                                                ?: "Playback failed"
+                                        }
+                                    },
+                                    enabled = !audioPlaying,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = SongPurple
+                                    )
+                                ) {
+                                    Text("Play")
+                                }
+
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            player?.pause()
+                                            audioPlaying = false
+                                        }.onFailure {
+                                            audioError = it.message
+                                                ?: "Pause failed"
+                                        }
+                                    },
+                                    enabled = audioPlaying,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = SongPurple
+                                    )
+                                ) {
+                                    Text("Pause")
+                                }
                             }
+                        }
+
+                        else -> {
+                            Text(
+                                "Audio player is not ready.",
+                                color = Color.LightGray
+                            )
                         }
                     }
 
@@ -1072,6 +1230,7 @@ private fun SongChoiceField(
             expanded = !expanded
         }
     ) {
+
         OutlinedTextField(
             value = selectedLabel,
             onValueChange = {},
@@ -1094,6 +1253,7 @@ private fun SongChoiceField(
             }
         ) {
             options.forEach { (value, text) ->
+
                 DropdownMenuItem(
                     text = { Text(text) },
                     onClick = {
