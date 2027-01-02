@@ -18,7 +18,10 @@ enum class ExportResolution(
     UHD_4K("4K UHD Portrait", 2160, 3840, 35_000_000)
 }
 
-enum class ExportFrameRate(val fps: Int, val label: String) {
+enum class ExportFrameRate(
+    val fps: Int,
+    val label: String
+) {
     FPS_24(24, "24 FPS"),
     FPS_30(30, "30 FPS"),
     FPS_60(60, "60 FPS");
@@ -80,7 +83,7 @@ data class ExportConfig(
     val containerMimeType: String = "video/mp4",
     val includeAudio: Boolean = true,
 
-    // Video color settings
+    // Video settings
     val brightness: Float = 0f,
     val contrast: Float = 0f,
     val saturation: Float = 0f,
@@ -99,8 +102,8 @@ data class ExportConfig(
     val rotationDegrees: Float = 0f,
     val allowFrameDrop: Boolean = true,
     val exportQuality: ExportQuality = ExportQuality.HIGH
-
 ) {
+
     val effectiveFrameRate: ExportFrameRate
         get() = ExportFrameRate.fromFps(fps)
 
@@ -123,6 +126,14 @@ data class ExportConfig(
         require(fps == 24 || fps == 30 || fps == 60)
         require(frameRate.fps in 24..60)
 
+        require(bitrateMbps == videoBitrateMbps) {
+            "Bitrate settings must match."
+        }
+
+        require(fps == frameRate.fps) {
+            "FPS settings must match."
+        }
+
         require(brightness.isFinite() && brightness in -1f..1f)
         require(contrast.isFinite() && contrast in -1f..1f)
         require(saturation.isFinite() && saturation in -100f..100f)
@@ -140,18 +151,11 @@ data class ExportConfig(
         require(rotationDegrees.isFinite())
         require(outputFileName.isNotBlank())
         require(containerMimeType == "video/mp4")
-
-        require(bitrateMbps == videoBitrateMbps) {
-            "Bitrate settings must match."
-        }
-
-        require(fps == frameRate.fps) {
-            "FPS settings must match."
-        }
     }
 }
 
 sealed interface ExportProgressState {
+
     data object Idle : ExportProgressState
 
     data class InProgress(
