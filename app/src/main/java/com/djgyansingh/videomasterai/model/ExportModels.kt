@@ -1,3 +1,4 @@
+
 package com.djgyansingh.videomasterai.model
 
 enum class ExportResolution(
@@ -17,18 +18,14 @@ enum class ExportResolution(
     UHD_4K("4K UHD Portrait", 2160, 3840, 35_000_000)
 }
 
-enum class ExportFrameRate(
-    val fps: Int,
-    val label: String
-) {
+enum class ExportFrameRate(val fps: Int, val label: String) {
     FPS_24(24, "24 FPS"),
     FPS_30(30, "30 FPS"),
     FPS_60(60, "60 FPS");
 
     companion object {
-        fun fromFps(fps: Int): ExportFrameRate {
-            return entries.firstOrNull { it.fps == fps } ?: FPS_30
-        }
+        fun fromFps(fps: Int): ExportFrameRate =
+            entries.firstOrNull { it.fps == fps } ?: FPS_30
     }
 }
 
@@ -57,155 +54,104 @@ enum class ExportQuality {
     COMPACT
 }
 
+enum class ExportStatus {
+    IDLE,
+    EXPORTING,
+    COMPLETED,
+    FAILED,
+    CANCELLED
+}
+
 data class ExportConfig(
-
     val resolution: ExportResolution = ExportResolution.RES_4K,
-
     val frameRate: ExportFrameRate = ExportFrameRate.FPS_60,
-
     val aspectPreset: ExportAspectPreset = ExportAspectPreset.ORIGINAL,
-
     val videoBitrateMbps: Int = resolution.bitrate / 1_000_000,
-
     val audioBitrateKbps: Int = 320,
-
     val outputFileName: String = "VideoMasterAI_Export",
-
     val removeWatermark: Boolean = true,
-
     val saveToGallery: Boolean = true,
-
     val preset: ExportPreset = ExportPreset.CUSTOM,
 
     // Backward compatibility
     val fps: Int = frameRate.fps,
-
     val bitrateMbps: Int = videoBitrateMbps,
 
     val containerMimeType: String = "video/mp4",
-
     val includeAudio: Boolean = true,
 
     // Video color settings
     val brightness: Float = 0f,
-
     val contrast: Float = 0f,
-
     val saturation: Float = 0f,
-
     val filterPreset: String = "Original",
 
     // Audio settings
     val masterVolume: Float = 1f,
-
     val audioFadeInMs: Long = 0L,
-
     val audioFadeOutMs: Long = 0L,
-
     val noiseReductionEnabled: Boolean = false,
-
     val noiseReductionStrength: Float = 0.5f,
 
     // Video settings
     val preserveOriginalAudio: Boolean = true,
-
     val maintainAspectRatio: Boolean = true,
-
     val rotationDegrees: Float = 0f,
-
     val allowFrameDrop: Boolean = true,
-
     val exportQuality: ExportQuality = ExportQuality.HIGH
 
 ) {
-
-    // Effective frame rate used by export engine
     val effectiveFrameRate: ExportFrameRate
         get() = ExportFrameRate.fromFps(fps)
 
-    // Effective video bitrate
     val effectiveVideoBitrateMbps: Int
         get() = videoBitrateMbps
 
-    // Convert Mbps to bits per second safely
     val videoBitrateBps: Int
-        get() = (effectiveVideoBitrateMbps.toLong() * 1_000_000L)
+        get() = (videoBitrateMbps.toLong() * 1_000_000L)
             .coerceIn(1_000_000L, 50_000_000L)
             .toInt()
 
-    // Convert Kbps to bits per second
     val audioBitrateBps: Int
         get() = audioBitrateKbps * 1_000
 
     init {
+        require(videoBitrateMbps in 1..100)
+        require(bitrateMbps in 1..100)
+        require(audioBitrateKbps in 64..512)
 
-        require(videoBitrateMbps in 1..100) {
-            "Video bitrate must be between 1 and 100 Mbps."
-        }
+        require(fps == 24 || fps == 30 || fps == 60)
+        require(frameRate.fps in 24..60)
 
-        require(bitrateMbps in 1..100) {
-            "Bitrate must be between 1 and 100 Mbps."
-        }
+        require(brightness.isFinite() && brightness in -1f..1f)
+        require(contrast.isFinite() && contrast in -1f..1f)
+        require(saturation.isFinite() && saturation in -100f..100f)
 
-        require(audioBitrateKbps in 64..512) {
-            "Audio bitrate must be between 64 and 512 Kbps."
-        }
+        require(masterVolume.isFinite() && masterVolume in 0f..2f)
 
-        require(fps == 24 || fps == 30 || fps == 60) {
-            "Supported FPS values are 24, 30 and 60."
-        }
-
-        require(frameRate.fps in 24..60) {
-            "Frame rate must be 24, 30 or 60 FPS."
-        }
-
-        require(brightness.isFinite() && brightness in -1f..1f) {
-            "Brightness must be between -1 and 1."
-        }
-
-        require(contrast.isFinite() && contrast in -1f..1f) {
-            "Contrast must be between -1 and 1."
-        }
-
-        require(saturation.isFinite() && saturation in -100f..100f) {
-            "Saturation must be between -100 and 100."
-        }
-
-        require(masterVolume.isFinite() && masterVolume in 0f..2f) {
-            "Master volume must be between 0 and 2."
-        }
-
-        require(audioFadeInMs >= 0L) {
-            "Audio fade in cannot be negative."
-        }
-
-        require(audioFadeOutMs >= 0L) {
-            "Audio fade out cannot be negative."
-        }
+        require(audioFadeInMs >= 0L)
+        require(audioFadeOutMs >= 0L)
 
         require(
             noiseReductionStrength.isFinite() &&
                 noiseReductionStrength in 0f..1f
-        ) {
-            "Noise reduction strength must be between 0 and 1."
+        )
+
+        require(rotationDegrees.isFinite())
+        require(outputFileName.isNotBlank())
+        require(containerMimeType == "video/mp4")
+
+        require(bitrateMbps == videoBitrateMbps) {
+            "Bitrate settings must match."
         }
 
-        require(rotationDegrees.isFinite()) {
-            "Rotation must be a valid number."
-        }
-
-        require(outputFileName.isNotBlank()) {
-            "Output file name cannot be empty."
-        }
-
-        require(containerMimeType == "video/mp4") {
-            "Only MP4 export is supported."
+        require(fps == frameRate.fps) {
+            "FPS settings must match."
         }
     }
 }
 
 sealed interface ExportProgressState {
-
     data object Idle : ExportProgressState
 
     data class InProgress(
