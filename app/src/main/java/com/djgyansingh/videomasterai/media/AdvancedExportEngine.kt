@@ -139,7 +139,7 @@ class AdvancedExportEngine(private val context: Context) {
             val sequences = mutableListOf<EditedMediaItemSequence>()
 
             sequences.add(
-                EditedMediaItemSequence(videoItems)
+                EditedMediaItemSequence.Builder(videoItems).build()
             )
 
             if (musicUri != null) {
@@ -165,7 +165,7 @@ class AdvancedExportEngine(private val context: Context) {
                         .build()
 
                 sequences.add(
-                    EditedMediaItemSequence(listOf(musicEditedItem))
+                    EditedMediaItemSequence.Builder(listOf(musicEditedItem)).build()
                 )
             }
 
