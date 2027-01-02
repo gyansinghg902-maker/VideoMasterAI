@@ -70,6 +70,7 @@ class ExportCoordinator(
         autoSaveToGallery: Boolean = true,
         customDisplayName: String? = null
     ) {
+
         cancelExport()
 
         val id = exportGeneration
@@ -80,7 +81,9 @@ class ExportCoordinator(
             config.fps != config.frameRate.fps ||
             config.videoBitrateMbps !in 1..100 ||
             config.bitrateMbps != config.videoBitrateMbps ||
-            config.audioBitrateKbps !in 64..512
+            config.audioBitrateKbps !in 64..512 ||
+            !config.masterVolume.isFinite() ||
+            config.masterVolume !in 0f..2f
         ) {
             fail("Invalid export settings.", useForegroundService)
             return
@@ -98,7 +101,12 @@ class ExportCoordinator(
                             clip.endTimeMs > clip.startTimeMs &&
                             clip.trimStartMs >= 0L &&
                             clip.trimEndMs > clip.trimStartMs &&
-                            clip.trimEndMs <= clip.durationMs
+                            clip.trimEndMs <= clip.durationMs &&
+                            clip.speed.isFinite() &&
+                            clip.speed in 0.25f..4f &&
+                            clip.volume.isFinite() &&
+                            clip.volume in 0f..2f &&
+                            clip.rotationDeg.isFinite()
                     }
                     .map { clip ->
                         clip to track.isMuted
@@ -136,6 +144,7 @@ class ExportCoordinator(
         )
 
         try {
+
             if (useForegroundService) {
                 ExportForegroundService.startService(
                     appContext,
@@ -144,7 +153,10 @@ class ExportCoordinator(
             }
 
             progressJob = scope.launch {
-                while (isActive && isCurrent(id)) {
+                while (
+                    isActive &&
+                    isCurrent(id)
+                ) {
                     Media3ExportEngine.updateExportProgress()
                     delay(250L)
                 }
@@ -159,6 +171,7 @@ class ExportCoordinator(
                     Media3ExportEngine.ExportCallback {
 
                     override fun onProgress(progress: Int) {
+
                         if (!isCurrent(id)) return
 
                         val safe = progress.coerceIn(0, 99)
@@ -183,6 +196,7 @@ class ExportCoordinator(
                     }
 
                     override fun onCompleted(file: File) {
+
                         if (!isCurrent(id)) {
                             file.delete()
                             return
@@ -210,6 +224,7 @@ class ExportCoordinator(
                                 file.delete()
                                 throw error
                             } catch (error: Exception) {
+
                                 if (isCurrent(id)) {
                                     fail(
                                         error.localizedMessage
@@ -222,17 +237,22 @@ class ExportCoordinator(
                     }
 
                     override fun onError(message: String) {
+
                         if (!isCurrent(id)) return
 
                         progressJob?.cancel()
                         progressJob = null
 
-                        fail(message, useForegroundService)
+                        fail(
+                            message,
+                            useForegroundService
+                        )
                     }
                 }
             )
 
         } catch (error: Exception) {
+
             progressJob?.cancel()
             progressJob = null
 
@@ -252,6 +272,7 @@ class ExportCoordinator(
         customDisplayName: String?,
         generation: Long
     ) {
+
         if (!isCurrent(generation)) {
             file.delete()
             return
@@ -324,6 +345,7 @@ class ExportCoordinator(
         message: String,
         useForegroundService: Boolean
     ) {
+
         _state.value = _state.value.copy(
             isRunning = false,
             status = ExportStatus.FAILED,
@@ -345,6 +367,7 @@ class ExportCoordinator(
 
     @Synchronized
     fun cancelExport() {
+
         exportGeneration++
         cancellationRequested.set(true)
 
@@ -357,6 +380,7 @@ class ExportCoordinator(
         Media3ExportEngine.cancelExport()
 
         if (_state.value.isRunning) {
+
             _state.value = _state.value.copy(
                 isRunning = false,
                 status = ExportStatus.CANCELLED
