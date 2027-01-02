@@ -176,24 +176,26 @@ fun EditorScreen(
                     }
 
                     Button(
-                        onClick = {
-                            isPlaying = false
-                            onExport()
-                        },
-                        enabled = state.clips.isNotEmpty() &&
-                            !state.exporting,
-                        contentPadding = PaddingValues(
-                            horizontal = 9.dp,
-                            vertical = 3.dp
-                        ),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RoyalPurple
-                        )
-                    ) {
-                        Text("Export", fontSize = 10.sp)
+    onClick = {
+        isPlaying = false
+
+        vm.exportToMp4(
+            context = context,
+            resolution = state.defaultResolution
+        )
+    },
+    enabled = state.clips.isNotEmpty() &&
+        !state.exporting,
+    contentPadding = PaddingValues(
+        horizontal = 9.dp,
+        vertical = 3.dp
+    ),
+    colors = ButtonDefaults.buttonColors(
+        containerColor = RoyalPurple
+    )
+) {
+    Text("Export", fontSize = 10.sp)
                     }
-                }
-            }
 
             // LARGE 9:16 VIDEO PREVIEW
             VideoPortraitPreviewFrame(
