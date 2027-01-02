@@ -3,16 +3,16 @@ package com.djgyansingh.videomasterai.export
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import com.djgyansingh.videomasterai.media.Media3ExportEngine
-import com.djgyansingh.videomasterai.model.Clip
 import com.djgyansingh.videomasterai.model.ExportConfig
+import com.djgyansingh.videomasterai.model.ExportStatus
+import com.djgyansingh.videomasterai.model.LayerType
 import com.djgyansingh.videomasterai.model.TimelineClip
 import com.djgyansingh.videomasterai.model.TimelineState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,12 +33,13 @@ data class ExportCoordinatorState(
 )
 
 class ExportCoordinator(
-    private val context: Context,
+    context: Context,
     private val mediaStoreExportSaver: MediaStoreExportSaver =
         MediaStoreExportSaver(context),
     private val cleanupManager: ExportCleanupManager =
         ExportCleanupManager()
 ) {
+
     private val appContext = context.applicationContext
 
     private val _state =
@@ -50,15 +51,15 @@ class ExportCoordinator(
     private var exportJob: Job? = null
     private var progressJob: Job? = null
 
-    private val cancellationRequested = AtomicBoolean(false)
+    private val cancellationRequested =
+        AtomicBoolean(false)
 
     @Volatile
     private var exportGeneration = 0L
 
-    private fun isCurrent(generation: Long): Boolean {
-        return generation == exportGeneration &&
+    private fun isCurrent(id: Long): Boolean =
+        id == exportGeneration &&
             !cancellationRequested.get()
-    }
 
     @Synchronized
     fun beginExport(
@@ -71,13 +72,23 @@ class ExportCoordinator(
     ) {
         cancelExport()
 
-        val generation = exportGeneration
+        val id = exportGeneration
         cancellationRequested.set(false)
 
+        if (
+            config.fps !in listOf(24, 30, 60) ||
+            config.fps != config.frameRate.fps ||
+            config.videoBitrateMbps !in 1..100 ||
+            config.bitrateMbps != config.videoBitrateMbps ||
+            config.audioBitrateKbps !in 64..512
+        ) {
+            fail("Invalid export settings.", useForegroundService)
+            return
+        }
+
         val clips = timeline.tracks
-            .filter {
-                it.layerType ==
-                    com.djgyansingh.videomasterai.model.LayerType.VIDEO
+            .filter { track ->
+                track.layerType == LayerType.VIDEO
             }
             .flatMap { track ->
                 track.clips
@@ -85,7 +96,9 @@ class ExportCoordinator(
                         clip.isValid &&
                             clip.uri != Uri.EMPTY &&
                             clip.endTimeMs > clip.startTimeMs &&
-                            clip.trimEndMs > clip.trimStartMs
+                            clip.trimStartMs >= 0L &&
+                            clip.trimEndMs > clip.trimStartMs &&
+                            clip.trimEndMs <= clip.durationMs
                     }
                     .map { clip ->
                         clip to track.isMuted
@@ -107,18 +120,6 @@ class ExportCoordinator(
                     isMuted = clip.isMuted || trackMuted
                 )
             }
-
-        if (
-            config.videoBitrateMbps !in 1..100 ||
-            config.audioBitrateKbps !in 64..512 ||
-            config.fps !in 12..120
-        ) {
-            fail(
-                "Invalid export settings.",
-                useForegroundService
-            )
-            return
-        }
 
         if (clips.isEmpty()) {
             fail(
@@ -143,12 +144,9 @@ class ExportCoordinator(
             }
 
             progressJob = scope.launch {
-                while (
-                    isActive &&
-                    isCurrent(generation)
-                ) {
+                while (isActive && isCurrent(id)) {
                     Media3ExportEngine.updateExportProgress()
-                    delay(250)
+                    delay(250L)
                 }
             }
 
@@ -161,20 +159,18 @@ class ExportCoordinator(
                     Media3ExportEngine.ExportCallback {
 
                     override fun onProgress(progress: Int) {
-                        if (!isCurrent(generation)) return
+                        if (!isCurrent(id)) return
 
-                        val safe =
-                            progress.coerceIn(0, 99)
+                        val safe = progress.coerceIn(0, 99)
 
-                        _state.value =
-                            _state.value.copy(
-                                isRunning = true,
-                                progressPercent = maxOf(
-                                    _state.value.progressPercent,
-                                    safe
-                                ),
-                                status = ExportStatus.EXPORTING
-                            )
+                        _state.value = _state.value.copy(
+                            isRunning = true,
+                            progressPercent = maxOf(
+                                _state.value.progressPercent,
+                                safe
+                            ),
+                            status = ExportStatus.EXPORTING
+                        )
 
                         if (useForegroundService) {
                             runCatching {
@@ -187,7 +183,7 @@ class ExportCoordinator(
                     }
 
                     override fun onCompleted(file: File) {
-                        if (!isCurrent(generation)) {
+                        if (!isCurrent(id)) {
                             file.delete()
                             return
                         }
@@ -206,7 +202,7 @@ class ExportCoordinator(
                                         autoSaveToGallery,
                                     customDisplayName =
                                         customDisplayName,
-                                    generation = generation
+                                    generation = id
                                 )
                             } catch (
                                 error: CancellationException
@@ -214,7 +210,7 @@ class ExportCoordinator(
                                 file.delete()
                                 throw error
                             } catch (error: Exception) {
-                                if (isCurrent(generation)) {
+                                if (isCurrent(id)) {
                                     fail(
                                         error.localizedMessage
                                             ?: "Export save failed.",
@@ -226,15 +222,12 @@ class ExportCoordinator(
                     }
 
                     override fun onError(message: String) {
-                        if (!isCurrent(generation)) return
+                        if (!isCurrent(id)) return
 
                         progressJob?.cancel()
                         progressJob = null
 
-                        fail(
-                            message,
-                            useForegroundService
-                        )
+                        fail(message, useForegroundService)
                     }
                 }
             )
@@ -264,7 +257,7 @@ class ExportCoordinator(
             return
         }
 
-        if (!file.exists() || file.length() <= 0L) {
+        if (!file.isFile || file.length() <= 0L) {
             throw IllegalStateException(
                 "Export output file empty hai."
             )
@@ -278,7 +271,7 @@ class ExportCoordinator(
             val requestedName =
                 customDisplayName
                     ?.takeIf { it.isNotBlank() }
-                    ?: "VideoMasterAI_${System.currentTimeMillis()}"
+                    ?: config.outputFileName
 
             val result =
                 mediaStoreExportSaver.saveVideoToGallery(
@@ -292,9 +285,7 @@ class ExportCoordinator(
                 return
             }
 
-            if (!result.success ||
-                result.contentUri == null
-            ) {
+            if (!result.success || result.contentUri == null) {
                 throw IllegalStateException(
                     result.errorMessage
                         ?: "Gallery save failed."
@@ -302,8 +293,7 @@ class ExportCoordinator(
             }
 
             savedUri = result.contentUri
-            displayName =
-                result.displayName ?: requestedName
+            displayName = result.displayName ?: requestedName
         }
 
         if (!isCurrent(generation)) {
@@ -386,7 +376,7 @@ class ExportCoordinator(
 
         val directory = File(
             appContext.getExternalFilesDir(
-                android.os.Environment.DIRECTORY_MOVIES
+                Environment.DIRECTORY_MOVIES
             ) ?: appContext.filesDir,
             "VideoMasterAI"
         )
