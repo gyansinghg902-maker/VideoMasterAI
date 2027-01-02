@@ -1,4 +1,3 @@
-
 package com.djgyansingh.videomasterai.model
 
 import android.net.Uri
@@ -19,27 +18,36 @@ data class TimelineClip(
     val rotation: Float = 0f,
     val isMuted: Boolean = false
 ) {
+    // Actual timeline duration after trimming and speed adjustment.
     val timelineDurationMs: Long
         get() {
             val safeSpeed = speed
                 .takeIf { it.isFinite() && it > 0f } ?: 1f
 
-            return ((endMs - startMs).coerceAtLeast(0L) /
-                safeSpeed).toLong()
+            val trimmedDuration = (trimEndMs - trimStartMs)
+                .coerceAtLeast(0L)
+
+            return (trimmedDuration / safeSpeed)
+                .toLong()
+                .coerceAtLeast(0L)
         }
 
+    // Original source duration selected by trim points.
     val sourceDurationMs: Long
         get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
 
     val isValid: Boolean
-        get() = uri != Uri.EMPTY &&
+        get() =
+            uri != Uri.EMPTY &&
+            startMs >= 0L &&
             endMs > startMs &&
             trimStartMs >= 0L &&
             trimEndMs > trimStartMs &&
             durationMs >= trimEndMs &&
             trackIndex >= 0 &&
             speed.isFinite() &&
-            speed > 0f &&
+            speed in 0.25f..4f &&
             volume.isFinite() &&
+            volume in 0f..2f &&
             rotation.isFinite()
 }
